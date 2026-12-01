@@ -5666,3 +5666,168 @@ body,
     bottom: 198px;
   }
 }
+
+/* --- M11-C: Journal 6-Tab Compact Fit & Valley Mastery Hall --- */
+.glimmer-journal-tab-row {
+  gap: 6px;
+}
+
+.glimmer-journal-tab-row .glimmer-tab-btn {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.glimmer-mastery-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+
+.glimmer-mastery-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background: linear-gradient(180deg, #fffaf0 0%, #f6e7c8 100%);
+}
+
+.glimmer-mastery-banner.is-grand-master {
+  border-color: #c8871c;
+  background: linear-gradient(180deg, #fff8d6 0%, #fce396 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 10px rgba(212, 148, 30, 0.28);
+}
+
+.glimmer-mastery-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-mastery-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.glimmer-mastery-hall-title {
+  font-size: 15px;
+  color: #2c221c;
+}
+
+.glimmer-mastery-blessings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-mastery-grand-emblem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1.5px solid #c8871c;
+  background: rgba(255, 250, 232, 0.88);
+  color: #4f3222;
+}
+
+.glimmer-mastery-crown-glyph {
+  font-size: 24px;
+  line-height: 1;
+  color: #c8871c;
+  text-shadow: 0 1px 0 #ffffff;
+}
+
+.glimmer-mastery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .glimmer-mastery-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.glimmer-mastery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+}
+
+.glimmer-mastery-card.is-ready {
+  border-color: #c8871c;
+  background-color: #fff8df;
+  box-shadow: 0 0 0 1px rgba(255, 198, 72, 0.45);
+}
+
+.glimmer-mastery-card.is-claimed {
+  border-color: #7c9a4c;
+  background-color: #f6faec;
+}
+
+.glimmer-mastery-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.glimmer-mastery-card-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.glimmer-mastery-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.glimmer-mastery-criteria-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glimmer-mastery-pct {
+  font-size: 11.5px;
+  color: #4f3222;
+  font-variant-numeric: tabular-nums;
+}
+
+.glimmer-mastery-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.glimmer-mastery-claim-btn {
+  box-shadow:
+    inset 0 1px 0 #fff7cf,
+    0 2px 0 #8a5612,
+    0 0 10px rgba(255, 196, 61, 0.5);
+}

@@ -498,6 +498,6 @@ describe('Festival UI, Foley audio cues, store & v1.2.0 version bump', () => {
 
     const parsed = parseQAQueryParams('?qa=1&preset=festival_spring&festival=1');
     expect(parsed.festivalModal).toBe(true);
-    expect(pkg.version).toBe('1.3.0');
+    expect(pkg.version).toBe('2.0.0');
   });
 });

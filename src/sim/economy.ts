@@ -11,6 +11,7 @@ import { isFestivalDay } from './festivals';
 import { regenerateDailyWorldResources } from './foraging';
 import { ensureZone } from './grid';
 import { removeItemFromInventory } from './inventory';
+import { getMasterySellMultiplier } from './mastery';
 import { resetNpcsForNewDay } from './npc';
 import { refreshDailyBulletinRequests } from './quests';
 import { advanceWindmillForNewDay } from './restoration';
@@ -73,6 +74,7 @@ export function addToShippingBin(
 export function computeShippingSummary(
   shippingBin: readonly ItemStack[],
   totalDay = 0,
+  sellMultiplier = 1,
 ): ShippingSummary {
   const grouped = new Map<string, ShippingLineItem>();
 
@@ -80,10 +82,11 @@ export function computeShippingSummary(
     if (stack.count <= 0) {
       continue;
     }
-    const unitPrice = getItemSellPrice(stack.itemId, stack.quality);
-    if (unitPrice <= 0) {
+    const baseUnitPrice = getItemSellPrice(stack.itemId, stack.quality);
+    if (baseUnitPrice <= 0) {
       continue;
     }
+    const unitPrice = Math.round(baseUnitPrice * sellMultiplier);
     const key = `${stack.itemId}::${stack.quality}`;
     const existing = grouped.get(key);
     if (existing) {
@@ -112,8 +115,13 @@ export function computeShippingSummary(
 
 export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimActionResult {
   const endedTotalDay = world.calendar.totalDay;
-  const summary = computeShippingSummary(world.shippingBin, endedTotalDay);
+  const summary = computeShippingSummary(
+    world.shippingBin,
+    endedTotalDay,
+    getMasterySellMultiplier(world),
+  );
   world.player.gold += summary.totalGold;
+  world.totalGoldEarned += summary.totalGold;
   world.lastDaySummary = summary;
   world.shippingBin = [];
 
@@ -153,7 +161,11 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
     world.morningNoteKey = 'notes.orenPassOut';
   } else {
     world.player.stamina = world.player.maxStamina;
-    delete world.morningNoteKey;
+    if (nextCalendar.year >= 2 && nextCalendar.season === 'spring' && nextCalendar.day === 1) {
+      world.morningNoteKey = 'toasts.yearTwoWelcome';
+    } else {
+      delete world.morningNoteKey;
+    }
   }
 
   if (world.objectiveStep === 3) {

@@ -645,6 +645,7 @@ function finalizeFishingCatch(
   const dropX = Math.max(0, Math.round(state.bobberX - 0.5));
   const dropY = Math.max(0, Math.round(state.bobberZ - 0.5));
   const dropEvent = deliverDropToPlayer(world, dropX, dropY, fishId, 1, quality);
+  world.totalFishCaught += 1;
 
   world.player.stamina = Math.max(0, world.player.stamina - FISHING_STAMINA_COST);
 

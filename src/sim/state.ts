@@ -84,6 +84,13 @@ export function createInitialWindmillState(): WindmillState {
 }
 
 export type ShrinePillarId = 'artisan' | 'fish' | 'hearth' | 'harvest';
+export type MasteryPillarId =
+  | 'farming'
+  | 'fishing'
+  | 'community'
+  | 'culinary'
+  | 'cavern'
+  | 'ranching';
 
 export type ShrineOfferingsState = Record<ShrinePillarId, boolean>;
 
@@ -397,6 +404,10 @@ export interface WorldState {
   cookedRecipes: string[];
   activeBuffs: ActiveBuff[];
   cavern: CavernState;
+  claimedMasteryPillars: MasteryPillarId[];
+  totalCropsHarvested: number;
+  totalFishCaught: number;
+  totalGoldEarned: number;
   pendingUpgrade?: PendingToolUpgrade;
 }
 

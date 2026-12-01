@@ -424,6 +424,7 @@ export const en: Dictionary = {
       almanac: 'Almanac',
       restoration: 'Restoration',
       villagers: 'Villagers',
+      mastery: 'Mastery',
     },
     villagers: {
       subtitle: 'Deepen bonds with townsfolk to unlock Heart Events, cherished recipes, and memories.',
@@ -753,6 +754,7 @@ export const en: Dictionary = {
     geodeCracked: 'Bram cracked open the Geode: {item} ×{count}!',
     alreadyFertilized: 'This tilled plot is already fertilized',
     winterBrazierWarm: 'Warmth Brazier radiates steady heat, keeping a 5×5 patch frost-free all year',
+    yearTwoWelcome: 'A new Spring dawn arrives! The Valley Mastery Hall is now open in your Journal — claim the 6 Mastery Pillars for permanent stamina and valley sell-price blessings!',
   },
   dialogue: {
     heartsLabel: 'Friendship',
@@ -1390,5 +1392,57 @@ export const en: Dictionary = {
     gift: 'Gift',
     rotateLeft: 'Rotate Left',
     rotateRight: 'Rotate Right',
+  },
+  mastery: {
+    hallTitle: 'Glimmerbrook · Valley Mastery Hall',
+    hallSubtitle: 'Pursue Year 2+ Mastery across six disciplines. Each claimed Pillar grants +10 permanent Max Stamina, +3% Valley sell price, and a celebratory Valley Grant.',
+    yearBadge: 'Year {year}',
+    claimedProgress: 'Claimed Pillars: {claimed} / {total}',
+    activeBlessingsLabel: 'Active Mastery Blessings',
+    staminaBonusChip: '+{stamina} Max Stamina',
+    sellBonusChip: '+{percent}% Valley Sell Price',
+    grandMasterTitle: 'Grand Master of Glimmerbrook',
+    grandMasterSubtitle: 'All six Mastery Pillars claimed! The radiant Golden Valley Mastery Crown now gleams atop your Farmhouse Trophy Shelf.',
+    claimBtn: 'Claim Mastery Blessing',
+    claimedBadge: 'Claimed',
+    inProgressBadge: 'In Progress',
+    grantPreview: 'Blessing: +10 Max Stamina · +3% Sell Price · 500g',
+    grandGrantPreview: 'Grand Master: +10 Max Stamina · +3% Sell Price · 2000g · 3D Crown',
+    pillarClaimedToast: 'Claimed {pillar}! Max Stamina permanently raised to {maxStamina}',
+    grandMasterClaimedToast: 'Grand Master of Glimmerbrook! All 6 Pillars claimed — the Golden Crown shines in your Farmhouse!',
+    notReadyToast: 'Complete every criterion for this Mastery Pillar before claiming',
+    statsSummary: 'Crops Harvested {crops} · Fish Caught {fish} · Lifetime Sales {gold} g',
+    pillars: {
+      farming: {
+        title: 'Master Cultivator',
+        desc: 'Discover every seasonal crop and cultivate bountiful star harvests',
+        criteria: 'Crops {c0}/{t0} · ★ Crops {c1}/{t1} · Harvested {c2}/{t2}',
+      },
+      fishing: {
+        title: 'Master Angler',
+        desc: 'Land all 8 valley fish species and reel in Star-grade catches',
+        criteria: 'Species {c0}/{t0} · ★ Fish {c1}/{t1}',
+      },
+      community: {
+        title: 'Heart of the Valley',
+        desc: 'Reach 4+ Hearts with all 4 villagers and witness every Heart Event',
+        criteria: '4♥ Villagers {c0}/{t0} · Heart Events {c1}/{t1}',
+      },
+      culinary: {
+        title: 'Hearth Master Chef',
+        desc: 'Cook all 12 signature dishes in your Farmhouse Kitchen',
+        criteria: 'Dishes Cooked {c0}/{t0}',
+      },
+      cavern: {
+        title: 'Deep Lantern Delver',
+        desc: 'Reach Glimmer Cavern Floor 10 and unearth rare subterranean relics',
+        criteria: 'Deepest Floor {c0}/{t0} · Cavern Relics {c1}/{t1}',
+      },
+      ranching: {
+        title: 'Pastoral Master',
+        desc: 'Build both Coop & Barn and craft all 4 signature homestead goods',
+        criteria: 'Buildings {c0}/{t0} · Signature Goods {c1}/{t1}',
+      },
+    },
   },
 };

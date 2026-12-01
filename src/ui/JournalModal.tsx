@@ -8,6 +8,7 @@ import {
 } from '../content/almanac';
 import { getHeartEventsForNpc } from '../content/heartEvents';
 import { getItemDef, getItemSellPrice } from '../content/items';
+import { MASTERY_PILLARS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { CRAFTING_RECIPES, RESTORATION_REQUIREMENTS } from '../content/recipes';
 import {
@@ -17,12 +18,14 @@ import {
 } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { countTotalItem } from '../sim/crafting';
+import { evaluateMasteryProgress } from '../sim/mastery';
 import { MAX_FRIENDSHIP_POINTS, MAX_HEARTS, POINTS_PER_HEART } from '../sim/npc';
 import { SHRINE_PILLARS } from '../sim/restoration';
 import type {
   BarnAnimalState,
   ChickenState,
   ItemStack,
+  MasteryPillarId,
   NpcId,
   ShrineOfferingsState,
   ToolTiers,
@@ -79,11 +82,19 @@ export interface JournalModalProps {
   seenHeartEvents: string[];
   unlockedRecipes: string[];
   npcFriendships: Record<NpcId, NpcFriendshipSummary>;
+  year?: number;
+  claimedMasteryPillars?: MasteryPillarId[];
+  cookedRecipes?: string[];
+  cavernDeepestFloor?: number;
+  totalCropsHarvested?: number;
+  totalFishCaught?: number;
+  totalGoldEarned?: number;
   onSetTab: (tab: JournalTabKind) => void;
   onClose: () => void;
   onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
   onCraftItem: (recipeId: string) => void;
   onStartHeartEvent: (eventId: string, isReplay: boolean) => void;
+  onClaimMasteryPillar?: (pillarId: MasteryPillarId) => void;
   onPlayUiClick: () => void;
 }
 
@@ -110,11 +121,19 @@ export function JournalModal({
   seenHeartEvents,
   unlockedRecipes,
   npcFriendships,
+  year = 1,
+  claimedMasteryPillars = [],
+  cookedRecipes = [],
+  cavernDeepestFloor = 1,
+  totalCropsHarvested = 0,
+  totalFishCaught = 0,
+  totalGoldEarned = 0,
   onSetTab,
   onClose,
   onSwapInventorySlots,
   onCraftItem,
   onStartHeartEvent,
+  onClaimMasteryPillar,
   onPlayUiClick,
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
@@ -132,6 +151,18 @@ export function JournalModal({
   const starSet = new Set(discoveredStarItems);
   const seenEventSet = new Set(seenHeartEvents);
   const unlockedRecipeSet = new Set(unlockedRecipes);
+  const masterySummary = evaluateMasteryProgress({
+    discoveredItems,
+    discoveredStarItems,
+    totalCropsHarvested,
+    seenHeartEvents,
+    cookedRecipes,
+    claimedMasteryPillars,
+    cavern: { deepestFloor: cavernDeepestFloor },
+    coop: { built: coopBuilt },
+    barn: { built: barnBuilt },
+    npcs: npcFriendships,
+  });
   const almanacProgress = computeAlmanacProgress(discoveredItems, discoveredStarItems);
   const activeAlmanacEntries = ALMANAC_BY_CATEGORY[almanacCategory];
   const inspectedAlmanacEntry =
@@ -202,8 +233,10 @@ export function JournalModal({
           </div>
         </header>
 
-        <div className="glimmer-tab-row" role="tablist">
-          {(['inventory', 'crafting', 'almanac', 'restoration', 'villagers'] as const).map((tabKey) => (
+        <div className="glimmer-tab-row glimmer-journal-tab-row" role="tablist">
+          {(
+            ['inventory', 'crafting', 'almanac', 'restoration', 'villagers', 'mastery'] as const
+          ).map((tabKey) => (
             <button
               key={tabKey}
               type="button"
@@ -951,6 +984,167 @@ export function JournalModal({
               </div>
             </div>
           )}
+
+          {tab === 'mastery' && (
+            <div className="glimmer-mastery-wrap" data-testid="journal-mastery-panel">
+              <section
+                className={`glimmer-mastery-banner${masterySummary.isGrandMaster ? ' is-grand-master' : ''}`}
+                data-testid="mastery-crown-banner"
+              >
+                <div className="glimmer-mastery-banner-top">
+                  <div className="glimmer-mastery-banner-head">
+                    <span className="glimmer-tag-gold">
+                      {translateKey(locale, 'mastery.yearBadge', { year })}
+                    </span>
+                    <strong className="glimmer-mastery-hall-title">
+                      {t(locale, 'mastery.hallTitle')}
+                    </strong>
+                  </div>
+                  <span
+                    className="glimmer-tag-gold glimmer-mastery-count-pill"
+                    data-testid="mastery-claimed-count"
+                  >
+                    {translateKey(locale, 'mastery.claimedProgress', {
+                      claimed: masterySummary.claimedCount,
+                      total: masterySummary.totalPillars,
+                    })}
+                  </span>
+                </div>
+
+                <p className="glimmer-shop-item-sub">{t(locale, 'mastery.hallSubtitle')}</p>
+
+                <div className="glimmer-mastery-blessings-row">
+                  <span className="glimmer-villager-section-label">
+                    {t(locale, 'mastery.activeBlessingsLabel')}:
+                  </span>
+                  <span className="glimmer-ingredient-chip is-ready">
+                    {translateKey(locale, 'mastery.staminaBonusChip', {
+                      stamina: masterySummary.staminaBonus,
+                    })}
+                  </span>
+                  <span className="glimmer-ingredient-chip is-ready">
+                    {translateKey(locale, 'mastery.sellBonusChip', {
+                      percent: masterySummary.sellBonusPercent,
+                    })}
+                  </span>
+                </div>
+
+                <div className="glimmer-shop-item-sub">
+                  {translateKey(locale, 'mastery.statsSummary', {
+                    crops: totalCropsHarvested,
+                    fish: totalFishCaught,
+                    gold: totalGoldEarned,
+                  })}
+                </div>
+
+                {masterySummary.isGrandMaster && (
+                  <div
+                    className="glimmer-mastery-grand-emblem"
+                    data-testid="mastery-grand-master-banner"
+                  >
+                    <span className="glimmer-mastery-crown-glyph" aria-hidden="true">
+                      ♛
+                    </span>
+                    <div>
+                      <strong>{t(locale, 'mastery.grandMasterTitle')}</strong>
+                      <div className="glimmer-shop-item-sub">
+                        {t(locale, 'mastery.grandMasterSubtitle')}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <div className="glimmer-mastery-grid">
+                {masterySummary.pillars.map((pillar) => {
+                  const def = MASTERY_PILLARS[pillar.id];
+                  const readyToClaim = pillar.completed && !pillar.claimed;
+                  const isSixthGrant =
+                    readyToClaim && masterySummary.claimedCount === masterySummary.totalPillars - 1;
+                  const criteriaParams: Record<string, number> = {};
+                  pillar.metrics.forEach(([cur, tgt], idx) => {
+                    criteriaParams[`c${idx}`] = cur;
+                    criteriaParams[`t${idx}`] = tgt;
+                  });
+
+                  return (
+                    <article
+                      key={pillar.id}
+                      className={`glimmer-mastery-card${pillar.claimed ? ' is-claimed' : readyToClaim ? ' is-ready' : ''}`}
+                      data-testid={`mastery-pillar-${pillar.id}`}
+                    >
+                      <div className="glimmer-mastery-card-top">
+                        <span className="glimmer-ledger-icon-box">
+                          <ItemIcon
+                            itemId={def.iconItemId}
+                            size={28}
+                            quality={pillar.claimed || readyToClaim ? 1 : 0}
+                          />
+                        </span>
+                        <div className="glimmer-mastery-card-title-col">
+                          <div className="glimmer-mastery-card-title-row">
+                            <strong>{translateKey(locale, def.titleKey)}</strong>
+                            {pillar.claimed ? (
+                              <span className="glimmer-tag-gold">
+                                ★ {t(locale, 'mastery.claimedBadge')}
+                              </span>
+                            ) : !readyToClaim ? (
+                              <span className="glimmer-tag-neutral">
+                                {t(locale, 'mastery.inProgressBadge')}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="glimmer-shop-item-sub">
+                            {translateKey(locale, def.descKey)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="glimmer-almanac-progress-track" aria-hidden="true">
+                        <div
+                          className="glimmer-almanac-progress-fill"
+                          style={{ width: `${pillar.percent}%` }}
+                        />
+                      </div>
+
+                      <div className="glimmer-mastery-criteria-row">
+                        <span className="glimmer-shop-item-sub">
+                          {translateKey(
+                            locale,
+                            `mastery.pillars.${pillar.id}.criteria`,
+                            criteriaParams,
+                          )}
+                        </span>
+                        <strong className="glimmer-mastery-pct">{pillar.percent}%</strong>
+                      </div>
+
+                      <div className="glimmer-mastery-card-footer">
+                        <span className="glimmer-shop-item-sub">
+                          {t(
+                            locale,
+                            isSixthGrant ? 'mastery.grandGrantPreview' : 'mastery.grantPreview',
+                          )}
+                        </span>
+                        {readyToClaim && (
+                          <button
+                            type="button"
+                            className="glimmer-primary-btn glimmer-btn-compact glimmer-mastery-claim-btn"
+                            data-testid={`mastery-claim-${pillar.id}`}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              onClaimMasteryPillar?.(pillar.id);
+                            }}
+                          >
+                            ★ {t(locale, 'mastery.claimBtn')}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -980,6 +1174,13 @@ export function ConnectedJournalModal() {
   const seenHeartEvents = useGameStore((s) => s.seenHeartEvents);
   const unlockedRecipes = useGameStore((s) => s.unlockedRecipes);
   const npcFriendships = useGameStore((s) => s.npcFriendships);
+  const year = useGameStore((s) => s.year);
+  const claimedMasteryPillars = useGameStore((s) => s.claimedMasteryPillars);
+  const cookedRecipes = useGameStore((s) => s.cookedRecipes);
+  const cavernDeepestFloor = useGameStore((s) => s.cavernDeepestFloor);
+  const totalCropsHarvested = useGameStore((s) => s.totalCropsHarvested);
+  const totalFishCaught = useGameStore((s) => s.totalFishCaught);
+  const totalGoldEarned = useGameStore((s) => s.totalGoldEarned);
   const actions = useGameStore((s) => s.actions);
 
   return (
@@ -1006,11 +1207,19 @@ export function ConnectedJournalModal() {
       seenHeartEvents={seenHeartEvents}
       unlockedRecipes={unlockedRecipes}
       npcFriendships={npcFriendships}
+      year={year}
+      claimedMasteryPillars={claimedMasteryPillars}
+      cookedRecipes={cookedRecipes}
+      cavernDeepestFloor={cavernDeepestFloor}
+      totalCropsHarvested={totalCropsHarvested}
+      totalFishCaught={totalFishCaught}
+      totalGoldEarned={totalGoldEarned}
       onSetTab={(nextTab) => actions?.setJournalTab(nextTab)}
       onClose={() => actions?.closeJournal()}
       onSwapInventorySlots={(from, to) => actions?.swapInventorySlots(from, to)}
       onCraftItem={(recipeId) => actions?.craftItem(recipeId)}
       onStartHeartEvent={(eventId, isReplay) => actions?.startHeartEvent(eventId, isReplay)}
+      onClaimMasteryPillar={(pillarId) => actions?.claimMasteryPillar(pillarId)}
       onPlayUiClick={() => actions?.playUiClick()}
     />
   );
