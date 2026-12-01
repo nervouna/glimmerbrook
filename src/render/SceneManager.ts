@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
+import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { SimEvent } from '../sim/events';
@@ -35,6 +36,13 @@ import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneB
 import { LAYER_FX, assignRenderLayers } from './layers';
 
 const MAX_AOE_PREVIEW_TILES = 9;
+
+const FANFARE_PRIORITY: Record<FanfareKind, number> = {
+  star_harvest: 1,
+  rare_fish: 2,
+  tool_upgrade: 3,
+  restoration: 4,
+};
 
 function createAoeTileBorderGeometry(): THREE.BufferGeometry {
   const b = new GeometryBuilder();
@@ -90,6 +98,7 @@ export class SceneManager {
   readonly festivalRenderer: FestivalRenderer;
   readonly audioEngine: AudioEngine;
   readonly foleySynth: FoleySynth;
+  readonly musicSequencer: MusicSequencer;
 
   private readonly aoeReticleGeom: THREE.BufferGeometry;
   private readonly aoeReticleMat: THREE.MeshBasicMaterial;
@@ -236,6 +245,7 @@ export class SceneManager {
     this.audioEngine = new AudioEngine();
     this.foleySynth = new FoleySynth(this.audioEngine);
     this.foleySynth.setSeason(this.currentSeason);
+    this.musicSequencer = new MusicSequencer(this.audioEngine);
 
     this.characterRig = new CharacterRig(this.lightingController.sharedUniforms);
     const activeZone = world.zones[world.activeZone] ?? homestead;
@@ -355,6 +365,12 @@ export class SceneManager {
     let placeablesDirty = false;
     let zoneChanged = false;
     let shadowDirty = false;
+    let pendingFanfare: FanfareKind | null = null;
+    const queueFanfare = (kind: FanfareKind): void => {
+      if (pendingFanfare === null || FANFARE_PRIORITY[kind] > FANFARE_PRIORITY[pendingFanfare]) {
+        pendingFanfare = kind;
+      }
+    };
     const activeOutdoor = this.outdoorZones.get(world.activeZone);
 
     for (const ev of events) {
@@ -366,10 +382,23 @@ export class SceneManager {
           this.cropRenderer.triggerWaterBounce(ev.x, ev.y);
           cropsDirty = true;
           break;
+        case 'CROP_HARVESTED':
+          if (ev.quality === 1) {
+            queueFanfare('star_harvest');
+          }
+          cropsDirty = true;
+          break;
+        case 'FISH_CAUGHT':
+          if (ev.perfect || ev.quality === 1) {
+            queueFanfare('rare_fish');
+          }
+          break;
+        case 'TOOL_UPGRADED':
+          queueFanfare('tool_upgrade');
+          break;
         case 'TILE_TILLED':
         case 'TILE_UNTILLED':
         case 'CROP_PLANTED':
-        case 'CROP_HARVESTED':
         case 'CROP_WITHERED':
           cropsDirty = true;
           break;
@@ -401,11 +430,13 @@ export class SceneManager {
           this.lastRestorationStage = world.restorationStage;
           placeablesDirty = true;
           shadowDirty = true;
+          queueFanfare('restoration');
           break;
         case 'FESTIVAL_COMPLETED':
           if (ev.festivalId === 'lantern_night') {
             this.lanternBurstRemainingSec = 14.0;
           }
+          queueFanfare('restoration');
           break;
         case 'ZONE_CHANGED':
         case 'DAY_ENDED':
@@ -418,6 +449,10 @@ export class SceneManager {
         default:
           break;
       }
+    }
+
+    if (pendingFanfare !== null) {
+      this.musicSequencer.playFanfare(pendingFanfare);
     }
 
     if (zoneChanged) {
@@ -456,6 +491,7 @@ export class SceneManager {
     dt: number,
     fishingState?: FishingSessionState,
     aoePreviewTiles?: ReadonlyArray<{ x: number; y: number }>,
+    paused = false,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -619,6 +655,16 @@ export class SceneManager {
       world.activeZone === 'quarry' ? 7.5 : winterLanternFestival ? 14.0 : playerZ;
     this.skyLanternFX.update(safeDt, this.elapsedSeconds, lanternCenterX, lanternCenterZ);
 
+    this.musicSequencer.update(safeDt, {
+      season: world.calendar.season,
+      minuteOfDay: world.calendar.minuteOfDay,
+      weather: world.weather,
+      zone: world.activeZone,
+      festivalActive: activeFestivalId !== null,
+      celebrationActive: this.celebrationActive,
+      paused,
+    });
+
     this.updateIrisTransition(safeDt, inScreen ? screenX : 0.5, inScreen ? screenY : 0.5);
 
     // Measure full multi-pass draw call & triangle telemetry accurately
@@ -673,6 +719,7 @@ export class SceneManager {
     this.npcRenderer.dispose();
     this.festivalRenderer.dispose();
     this.characterRig.dispose();
+    this.musicSequencer.dispose();
     this.audioEngine.dispose();
     this.pixelTextures.dispose();
     this.waterRenderer.dispose();

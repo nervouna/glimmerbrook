@@ -12,6 +12,7 @@ export interface AudioEngineOptions {
   reverbDurationSec?: number;
   reverbDecay?: number;
   reverbWetLevel?: number;
+  musicReverbWetLevel?: number;
 }
 
 function clamp01(value: number): number {
@@ -94,12 +95,14 @@ export class AudioEngine {
   private readonly reverbDurationSec: number;
   private readonly reverbDecay: number;
   private readonly reverbWetLevel: number;
+  private readonly musicReverbWetLevel: number;
 
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private reverbSendGain: GainNode | null = null;
+  private musicReverbSendGain: GainNode | null = null;
   private convolver: ConvolverNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -117,6 +120,7 @@ export class AudioEngine {
     this.reverbDurationSec = options.reverbDurationSec ?? 1.15;
     this.reverbDecay = options.reverbDecay ?? 4.2;
     this.reverbWetLevel = options.reverbWetLevel ?? 0.2;
+    this.musicReverbWetLevel = options.musicReverbWetLevel ?? 0.28;
     this.attachGestureUnlock();
   }
 
@@ -141,6 +145,10 @@ export class AudioEngine {
 
   getReverbSendInput(): AudioNode | null {
     return this.reverbSendGain;
+  }
+
+  getMusicReverbSendInput(): AudioNode | null {
+    return this.musicReverbSendGain;
   }
 
   getNoiseBuffer(): AudioBuffer | null {
@@ -240,6 +248,7 @@ export class AudioEngine {
     this.musicGain?.disconnect();
     this.sfxGain?.disconnect();
     this.reverbSendGain?.disconnect();
+    this.musicReverbSendGain?.disconnect();
     this.convolver?.disconnect();
     this.masterGain?.disconnect();
     this.compressor?.disconnect();
@@ -252,6 +261,7 @@ export class AudioEngine {
     this.musicGain = null;
     this.sfxGain = null;
     this.reverbSendGain = null;
+    this.musicReverbSendGain = null;
     this.convolver = null;
     this.masterGain = null;
     this.compressor = null;
@@ -273,6 +283,7 @@ export class AudioEngine {
     const musicGain = ctx.createGain();
     const sfxGain = ctx.createGain();
     const reverbSendGain = ctx.createGain();
+    const musicReverbSendGain = ctx.createGain();
     const convolver = ctx.createConvolver();
     const compressor = ctx.createDynamicsCompressor();
 
@@ -280,6 +291,7 @@ export class AudioEngine {
     musicGain.gain.value = this.musicVolume;
     sfxGain.gain.value = this.sfxVolume;
     reverbSendGain.gain.value = this.reverbWetLevel;
+    musicReverbSendGain.gain.value = this.musicReverbWetLevel;
 
     compressor.threshold.value = -14;
     compressor.knee.value = 12;
@@ -295,6 +307,8 @@ export class AudioEngine {
     this.hasReverbIR = true;
 
     musicGain.connect(masterGain);
+    musicGain.connect(musicReverbSendGain);
+    musicReverbSendGain.connect(convolver);
     sfxGain.connect(masterGain);
     sfxGain.connect(reverbSendGain);
     reverbSendGain.connect(convolver);
@@ -306,6 +320,7 @@ export class AudioEngine {
     this.musicGain = musicGain;
     this.sfxGain = sfxGain;
     this.reverbSendGain = reverbSendGain;
+    this.musicReverbSendGain = musicReverbSendGain;
     this.convolver = convolver;
     this.compressor = compressor;
 

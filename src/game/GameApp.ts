@@ -3218,6 +3218,7 @@ export class GameApp {
       dt,
       this.fishingState,
       aoePreviewTiles,
+      this.paused,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(false);
@@ -3260,6 +3261,8 @@ export class GameApp {
       hovered,
       dt,
       this.fishingState,
+      undefined,
+      this.paused,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(true);
