@@ -1,5 +1,7 @@
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { FARMHOUSE_BED_WAKE_X, FARMHOUSE_BED_WAKE_Y } from '../content/zones/farmhouse';
+import { advanceCoopForNewDay } from './animals';
+import { applyMorningSprinklers } from './crafting';
 import type { SimActionResult, SimEvent } from './events';
 import { advanceCropsForNewDay } from './farming';
 import { regenerateDailyWorldResources } from './foraging';
@@ -7,6 +9,7 @@ import { ensureZone } from './grid';
 import { removeItemFromInventory } from './inventory';
 import { resetNpcsForNewDay } from './npc';
 import { refreshDailyBulletinRequests } from './quests';
+import { applyMorningToolUpgrade } from './shop';
 import type { ItemStack, ShippingLineItem, ShippingSummary, WorldState } from './state';
 import { advanceToNextDay, forecastWeather } from './time';
 
@@ -121,6 +124,9 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   );
 
   const cropEvents = advanceCropsForNewDay(world, nextCalendar.season, world.weather);
+  applyMorningSprinklers(world);
+  advanceCoopForNewDay(world, nextCalendar.season, world.weather);
+  const upgradeEvent = applyMorningToolUpgrade(world);
   regenerateDailyWorldResources(world, true);
   resetNpcsForNewDay(world);
   refreshDailyBulletinRequests(world);
@@ -147,6 +153,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
 
   const events: SimEvent[] = [
     ...cropEvents,
+    ...(upgradeEvent ? [upgradeEvent] : []),
     {
       type: 'DAY_ENDED',
       totalDay: endedTotalDay,

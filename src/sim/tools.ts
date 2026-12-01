@@ -1,21 +1,24 @@
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
+import { pickupEmptyPlaceable } from './crafting';
 import { triggerPassOutIfNeeded } from './economy';
 import type { RockKind, SimActionResult, SimEvent } from './events';
 import { harvestCropOnTile } from './farming';
 import { getActiveZone, getTile, isBlockedByProp, isWithinTileReach } from './grid';
 import { deliverDropToPlayer, getSelectedItem } from './inventory';
 import { createRng, hashSeed } from './rng';
-import type { Direction, PlayerState, ToolTier, WorldState, ZoneState } from './state';
+import {
+  type Direction,
+  type PlayerState,
+  type ToolTier,
+  WATERING_CAN_CAPACITY,
+  type WorldState,
+  type ZoneState,
+} from './state';
 
+export { WATERING_CAN_CAPACITY };
 export const MAX_TOOL_REACH = 2.25;
 export const TOOL_STAMINA_COST = 2;
-
-export const WATERING_CAN_CAPACITY: Record<ToolTier, number> = {
-  0: 24,
-  1: 40,
-  2: 64,
-};
 
 export function getWateringCanCapacity(tier: ToolTier): number {
   return WATERING_CAN_CAPACITY[tier];
@@ -136,11 +139,11 @@ function isRockKind(kind: string): kind is RockKind {
   return kind === 'stone' || kind === 'coal_rock' || kind === 'copper_ore' || kind === 'gold_ore';
 }
 
-export function useToolOnTile(
+export function useToolOnFootprint(
   world: WorldState,
   targetX: number,
   targetY: number,
-  charged = false,
+  charge: boolean | ToolTier = true,
 ): SimActionResult {
   if (!isWithinToolReach(world.player, targetX, targetY)) {
     return { changed: false, events: [], toastKey: 'toasts.outOfReach' };
@@ -157,7 +160,15 @@ export function useToolOnTile(
   }
 
   const toolKind = itemDef.toolKind;
-  const tier = getTierForToolKind(world.player, toolKind);
+  const actualTier = getTierForToolKind(world.player, toolKind);
+  const chargeTier: ToolTier =
+    typeof charge === 'number'
+      ? (Math.min(actualTier, charge) as ToolTier)
+      : charge
+        ? actualTier
+        : 0;
+  const footprintCharged = chargeTier > 0;
+  const tier = actualTier;
   const zone = getActiveZone(world);
   const targetTile = getTile(zone, targetX, targetY);
 
@@ -174,8 +185,8 @@ export function useToolOnTile(
       targetY,
       world.player.facing,
       toolKind,
-      tier,
-      charged,
+      chargeTier,
+      footprintCharged,
     );
     const events: SimEvent[] = [
       { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
@@ -237,8 +248,8 @@ export function useToolOnTile(
       targetY,
       world.player.facing,
       toolKind,
-      tier,
-      charged,
+      chargeTier,
+      footprintCharged,
     );
     const events: SimEvent[] = [
       { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
@@ -342,6 +353,19 @@ export function useToolOnTile(
       return { changed: true, events };
     }
 
+    if (targetTile.placeable) {
+      const pickupRes = pickupEmptyPlaceable(world, targetX, targetY);
+      if (!pickupRes.changed) {
+        return pickupRes;
+      }
+      const events: SimEvent[] = [
+        { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
+        ...pickupRes.events,
+      ];
+      spendStaminaAndCheckPassOut(world, TOOL_STAMINA_COST, events);
+      return { changed: true, events };
+    }
+
     if (targetTile.tilled && !targetTile.crop && !targetTile.placeable) {
       targetTile.tilled = false;
       targetTile.watered = false;
@@ -412,4 +436,13 @@ export function useToolOnTile(
   }
 
   return { changed: false, events: [] };
+}
+
+export function useToolOnTile(
+  world: WorldState,
+  targetX: number,
+  targetY: number,
+  charged = false,
+): SimActionResult {
+  return useToolOnFootprint(world, targetX, targetY, charged);
 }

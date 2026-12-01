@@ -9,6 +9,26 @@ import { SQUARE_SPAWN_X, SQUARE_SPAWN_Y } from '../content/zones/square';
 import { type Locale, translateKey } from '../i18n';
 import { SceneManager } from '../render/SceneManager';
 import {
+  COOP_NEST_BOX_TILE,
+  COOP_TROUGH_TILE,
+  addChickenToCoop,
+  addHayToTrough,
+  buildCoop,
+  collectNestEggs,
+  petChicken,
+} from '../sim/animals';
+import {
+  PATH_SPEED_MULTIPLIER,
+  craftRecipe,
+  depositToChest,
+  interactPlaceableAt,
+  isMachinePlaceableId,
+  isPlayerOnSpeedPath,
+  placeCraftableOnTile,
+  setChestColorTag,
+  withdrawFromChest,
+} from '../sim/crafting';
+import {
   addToShippingBin,
   computeShippingSummary,
   sleepAndAdvanceDay,
@@ -40,6 +60,7 @@ import {
 } from '../sim/grid';
 import {
   HOTBAR_SIZE,
+  INVENTORY_SIZE,
   addItemToInventory,
   createStarterInventory,
   eatSelectedItem,
@@ -58,18 +79,26 @@ import {
   completeBulletinRequest,
   getCompletableRequestForNpc,
 } from '../sim/quests';
-import type {
-  Direction,
-  NpcExpression,
-  NpcId,
-  Quality,
-  Season,
-  Weather,
-  WorldState,
-  ZoneId,
-  ZoneLayoutProp,
-  ZonePortal,
-  ZoneState,
+import {
+  buyFromMinaStore,
+  commissionToolUpgrade,
+  sellInventoryItemToStore,
+} from '../sim/shop';
+import {
+  type Direction,
+  type NpcExpression,
+  type NpcId,
+  type Quality,
+  type Season,
+  type ToolTier,
+  type UpgradeableTool,
+  type Weather,
+  type WorldState,
+  type ZoneId,
+  type ZoneLayoutProp,
+  type ZonePortal,
+  type ZoneState,
+  createInitialCoopState,
 } from '../sim/state';
 import {
   DAYS_PER_SEASON,
@@ -78,21 +107,40 @@ import {
   advanceToNextDay,
   createCalendarState,
 } from '../sim/time';
-import { refillWateringCan, useToolOnTile } from '../sim/tools';
+import {
+  getToolFootprint,
+  isWithinToolReach,
+  refillWateringCan,
+  useToolOnFootprint,
+} from '../sim/tools';
 import { type HoveredTileResult, InputController } from './InputController';
 import { PersistenceDriver, type SaveSlotId } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
-import { type ContextualPromptState, type DialogueSnapshot, gameStore } from './store';
+import {
+  type ChestModalTarget,
+  type ContextualPromptState,
+  type DialogueSnapshot,
+  type JournalTabKind,
+  type ShopModalKind,
+  gameStore,
+} from './store';
 
 type ContextualTarget =
   | { kind: 'npc'; npcId: NpcId }
+  | { kind: 'chicken'; chickenId: string; name: string }
+  | { kind: 'coop_nest' }
+  | { kind: 'coop_trough' }
   | { kind: 'harvest'; x: number; y: number; cropId: string }
   | { kind: 'forage'; x: number; y: number; itemId: string }
+  | { kind: 'placeable'; x: number; y: number; placeableId: string }
   | { kind: 'portal'; portal: ZonePortal }
   | { kind: 'prop'; prop: ZoneLayoutProp }
   | { kind: 'water'; x: number; y: number };
+
+const AOE_CHARGE_COPPER_SEC = 0.32;
+const AOE_CHARGE_GOLD_SEC = 0.62;
 
 const FACING_DELTAS: Record<Direction, { dx: number; dy: number }> = {
   north: { dx: 0, dy: -1 },
@@ -175,9 +223,22 @@ export class GameApp {
   private pauseModalOpen = false;
   private worldMapOpen = false;
   private bulletinOpen = false;
+  private shopModal: ShopModalKind | null = null;
+  private journalOpen = false;
+  private journalTab: JournalTabKind = 'inventory';
+  private chestModal: ChestModalTarget | null = null;
   private activeDialogue: DialogueSnapshot | null = null;
   private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
+  private pendingWakeUpgrade: { tool: UpgradeableTool; targetTier: ToolTier } | null = null;
+  private toolChargeState: {
+    active: boolean;
+    elapsed: number;
+    toolKind: 'hoe' | 'watering_can';
+    tier: ToolTier;
+    targetX: number;
+    targetY: number;
+  } | null = null;
   private activeSaveSlot: SaveSlotId = 'slot-1';
   private zonePortalCooldown = 0;
   private bridgeToastCooldown = 0;
@@ -220,6 +281,7 @@ export class GameApp {
         onToggleMute: () => this.toggleMute(),
         onTogglePause: () => this.togglePauseModal(),
         onToggleWorldMap: () => this.toggleWorldMap(),
+        onToggleJournal: (tab) => this.toggleJournal(tab),
       },
     );
 
@@ -242,6 +304,8 @@ export class GameApp {
       completeFishingCatch: (perfect) => this.completeFishingCatch(perfect),
       openNpcDialogue: (npcId, expr) => this.openNpcDialogue(npcId, expr),
       openBulletin: () => this.openBulletin(),
+      openShop: (shopId) => this.openShop(shopId),
+      openJournal: (tab) => this.openJournal(tab),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -276,6 +340,9 @@ export class GameApp {
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
+      this.shopModal !== null ||
+      this.journalOpen ||
+      this.chestModal !== null ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
@@ -453,15 +520,22 @@ export class GameApp {
   applyPreset(name: QAPresetName): void {
     const preset = QA_PRESETS[name];
     this.fishingState = createFishingState();
+    this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
     this.bulletinOpen = false;
+    this.shopModal = null;
+    this.journalOpen = false;
+    this.chestModal = null;
     this.activeDialogue = null;
     this.dayEndLedgerOpen = false;
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setWorldMapOpen(false);
     gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(null);
     gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setMorningNoteKey(null);
@@ -487,6 +561,29 @@ export class GameApp {
 
     if (name === 'farming_showcase') {
       this.setupFarmingShowcaseWorld();
+      this.world.player.facing = 'south';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    } else if (name === 'craft_coop_showcase') {
+      this.setupCraftCoopShowcaseWorld();
+      this.world.player.facing = 'west';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('west'));
+    } else if (name === 'shop_preview') {
+      this.world.player.inventory = createStarterInventory();
+      this.world.player.gold = 1850;
+      addItemToInventory(this.world.player.inventory, 'copper_bar', 6, 0);
+      addItemToInventory(this.world.player.inventory, 'turnip', 4, 1);
+      addItemToInventory(this.world.player.inventory, 'strawberry_jam', 2, 0);
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'journal_crafting_preview') {
+      this.world.player.inventory = createStarterInventory();
+      this.world.player.gold = 1420;
+      addItemToInventory(this.world.player.inventory, 'wood', 65, 0);
+      addItemToInventory(this.world.player.inventory, 'stone', 55, 0);
+      addItemToInventory(this.world.player.inventory, 'coal', 18, 0);
+      addItemToInventory(this.world.player.inventory, 'copper_bar', 8, 0);
+      addItemToInventory(this.world.player.inventory, 'gold_bar', 4, 0);
+      addItemToInventory(this.world.player.inventory, 'fiber', 25, 0);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'summer_homestead' || name === 'autumn_homestead') {
@@ -531,6 +628,10 @@ export class GameApp {
 
     if (name === 'townsfolk_dialogue') {
       this.openNpcDialogue('mina', 'happy');
+    } else if (name === 'shop_preview') {
+      this.openShop('mina');
+    } else if (name === 'journal_crafting_preview') {
+      this.openJournal('crafting');
     }
   }
 
@@ -601,6 +702,87 @@ export class GameApp {
       closeDialogue: () => this.closeDialogue(),
       giftInDialogue: () => this.handleGiftNpc(),
       deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
+      openShopFromDialogue: (shop) => {
+        this.closeDialogue(false);
+        this.openShop(shop);
+      },
+      closeShop: () => this.closeShop(),
+      buyShopItem: (entryId, quantity) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = buyFromMinaStore(this.world, entryId, quantity);
+        if (res.changed) {
+          this.sceneManager.syncPlaceablesAndCoop(this.world);
+        }
+        this.applySimResult(res);
+      },
+      sellInventorySlot: (slotIndex, count) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = sellInventoryItemToStore(this.world, slotIndex, count);
+        this.applySimResult(res);
+      },
+      commissionUpgrade: (tool) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = commissionToolUpgrade(this.world, tool);
+        this.applySimResult(res);
+      },
+      openJournal: (tab) => this.openJournal(tab),
+      setJournalTab: (tab) => {
+        this.sceneManager.foleySynth.playUiClick();
+        this.journalTab = tab;
+        gameStore.getState().setJournalModal(true, tab);
+      },
+      closeJournal: () => this.closeJournal(),
+      swapInventorySlots: (fromIndex, toIndex) => this.swapInventorySlots(fromIndex, toIndex),
+      craftItem: (recipeId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = craftRecipe(this.world, recipeId);
+        if (res.changed) {
+          this.sceneManager.foleySynth.playPlaceablePlace();
+        }
+        this.applySimResult(res);
+      },
+      closeChest: () => this.closeChest(),
+      depositChestSlot: (playerSlotIndex, count) => {
+        if (!this.chestModal) return;
+        this.sceneManager.foleySynth.playUiClick();
+        const res = depositToChest(
+          this.world,
+          this.chestModal.zone,
+          this.chestModal.x,
+          this.chestModal.y,
+          playerSlotIndex,
+          count,
+        );
+        this.applySimResult(res);
+      },
+      withdrawChestSlot: (chestIndex, count) => {
+        if (!this.chestModal) return;
+        this.sceneManager.foleySynth.playUiClick();
+        const res = withdrawFromChest(
+          this.world,
+          this.chestModal.zone,
+          this.chestModal.x,
+          this.chestModal.y,
+          chestIndex,
+          count,
+        );
+        this.applySimResult(res);
+      },
+      setChestColor: (colorTag) => {
+        if (!this.chestModal) return;
+        this.sceneManager.foleySynth.playUiClick();
+        const res = setChestColorTag(
+          this.world,
+          this.chestModal.zone,
+          this.chestModal.x,
+          this.chestModal.y,
+          colorTag,
+        );
+        if (res.changed) {
+          this.sceneManager.syncPlaceablesAndCoop(this.world);
+        }
+        this.applySimResult(res);
+      },
       closeBulletin: () => this.closeBulletin(),
       acceptBulletinRequest: (requestId) => {
         this.sceneManager.foleySynth.playUiClick();
@@ -662,12 +844,19 @@ export class GameApp {
 
   private applyLoadedWorld(loaded: WorldState): void {
     this.fishingState = createFishingState();
+    this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
     this.world = loaded;
     this.activeDialogue = null;
     this.bulletinOpen = false;
+    this.shopModal = null;
+    this.journalOpen = false;
+    this.chestModal = null;
     gameStore.getState().setDialogue(null);
     gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(null);
     ensureZone(this.world, this.world.activeZone);
     const zone = getActiveZone(this.world);
     const targetX = this.world.player.subX ?? this.world.player.x + 0.5;
@@ -803,6 +992,179 @@ export class GameApp {
     this.applyShowcasePlots(zone, plots);
   }
 
+  private setupCraftCoopShowcaseWorld(): void {
+    const zone = this.world.zones.homestead;
+    this.world.player.inventory = createStarterInventory();
+    this.world.player.toolTiers = {
+      hoe: 2,
+      wateringCan: 1,
+      axe: 1,
+      pickaxe: 1,
+      fishingRod: 1,
+    };
+    this.world.player.wateringCanMax = 40;
+    this.world.player.wateringCanWater = 40;
+    this.world.player.gold = 1850;
+    this.world.player.stamina = 92;
+    this.world.objectiveDismissed = true;
+    addItemToInventory(this.world.player.inventory, 'copper_ore', 6, 0);
+    addItemToInventory(this.world.player.inventory, 'coal', 10, 0);
+    addItemToInventory(this.world.player.inventory, 'egg', 2, 1);
+    addItemToInventory(this.world.player.inventory, 'hay', 8, 0);
+    selectHotbarSlot(this.world.player, 0);
+
+    this.world.coop = createInitialCoopState();
+    this.world.restorationStage = 2;
+    buildCoop(this.world);
+    addChickenToCoop(this.world, 'chestnut', 'Pebble');
+    addChickenToCoop(this.world, 'silkie', 'Ash');
+    addChickenToCoop(this.world, 'golden', 'Buttercup');
+    this.world.coop.chickens[3]!.friendshipPoints = 420;
+    this.world.coop.chickens[3]!.hearts = 4;
+    this.world.coop.hayInTrough = 10;
+    this.world.coop.nestEggs = [
+      { itemId: 'egg', count: 2, quality: 0 },
+      { itemId: 'golden_egg', count: 1, quality: 1 },
+    ];
+
+    // Clear showcase courtyard rectangle cleanly before placing all 12 craftables + crops
+    for (let y = 9; y <= 15; y += 1) {
+      for (let x = 9; x <= 16; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        delete tile.obstacle;
+        delete tile.crop;
+        delete tile.forage;
+        delete tile.placeable;
+        tile.ground = 'grass';
+        tile.tilled = false;
+        tile.watered = false;
+      }
+    }
+
+    const place = (
+      x: number,
+      y: number,
+      placeable: NonNullable<ReturnType<typeof getTile>>['placeable'],
+    ) => {
+      const tile = getTile(zone, x, y);
+      if (tile) {
+        tile.placeable = placeable;
+      }
+    };
+
+    // Cobblestone & Wood paths
+    for (const [px, py] of [
+      [10, 10],
+      [10, 11],
+      [10, 12],
+      [11, 13],
+      [12, 13],
+    ] as const) {
+      place(px, py, { id: 'path_stone' });
+    }
+    for (const [px, py] of [
+      [13, 9],
+      [14, 9],
+      [15, 9],
+    ] as const) {
+      place(px, py, { id: 'path_wood' });
+    }
+
+    // Connected Cedar Fences
+    for (const [fx, fy] of [
+      [9, 10],
+      [9, 11],
+      [9, 12],
+      [9, 13],
+      [10, 14],
+    ] as const) {
+      place(fx, fy, { id: 'fence' });
+    }
+
+    // Warm Lanterns, Seasonal Planter, Chest, Scarecrow
+    place(10, 9, { id: 'lantern' });
+    place(16, 12, { id: 'lantern' });
+    place(11, 10, { id: 'planter' });
+    place(11, 11, {
+      id: 'chest',
+      colorTag: 'azure',
+      inventory: [
+        { itemId: 'copper_bar', count: 6, quality: 0 },
+        { itemId: 'turnip', count: 5, quality: 1 },
+      ],
+    });
+    place(13, 12, { id: 'scarecrow' });
+
+    // Active Furnace (smelting), Preserve Jar (fermenting), Mayo Maker (churning)
+    const nowMin = this.world.calendar.totalMinutes;
+    place(12, 10, {
+      id: 'furnace',
+      processing: {
+        inputItemId: 'copper_ore',
+        inputQuality: 0,
+        outputItemId: 'copper_bar',
+        outputCount: 1,
+        readyAtTotalMinutes: nowMin + 180,
+      },
+    });
+    place(13, 10, {
+      id: 'preserve_jar',
+      processing: {
+        inputItemId: 'strawberry',
+        inputQuality: 1,
+        outputItemId: 'strawberry_jam',
+        outputCount: 1,
+        readyAtTotalMinutes: nowMin + 720,
+      },
+    });
+    place(14, 10, {
+      id: 'mayo_maker',
+      processing: {
+        inputItemId: 'egg',
+        inputQuality: 0,
+        outputItemId: 'artisan_mayo',
+        outputCount: 1,
+        readyAtTotalMinutes: nowMin + 240,
+      },
+    });
+
+    // Basic & Quality Sprinklers surrounded by watered spring crops
+    this.applyShowcasePlots(zone, [
+      { x: 12, y: 11, watered: true, crop: { id: 'turnip', growthDays: 3, harvestable: true } },
+      { x: 11, y: 12, watered: true, crop: { id: 'turnip', growthDays: 3, harvestable: true } },
+      { x: 13, y: 12, watered: true, crop: { id: 'potato', growthDays: 3, harvestable: false } },
+      { x: 12, y: 13, watered: true, crop: { id: 'tulip', growthDays: 4, harvestable: true } },
+
+      { x: 14, y: 13, watered: true, crop: { id: 'tulip', growthDays: 4, harvestable: true } },
+      { x: 15, y: 13, watered: true, crop: { id: 'strawberry', growthDays: 5, harvestable: true } },
+      { x: 16, y: 13, watered: true, crop: { id: 'strawberry', growthDays: 5, harvestable: true } },
+      { x: 14, y: 14, watered: true, crop: { id: 'turnip', growthDays: 3, harvestable: true } },
+      { x: 16, y: 14, watered: true, crop: { id: 'tulip', growthDays: 4, harvestable: true } },
+      { x: 14, y: 15, watered: true, crop: { id: 'potato', growthDays: 4, harvestable: true } },
+      { x: 15, y: 15, watered: true, crop: { id: 'strawberry', growthDays: 5, harvestable: true } },
+      { x: 16, y: 15, watered: true, crop: { id: 'tulip', growthDays: 4, harvestable: true } },
+    ]);
+
+    const bSprink = getTile(zone, 12, 12)!;
+    delete bSprink.crop;
+    bSprink.tilled = false;
+    bSprink.watered = false;
+    bSprink.placeable = { id: 'sprinkler_basic' };
+
+    const qSprink = getTile(zone, 15, 14)!;
+    delete qSprink.crop;
+    qSprink.tilled = false;
+    qSprink.watered = false;
+    qSprink.placeable = { id: 'sprinkler_quality' };
+    // Keep Scarecrow on (13, 12) instead of potato plot
+    const scareTile = getTile(zone, 13, 12)!;
+    delete scareTile.crop;
+    scareTile.tilled = false;
+    scareTile.watered = false;
+    scareTile.placeable = { id: 'scarecrow' };
+  }
+
   private applyShowcasePlots(
     zone: ZoneState,
     showcasePlots: ReadonlyArray<{
@@ -857,7 +1219,7 @@ export class GameApp {
   }
 
   private selectHotbarSlot(slotIndex: number): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen) return;
+    if (this.isGameplayPaused()) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -875,7 +1237,7 @@ export class GameApp {
   }
 
   private cycleHotbarSlot(delta: number): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen) return;
+    if (this.isGameplayPaused()) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -918,6 +1280,18 @@ export class GameApp {
       this.closeDialogue();
       return;
     }
+    if (this.shopModal !== null) {
+      this.closeShop();
+      return;
+    }
+    if (this.chestModal !== null) {
+      this.closeChest();
+      return;
+    }
+    if (this.journalOpen) {
+      this.closeJournal();
+      return;
+    }
     if (this.bulletinOpen) {
       this.closeBulletin();
       return;
@@ -946,7 +1320,15 @@ export class GameApp {
   }
 
   private toggleWorldMap(): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen || this.activeDialogue) {
+    if (
+      this.dayEndLedgerOpen ||
+      this.pauseModalOpen ||
+      this.bulletinOpen ||
+      this.shopModal !== null ||
+      this.journalOpen ||
+      this.chestModal !== null ||
+      this.activeDialogue
+    ) {
       return;
     }
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
@@ -991,6 +1373,141 @@ export class GameApp {
     this.pauseModalOpen = false;
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setPaused(this.paused || this.worldMapOpen || this.dayEndLedgerOpen);
+  }
+
+  openShop(shop: ShopModalKind): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.activeDialogue = null;
+    this.bulletinOpen = false;
+    this.journalOpen = false;
+    this.chestModal = null;
+    this.shopModal = shop;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(null);
+    gameStore.getState().setShopModal(shop);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeShop(playClick = true): void {
+    if (this.shopModal === null) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.shopModal = null;
+    gameStore.getState().setShopModal(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  openJournal(tab: JournalTabKind = 'inventory'): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.activeDialogue = null;
+    this.bulletinOpen = false;
+    this.shopModal = null;
+    this.chestModal = null;
+    this.journalOpen = true;
+    this.journalTab = tab;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setChestModal(null);
+    gameStore.getState().setJournalModal(true, tab);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private toggleJournal(tab: 'inventory' | 'crafting' = 'inventory'): void {
+    if (
+      this.dayEndLedgerOpen ||
+      this.pauseModalOpen ||
+      this.worldMapOpen ||
+      this.bulletinOpen ||
+      this.shopModal !== null ||
+      this.chestModal !== null ||
+      this.activeDialogue
+    ) {
+      return;
+    }
+    if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'caught') {
+      return;
+    }
+    if (this.journalOpen) {
+      if (tab !== this.journalTab && tab === 'crafting') {
+        this.sceneManager.foleySynth.playUiClick();
+        this.journalTab = tab;
+        gameStore.getState().setJournalModal(true, tab);
+      } else {
+        this.closeJournal();
+      }
+    } else {
+      this.openJournal(tab);
+    }
+  }
+
+  private closeJournal(playClick = true): void {
+    if (!this.journalOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.journalOpen = false;
+    gameStore.getState().setJournalModal(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private openChest(target: ChestModalTarget): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.shopModal = null;
+    this.journalOpen = false;
+    this.chestModal = target;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(target);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeChest(playClick = true): void {
+    if (!this.chestModal) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.chestModal = null;
+    gameStore.getState().setChestModal(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private swapInventorySlots(fromIndex: number, toIndex: number): void {
+    if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      fromIndex >= INVENTORY_SIZE ||
+      toIndex < 0 ||
+      toIndex >= INVENTORY_SIZE ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    const a = this.world.player.inventory[fromIndex] ?? null;
+    const b = this.world.player.inventory[toIndex] ?? null;
+    this.world.player.inventory[fromIndex] = b;
+    this.world.player.inventory[toIndex] = a;
+    this.syncStore(null);
   }
 
   private async refreshSlotList(): Promise<void> {
@@ -1106,8 +1623,55 @@ export class GameApp {
       return;
     }
 
+    if (itemDef.category === 'placeable') {
+      const res = placeCraftableOnTile(this.world, target.x, target.y);
+      if (res.changed) {
+        this.sceneManager.foleySynth.playPlaceablePlace();
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
+      return;
+    }
+
     if (itemDef.category === 'tool') {
-      const res = useToolOnTile(this.world, target.x, target.y, false);
+      const toolKind = itemDef.toolKind;
+      if (toolKind === 'hoe' || toolKind === 'watering_can') {
+        const tier =
+          toolKind === 'hoe'
+            ? this.world.player.toolTiers.hoe
+            : this.world.player.toolTiers.wateringCan;
+        const tile = getTile(zone, target.x, target.y);
+        const isRefillTarget =
+          toolKind === 'watering_can' &&
+          (tile?.ground === 'water' ||
+            zone.props.some(
+              (p) =>
+                p.kind === 'stone_well' &&
+                target.x >= p.x &&
+                target.x < p.x + p.width &&
+                target.y >= p.y &&
+                target.y < p.y + p.height,
+            ));
+
+        if (
+          tier >= 1 &&
+          !isRefillTarget &&
+          zone.id !== 'farmhouse' &&
+          isWithinToolReach(this.world.player, target.x, target.y)
+        ) {
+          this.toolChargeState = {
+            active: true,
+            elapsed: 0,
+            toolKind,
+            tier,
+            targetX: target.x,
+            targetY: target.y,
+          };
+          return;
+        }
+      }
+
+      const res = useToolOnFootprint(this.world, target.x, target.y, 0);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
           itemDef.id,
@@ -1125,6 +1689,28 @@ export class GameApp {
   }
 
   private handlePrimaryRelease(): void {
+    if (this.toolChargeState?.active) {
+      const charge = this.toolChargeState;
+      this.toolChargeState = null;
+      const chargeTier: ToolTier =
+        charge.elapsed >= AOE_CHARGE_GOLD_SEC && charge.tier >= 2
+          ? 2
+          : charge.elapsed >= AOE_CHARGE_COPPER_SEC
+            ? 1
+            : 0;
+      const res = useToolOnFootprint(this.world, charge.targetX, charge.targetY, chargeTier);
+      if (!res.changed && !res.toastKey) {
+        this.sceneManager.characterRig.triggerToolSwing(
+          charge.toolKind === 'hoe' ? 'tool_hoe' : 'tool_watering_can',
+          charge.targetX + 0.5,
+          charge.targetY + 0.5,
+          chargeTier,
+        );
+        return;
+      }
+      this.applySimResult(res);
+      return;
+    }
     if (this.fishingState.phase === 'charging') {
       const res = releaseFishingCast(this.fishingState, this.world);
       this.applySimResult(res);
@@ -1150,6 +1736,45 @@ export class GameApp {
 
     if (target.kind === 'npc') {
       this.talkToNpcAndOpenDialogue(target.npcId);
+      return;
+    }
+
+    if (target.kind === 'chicken') {
+      const res = petChicken(this.world, target.chickenId);
+      this.applySimResult(res);
+      return;
+    }
+
+    if (target.kind === 'coop_nest') {
+      const res = collectNestEggs(this.world);
+      if (res.changed) {
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
+      return;
+    }
+
+    if (target.kind === 'coop_trough') {
+      const res = addHayToTrough(this.world);
+      if (res.changed) {
+        this.sceneManager.foleySynth.playPlaceablePlace();
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
+      return;
+    }
+
+    if (target.kind === 'placeable') {
+      const res = interactPlaceableAt(this.world, target.x, target.y);
+      if (res.openChest) {
+        this.openChest(res.openChest);
+        return;
+      }
+      if (res.changed) {
+        this.sceneManager.foleySynth.playUiClick();
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
       return;
     }
 
@@ -1232,8 +1857,7 @@ export class GameApp {
         this.showToast('toasts.trophyProgress', { stage: this.world.restorationStage });
         break;
       case 'workbench':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.workbenchSoon');
+        this.openJournal('crafting');
         break;
       case 'broken_bridge':
         this.sceneManager.foleySynth.playUiClick();
@@ -1244,12 +1868,10 @@ export class GameApp {
         this.showToast('toasts.fountainCool');
         break;
       case 'mina_store':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.shopSoon');
+        this.openShop('mina');
         break;
       case 'bram_smithy':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.smithySoon');
+        this.openShop('bram');
         break;
       case 'bulletin_board':
         this.openBulletin();
@@ -1359,8 +1981,58 @@ export class GameApp {
       }
     }
 
-    // Priority 2a: Direct hovered interactive portal/prop/water in reach
+    // Priority 1b: Chickens, Coop Porch Nest Box, Coop Hay Trough in Homestead
+    if (zone.id === 'homestead' && this.world.coop.built) {
+      const liveChickens = this.sceneManager.animalRenderer.getChickenWorldPositions();
+      if (hovered) {
+        let bestHoveredChicken: { id: string; dist: number } | null = null;
+        for (const ch of liveChickens) {
+          const hDist = Math.hypot(hovered.x + 0.5 - ch.x, hovered.y + 0.5 - ch.z);
+          const pDist = Math.hypot(this.playerX - ch.x, this.playerZ - ch.z);
+          if (hDist <= 0.85 && pDist <= 2.4 && (!bestHoveredChicken || hDist < bestHoveredChicken.dist)) {
+            bestHoveredChicken = { id: ch.id, dist: hDist };
+          }
+        }
+        if (bestHoveredChicken) {
+          const name =
+            this.world.coop.chickens.find((c) => c.id === bestHoveredChicken.id)?.name ?? '';
+          return { kind: 'chicken', chickenId: bestHoveredChicken.id, name };
+        }
+      }
+
+      if (
+        hovered &&
+        hovered.inRange &&
+        hovered.x === COOP_NEST_BOX_TILE.x &&
+        hovered.y === COOP_NEST_BOX_TILE.y
+      ) {
+        return { kind: 'coop_nest' };
+      }
+      if (
+        hovered &&
+        hovered.inRange &&
+        hovered.x === COOP_TROUGH_TILE.x &&
+        hovered.y === COOP_TROUGH_TILE.y
+      ) {
+        return { kind: 'coop_trough' };
+      }
+    }
+
+    // Priority 2a: Direct hovered interactive portal/prop/placeable/water in reach
     if (hovered && hovered.inRange) {
+      const hoveredTile = getTile(zone, hovered.x, hovered.y);
+      if (
+        hoveredTile?.placeable &&
+        (isMachinePlaceableId(hoveredTile.placeable.id) || hoveredTile.placeable.id === 'chest')
+      ) {
+        return {
+          kind: 'placeable',
+          x: hovered.x,
+          y: hovered.y,
+          placeableId: hoveredTile.placeable.id,
+        };
+      }
+
       for (const portal of zone.portals) {
         const hitDoorFacade =
           portal.id === 'portal_homestead_to_farmhouse' &&
@@ -1395,13 +2067,12 @@ export class GameApp {
       }
 
       const selected = getSelectedItem(this.world.player);
-      const hoveredTile = getTile(zone, hovered.x, hovered.y);
       if (selected?.itemId === 'tool_watering_can' && hoveredTile?.ground === 'water') {
         return { kind: 'water', x: hovered.x, y: hovered.y };
       }
     }
 
-    // Priority 2b: Adjacent villager, prop, or portal within snug interaction range
+    // Priority 2b: Adjacent villager, chicken, coop station, placeable, prop, or portal within snug interaction range
     let bestTarget: ContextualTarget | null = null;
     let bestDist = Infinity;
 
@@ -1412,6 +2083,55 @@ export class GameApp {
       if (dist <= 1.5 && dist < bestDist) {
         bestDist = dist;
         bestTarget = { kind: 'npc', npcId };
+      }
+    }
+
+    if (zone.id === 'homestead' && this.world.coop.built) {
+      for (const ch of this.sceneManager.animalRenderer.getChickenWorldPositions()) {
+        const dist = Math.hypot(this.playerX - ch.x, this.playerZ - ch.z);
+        if (dist <= 1.45 && dist < bestDist) {
+          bestDist = dist;
+          const name = this.world.coop.chickens.find((c) => c.id === ch.id)?.name ?? '';
+          bestTarget = { kind: 'chicken', chickenId: ch.id, name };
+        }
+      }
+      if (this.world.coop.nestEggs.length > 0) {
+        const nestDist = Math.hypot(
+          this.playerX - (COOP_NEST_BOX_TILE.x + 0.5),
+          this.playerZ - (COOP_NEST_BOX_TILE.y + 0.5),
+        );
+        if (nestDist <= 1.45 && nestDist < bestDist) {
+          bestDist = nestDist;
+          bestTarget = { kind: 'coop_nest' };
+        }
+      }
+      if (getSelectedItem(this.world.player)?.itemId === 'hay') {
+        const troughDist = Math.hypot(
+          this.playerX - (COOP_TROUGH_TILE.x + 0.5),
+          this.playerZ - (COOP_TROUGH_TILE.y + 0.5),
+        );
+        if (troughDist <= 1.45 && troughDist < bestDist) {
+          bestDist = troughDist;
+          bestTarget = { kind: 'coop_trough' };
+        }
+      }
+    }
+
+    const facing = this.getFacingTile(zone);
+    const facingTile = getTile(zone, facing.x, facing.y);
+    if (
+      facingTile?.placeable &&
+      (isMachinePlaceableId(facingTile.placeable.id) || facingTile.placeable.id === 'chest')
+    ) {
+      const dist = Math.hypot(this.playerX - (facing.x + 0.5), this.playerZ - (facing.y + 0.5));
+      if (dist <= 1.45 && dist < bestDist) {
+        bestDist = dist;
+        bestTarget = {
+          kind: 'placeable',
+          x: facing.x,
+          y: facing.y,
+          placeableId: facingTile.placeable.id,
+        };
       }
     }
 
@@ -1450,6 +2170,9 @@ export class GameApp {
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
+      this.shopModal !== null ||
+      this.journalOpen ||
+      this.chestModal !== null ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen
     ) {
@@ -1464,6 +2187,46 @@ export class GameApp {
       return {
         actionKey: 'prompts.talkTo',
         itemKey: NPCS[target.npcId].nameKey,
+      };
+    }
+
+    if (target.kind === 'chicken') {
+      return {
+        actionKey: 'prompts.petChicken',
+      };
+    }
+
+    if (target.kind === 'coop_nest') {
+      return {
+        actionKey:
+          this.world.coop.nestEggs.length > 0 ? 'prompts.collectEggs' : 'prompts.nestBox',
+      };
+    }
+
+    if (target.kind === 'coop_trough') {
+      return {
+        actionKey: 'prompts.addHay',
+      };
+    }
+
+    if (target.kind === 'placeable') {
+      const def = getItemDef(target.placeableId);
+      if (target.placeableId === 'chest') {
+        return { actionKey: 'prompts.openChest' };
+      }
+      const tile = getTile(zone, target.x, target.y);
+      if (tile?.placeable?.processing) {
+        return {
+          actionKey:
+            this.world.calendar.totalMinutes >= tile.placeable.processing.readyAtTotalMinutes
+              ? 'prompts.collectMachine'
+              : 'prompts.machineWorking',
+          ...(def ? { itemKey: def.nameKey } : {}),
+        };
+      }
+      return {
+        actionKey: 'prompts.useMachine',
+        ...(def ? { itemKey: def.nameKey } : {}),
       };
     }
 
@@ -1780,6 +2543,11 @@ export class GameApp {
   private openDayEndFromEvents(events: readonly SimEvent[], passedOutHint = false): void {
     const passedOut =
       passedOutHint || events.some((ev) => ev.type === 'PLAYER_PASSED_OUT');
+    const upgradeEv = events.find((ev) => ev.type === 'TOOL_UPGRADED');
+    this.pendingWakeUpgrade =
+      upgradeEv && upgradeEv.type === 'TOOL_UPGRADED'
+        ? { tool: upgradeEv.tool, targetTier: upgradeEv.targetTier }
+        : null;
     this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
     this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
@@ -1788,7 +2556,11 @@ export class GameApp {
     this.dayEndLedgerOpen = true;
     this.pauseModalOpen = false;
     this.bulletinOpen = false;
+    this.shopModal = null;
+    this.journalOpen = false;
+    this.chestModal = null;
     this.activeDialogue = null;
+    this.toolChargeState = null;
     this.inputController.clearHeldKeys();
 
     const summary = this.world.lastDaySummary ?? {
@@ -1799,6 +2571,9 @@ export class GameApp {
 
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(null);
     gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
@@ -1818,6 +2593,19 @@ export class GameApp {
 
     if (this.world.morningNoteKey) {
       gameStore.getState().setMorningNoteKey(this.world.morningNoteKey);
+    }
+
+    if (this.pendingWakeUpgrade) {
+      const upgraded = this.pendingWakeUpgrade;
+      this.pendingWakeUpgrade = null;
+      const locale = gameStore.getState().locale;
+      const toolKey =
+        upgraded.tool === 'wateringCan' ? 'tools.watering_can' : `tools.${upgraded.tool}`;
+      const tierKey = upgraded.targetTier === 2 ? 'shop.tierGold' : 'shop.tierCopper';
+      this.showToast('toasts.bramUpgradeReady', {
+        tool: translateKey(locale, toolKey),
+        tier: translateKey(locale, tierKey),
+      });
     }
 
     if (!this.qaActive) {
@@ -1899,20 +2687,34 @@ export class GameApp {
       }
     }
 
+    const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+
+    if (!gameplayPaused && this.toolChargeState?.active) {
+      this.toolChargeState.elapsed += dt;
+      if (hovered && hovered.inRange) {
+        this.toolChargeState.targetX = hovered.x;
+        this.toolChargeState.targetY = hovered.y;
+      }
+    } else if (gameplayPaused && this.toolChargeState?.active) {
+      this.toolChargeState = null;
+    }
+
     if (
       !this.isGameplayPaused() &&
+      !this.toolChargeState?.active &&
       (this.fishingState.phase === 'idle' || this.fishingState.phase === 'escaped') &&
       (vx !== 0 || vz !== 0)
     ) {
       if (this.fishingState.phase === 'escaped') {
         dismissFishingResult(this.fishingState);
       }
+      const speedMult = isPlayerOnSpeedPath(this.world) ? PATH_SPEED_MULTIPLIER : 1;
       const moved = movePlayerWithCollision(
         zone,
         this.playerX,
         this.playerZ,
-        vx * dt,
-        vz * dt,
+        vx * speedMult * dt,
+        vz * speedMult * dt,
       );
       if (moved.moved && dt > 0) {
         actualVx = (moved.x - this.playerX) / dt;
@@ -1965,7 +2767,7 @@ export class GameApp {
       }
     }
 
-    const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+    const aoePreviewTiles = this.computeActiveAoePreviewTiles();
     this.sceneManager.updateAndRender(
       this.world,
       this.playerX,
@@ -1976,9 +2778,34 @@ export class GameApp {
       hovered,
       dt,
       this.fishingState,
+      aoePreviewTiles,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(false);
+  }
+
+  private computeActiveAoePreviewTiles(): Array<{ x: number; y: number }> | undefined {
+    const charge = this.toolChargeState;
+    if (!charge?.active) {
+      return undefined;
+    }
+    const chargeTier: ToolTier =
+      charge.elapsed >= AOE_CHARGE_GOLD_SEC && charge.tier >= 2
+        ? 2
+        : charge.elapsed >= AOE_CHARGE_COPPER_SEC
+          ? 1
+          : 0;
+    if (chargeTier === 0) {
+      return [{ x: charge.targetX, y: charge.targetY }];
+    }
+    return getToolFootprint(
+      charge.targetX,
+      charge.targetY,
+      this.world.player.facing,
+      charge.toolKind,
+      chargeTier,
+      true,
+    );
   }
 
   private renderSingleFrame(dt: number): void {

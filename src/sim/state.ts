@@ -6,6 +6,42 @@ export type Quality = 0 | 1;
 export type Direction = 'north' | 'south' | 'east' | 'west';
 export type NpcId = 'mina' | 'bram' | 'sora' | 'oren';
 export type NpcExpression = 'neutral' | 'happy' | 'surprised';
+export type ChickenVariant = 'cream' | 'chestnut' | 'silkie' | 'golden';
+export type UpgradeableTool = 'hoe' | 'wateringCan' | 'axe' | 'pickaxe';
+
+export interface ChickenState {
+  id: string;
+  name: string;
+  variant: ChickenVariant;
+  hearts: number;
+  friendshipPoints: number;
+  pettedToday: boolean;
+  fedToday: boolean;
+  x: number;
+  y: number;
+}
+
+export interface CoopState {
+  built: boolean;
+  hayInTrough: number;
+  nestEggs: ItemStack[];
+  chickens: ChickenState[];
+}
+
+export function createInitialCoopState(): CoopState {
+  return {
+    built: false,
+    hayInTrough: 0,
+    nestEggs: [],
+    chickens: [],
+  };
+}
+
+export interface PendingToolUpgrade {
+  tool: UpgradeableTool;
+  targetTier: ToolTier;
+  readyAtTotalDay: number;
+}
 
 export interface NpcRuntimeState {
   id: NpcId;
@@ -179,6 +215,12 @@ export interface ToolTiers {
   fishingRod: ToolTier;
 }
 
+export const WATERING_CAN_CAPACITY: Record<ToolTier, number> = {
+  0: 24,
+  1: 40,
+  2: 64,
+};
+
 export interface PlayerState {
   x: number;
   y: number;
@@ -246,6 +288,8 @@ export interface WorldState {
   worldDrops: WorldDrop[];
   npcs: Record<NpcId, NpcRuntimeState>;
   bulletinRequests: BulletinRequest[];
+  coop: CoopState;
+  pendingUpgrade?: PendingToolUpgrade;
 }
 
 export interface SaveData {

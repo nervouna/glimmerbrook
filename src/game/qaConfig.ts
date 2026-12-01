@@ -20,7 +20,10 @@ export type QAPresetName =
   | 'autumn_homestead'
   | 'fishing_demo'
   | 'fishing_caught'
-  | 'townsfolk_dialogue';
+  | 'townsfolk_dialogue'
+  | 'craft_coop_showcase'
+  | 'shop_preview'
+  | 'journal_crafting_preview';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -228,6 +231,40 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     activeZone: 'square',
     cameraYawIndex: 0,
     playerPosition: { x: 10.5, z: 8.3 },
+    paused: false,
+  },
+  craft_coop_showcase: {
+    name: 'craft_coop_showcase',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 10.5, z: 12.5 },
+    paused: true,
+    restorationStage: 2,
+  },
+  shop_preview: {
+    name: 'shop_preview',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 10.5, z: 8.0 },
+    paused: false,
+  },
+  journal_crafting_preview: {
+    name: 'journal_crafting_preview',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 14.5, z: 7.5 },
     paused: false,
   },
 };

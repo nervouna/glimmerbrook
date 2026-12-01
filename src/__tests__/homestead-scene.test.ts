@@ -16,8 +16,11 @@ import { t } from '../i18n';
 import { HUD, QATelemetryBadge } from '../ui/HUD';
 import { ItemIcon, hasDedicatedItemIcon } from '../ui/ItemIcon';
 import { CharacterRig } from '../render/CharacterRig';
+import { AnimalRenderer } from '../render/AnimalRenderer';
+import { CropBatchRenderer } from '../render/CropMeshes';
 import { LightingController } from '../render/LightingController';
 import { buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
+import { PlaceableRenderer } from '../render/PlaceableRenderer';
 import {
   ARCH_ATLAS_SPEC,
   ARCH_SLOTS,
@@ -29,7 +32,8 @@ import {
 import { PixelToonMaterial } from '../render/PixelToonMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER } from '../render/layers';
-import { createInitialWorldState } from '../sim/grid';
+import { buildCoop, addChickenToCoop } from '../sim/animals';
+import { createInitialWorldState, getTile } from '../sim/grid';
 import type { Season } from '../sim/state';
 
 describe('homestead collision & locomotion bounds', () => {
@@ -90,6 +94,9 @@ describe('QA query param and preset parsing', () => {
       'fishing_demo',
       'fishing_caught',
       'townsfolk_dialogue',
+      'craft_coop_showcase',
+      'shop_preview',
+      'journal_crafting_preview',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);
@@ -416,8 +423,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('lowRes: 569x320');
   });
 
-  it('provides dedicated 16x16 pixel icons for all 59 items and syncs DayEndLedger & PauseModal store state', () => {
-    expect(ITEM_LIST.length).toBe(59);
+  it('provides dedicated 16x16 pixel icons for all 83 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(83);
     for (const item of ITEM_LIST) {
       expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
       const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));
@@ -445,5 +452,120 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
 
     store.getState().setPauseModalOpen(true);
     expect(store.getState().pauseModalOpen).toBe(true);
+  });
+
+  it('batches all 12 craftables into <= 4 meshes and AnimalRenderer into <= 7 meshes staying under 120 pass-weighted draw calls', () => {
+    const world = createInitialWorldState(1024);
+    const homestead = world.zones.homestead;
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const built = buildHomesteadScene(
+      homestead,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      water,
+    );
+    const cropRenderer = new CropBatchRenderer(lighting.sharedUniforms, textures.getSeasonBundle('spring'));
+    const placeableRenderer = new PlaceableRenderer(lighting.sharedUniforms);
+    const animalRenderer = new AnimalRenderer(lighting.sharedUniforms);
+    const rig = new CharacterRig(lighting.sharedUniforms);
+
+    buildCoop(world);
+    addChickenToCoop(world, 'chestnut', 'Pebble');
+    addChickenToCoop(world, 'silkie', 'Ash');
+    addChickenToCoop(world, 'golden', 'Buttercup');
+    world.coop.hayInTrough = 8;
+    world.coop.nestEggs = [{ itemId: 'golden_egg', count: 2, quality: 1 }];
+
+    const craftableIds = [
+      'furnace',
+      'sprinkler_basic',
+      'sprinkler_quality',
+      'preserve_jar',
+      'mayo_maker',
+      'lantern',
+      'fence',
+      'path_stone',
+      'path_wood',
+      'chest',
+      'planter',
+      'scarecrow',
+    ];
+    craftableIds.forEach((id, idx) => {
+      const tx = 10 + (idx % 6);
+      const ty = 10 + Math.floor(idx / 6);
+      const t = getTile(homestead, tx, ty)!;
+      delete t.obstacle;
+      t.placeable =
+        id === 'furnace'
+          ? {
+              id,
+              processing: {
+                inputItemId: 'copper_ore',
+                inputQuality: 0,
+                outputItemId: 'copper_bar',
+                outputCount: 1,
+                readyAtTotalMinutes: world.calendar.totalMinutes,
+              },
+            }
+          : id === 'chest'
+            ? { id, colorTag: 'azure', inventory: [] }
+            : { id };
+    });
+
+    built.setCoopBuilt?.(true);
+    cropRenderer.syncFromZone(homestead);
+    placeableRenderer.syncFromZone(homestead, 'spring', world.calendar.totalMinutes);
+    animalRenderer.syncFromWorld(world);
+    animalRenderer.triggerChickenPet(world.coop.chickens[0]!.id);
+    animalRenderer.update(0.05, 0.5);
+
+    expect(placeableRenderer.getMeshCount()).toBeLessThanOrEqual(4);
+    expect(placeableRenderer.getPointLights().length).toBeGreaterThanOrEqual(2);
+    expect(animalRenderer.getMeshCount()).toBeLessThanOrEqual(7);
+    expect(animalRenderer.getChickenWorldPositions()).toHaveLength(4);
+
+    const countPassCalls = (root: THREE.Object3D): number => {
+      let calls = 0;
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+        let ancestorsVisible = true;
+        let p = obj.parent;
+        while (p) {
+          if (!p.visible) {
+            ancestorsVisible = false;
+            break;
+          }
+          p = p.parent;
+        }
+        if (!ancestorsVisible) return;
+        if (obj.layers.isEnabled(LAYER_OPAQUE)) calls += 1;
+        if (obj.layers.isEnabled(LAYER_OUTLINE)) calls += 1;
+        if (obj.layers.isEnabled(LAYER_EMISSIVE)) calls += 1;
+        if (obj.layers.isEnabled(LAYER_WATER)) calls += 1;
+        if (obj.layers.isEnabled(LAYER_FX)) calls += 1;
+        if (obj.castShadow) calls += 1;
+      });
+      return calls;
+    };
+
+    const totalPassCalls =
+      countPassCalls(built.group) +
+      countPassCalls(cropRenderer.group) +
+      countPassCalls(placeableRenderer.group) +
+      countPassCalls(animalRenderer.group) +
+      countPassCalls(rig.root);
+
+    expect(totalPassCalls).toBeLessThan(120);
+
+    rig.dispose();
+    animalRenderer.dispose();
+    placeableRenderer.dispose();
+    cropRenderer.dispose();
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
   });
 });

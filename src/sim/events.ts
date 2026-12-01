@@ -1,4 +1,12 @@
-import type { ObstacleKind, Quality, Season, TileGround, ToolTier, ZoneId } from './state';
+import type {
+  ObstacleKind,
+  Quality,
+  Season,
+  TileGround,
+  ToolTier,
+  UpgradeableTool,
+  ZoneId,
+} from './state';
 
 export type RockKind = Extract<ObstacleKind, 'stone' | 'coal_rock' | 'copper_ore' | 'gold_ore'>;
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
@@ -71,6 +79,7 @@ export type SimEvent =
       reaction: 'love' | 'like' | 'neutral';
     }
   | { type: 'RESTORATION_STAGE_COMPLETE'; stage: number }
+  | { type: 'TOOL_UPGRADED'; tool: UpgradeableTool; targetTier: ToolTier }
   | { type: 'FESTIVAL_STARTED'; season: Season; festivalId: string }
   | { type: 'DAY_ENDED'; totalDay: number; goldEarned: number }
   | { type: 'ZONE_CHANGED'; fromZone: ZoneId; toZone: ZoneId; x: number; y: number }

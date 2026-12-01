@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
-import { samplePlayerGroundY } from '../game/collision';
+import { PALETTE } from '../content/palette';
+import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { SimEvent } from '../sim/events';
 import type { FishingSessionState } from '../sim/fishing';
 import { ensureZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
+import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
 import { CropBatchRenderer } from './CropMeshes';
@@ -13,18 +15,40 @@ import { FishingFX } from './FishingFX';
 import { JuiceFX } from './JuiceFX';
 import { LightingController } from './LightingController';
 import {
+  GeometryBuilder,
   type FarmhouseSceneObjects,
   type HomesteadSceneObjects,
   type OutdoorZoneSceneObjects,
   buildFarmhouseScene,
   buildHomesteadScene,
+  v3,
 } from './MeshFactory';
 import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
+import { PlaceableRenderer } from './PlaceableRenderer';
 import { NpcRenderer } from './NpcRenderer';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
+import { LAYER_FX, assignRenderLayers } from './layers';
+
+const MAX_AOE_PREVIEW_TILES = 9;
+
+function createAoeTileBorderGeometry(): THREE.BufferGeometry {
+  const b = new GeometryBuilder();
+  const outer = 0.46;
+  const inner = 0.36;
+  const bars: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-outer, outer, -outer, -inner],
+    [-outer, outer, inner, outer],
+    [-outer, -inner, -inner, inner],
+    [inner, outer, -inner, inner],
+  ];
+  for (const [x0, x1, z0, z1] of bars) {
+    b.addQuad(v3(x0, 0, z0), v3(x1, 0, z0), v3(x1, 0, z1), v3(x0, 0, z1), v3(0, 1, 0), 0, 0, 1, 1);
+  }
+  return b.build();
+}
 
 interface IrisTransitionState {
   mode: 'full' | 'open_only';
@@ -54,12 +78,22 @@ export class SceneManager {
   readonly characterRig: CharacterRig;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
+  readonly placeableRenderer: PlaceableRenderer;
+  readonly animalRenderer: AnimalRenderer;
   readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
   readonly npcRenderer: NpcRenderer;
   readonly audioEngine: AudioEngine;
   readonly foleySynth: FoleySynth;
+
+  private readonly aoeReticleGeom: THREE.BufferGeometry;
+  private readonly aoeReticleMat: THREE.MeshBasicMaterial;
+  private readonly aoeReticleInst: THREE.InstancedMesh;
+  private readonly aoeTmpMat = new THREE.Matrix4();
+  private readonly aoeTmpPos = new THREE.Vector3();
+  private readonly aoeTmpQuat = new THREE.Quaternion();
+  private readonly aoeTmpScale = new THREE.Vector3(1, 1, 1);
 
   private readonly outdoorZones = new Map<ZoneId, OutdoorZoneSceneObjects>();
   private farmhouseObjects: FarmhouseSceneObjects | null = null;
@@ -151,6 +185,30 @@ export class SceneManager {
     );
     this.scene.add(this.cropRenderer.group);
 
+    this.placeableRenderer = new PlaceableRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.placeableRenderer.group);
+
+    this.animalRenderer = new AnimalRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.animalRenderer.group);
+
+    this.aoeReticleGeom = createAoeTileBorderGeometry();
+    this.aoeReticleMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(PALETTE.warmLantern),
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.aoeReticleInst = new THREE.InstancedMesh(
+      this.aoeReticleGeom,
+      this.aoeReticleMat,
+      MAX_AOE_PREVIEW_TILES,
+    );
+    this.aoeReticleInst.frustumCulled = false;
+    this.aoeReticleInst.visible = false;
+    this.aoeReticleInst.count = 0;
+    assignRenderLayers(this.aoeReticleInst, [LAYER_FX]);
+    this.scene.add(this.aoeReticleInst);
+
     this.juiceFX = new JuiceFX(this.lightingController.sharedUniforms);
     this.scene.add(this.juiceFX.group);
 
@@ -229,6 +287,7 @@ export class SceneManager {
     const zone = ensureZone(world, world.activeZone);
     this.applyActiveZoneVisibility(world);
     this.cropRenderer.syncFromZone(zone);
+    this.syncPlaceablesAndCoop(world);
     const activeOutdoor = this.outdoorZones.get(zone.id);
     if (activeOutdoor) {
       activeOutdoor.syncObstacles(zone);
@@ -238,6 +297,19 @@ export class SceneManager {
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
     }
     this.lastRestorationStage = world.restorationStage;
+    this.pipeline.invalidateShadowMap();
+  }
+
+  syncPlaceablesAndCoop(world: WorldState): void {
+    const zone = ensureZone(world, world.activeZone);
+    const isIndoor = zone.id === 'farmhouse';
+    this.placeableRenderer.group.visible = !isIndoor;
+    if (!isIndoor) {
+      this.placeableRenderer.syncFromZone(zone, world.calendar.season, world.calendar.totalMinutes);
+    }
+    this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
+    this.animalRenderer.syncFromWorld(world);
+    this.refreshPointLights(world);
     this.pipeline.invalidateShadowMap();
   }
 
@@ -261,6 +333,7 @@ export class SceneManager {
     let cropsDirty = false;
     let obstaclesDirty = false;
     let forageDirty = false;
+    let placeablesDirty = false;
     let zoneChanged = false;
     let shadowDirty = false;
     const activeOutdoor = this.outdoorZones.get(world.activeZone);
@@ -294,8 +367,15 @@ export class SceneManager {
           obstaclesDirty = true;
           shadowDirty = true;
           break;
+        case 'MACHINE_DONE':
+          placeablesDirty = true;
+          break;
+        case 'CHICKEN_PETTED':
+          this.animalRenderer.triggerChickenPet(ev.chickenId);
+          break;
         case 'ITEM_DROPPED':
           forageDirty = true;
+          placeablesDirty = true;
           break;
         case 'ZONE_CHANGED':
         case 'DAY_ENDED':
@@ -303,6 +383,7 @@ export class SceneManager {
           cropsDirty = true;
           obstaclesDirty = true;
           forageDirty = true;
+          placeablesDirty = true;
           break;
         default:
           break;
@@ -316,6 +397,9 @@ export class SceneManager {
       const zone = ensureZone(world, world.activeZone);
       if (cropsDirty) {
         this.cropRenderer.syncFromZone(zone);
+      }
+      if (placeablesDirty) {
+        this.syncPlaceablesAndCoop(world);
       }
       if (obstaclesDirty && activeOutdoor) {
         if (activeOutdoor.syncObstacles(zone)) {
@@ -341,6 +425,7 @@ export class SceneManager {
     hoveredTile: { x: number; y: number; inRange: boolean } | null,
     dt: number,
     fishingState?: FishingSessionState,
+    aoePreviewTiles?: ReadonlyArray<{ x: number; y: number }>,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -391,6 +476,8 @@ export class SceneManager {
         activeOutdoor.update(safeDt, this.elapsedSeconds);
         activeOutdoor.updateObstacles(safeDt);
         this.cropRenderer.update(safeDt, this.elapsedSeconds);
+        this.placeableRenderer.update(safeDt, this.elapsedSeconds, world.calendar.totalMinutes);
+        this.animalRenderer.update(safeDt, this.elapsedSeconds);
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
@@ -455,6 +542,7 @@ export class SceneManager {
     } else if (activeOutdoor) {
       activeOutdoor.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
     }
+    this.updateAoePreview(zone, !isIndoor ? aoePreviewTiles : undefined);
 
     this.weatherFX.update({
       zone,
@@ -511,6 +599,10 @@ export class SceneManager {
     this.outdoorZones.clear();
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
+    this.placeableRenderer.dispose();
+    this.animalRenderer.dispose();
+    this.aoeReticleGeom.dispose();
+    this.aoeReticleMat.dispose();
     this.fishingFX.dispose();
     this.juiceFX.dispose();
     this.weatherFX.dispose();
@@ -594,11 +686,64 @@ export class SceneManager {
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
-    this.lightingController.setPointLights(
-      isIndoor && this.farmhouseObjects
-        ? this.farmhouseObjects.pointLights
-        : activeOutdoor?.pointLights ?? this.homesteadObjects.pointLights,
-    );
+    this.placeableRenderer.group.visible = !isIndoor;
+    this.animalRenderer.group.visible =
+      !isIndoor && activeId === 'homestead' && (world.coop.built || world.restorationStage >= 2);
+    this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
+    this.refreshPointLights(world, activeOutdoor);
+  }
+
+  private refreshPointLights(
+    world: WorldState,
+    activeOutdoorOverride?: OutdoorZoneSceneObjects,
+  ): void {
+    const isIndoor = world.activeZone === 'farmhouse';
+    if (isIndoor && this.farmhouseObjects) {
+      this.lightingController.setPointLights(this.farmhouseObjects.pointLights);
+      return;
+    }
+    const activeOutdoor = activeOutdoorOverride ?? this.outdoorZones.get(world.activeZone);
+    const baseLights = activeOutdoor?.pointLights ?? this.homesteadObjects.pointLights;
+    this.lightingController.setPointLights([
+      ...baseLights,
+      ...this.placeableRenderer.getPointLights(),
+      ...this.animalRenderer.getPointLights(),
+    ]);
+  }
+
+  private updateAoePreview(
+    zone: ZoneState,
+    tiles?: ReadonlyArray<{ x: number; y: number }>,
+  ): void {
+    if (!tiles || tiles.length === 0) {
+      this.aoeReticleInst.visible = false;
+      this.aoeReticleInst.count = 0;
+      return;
+    }
+
+    let count = 0;
+    const pulse = 1 + Math.sin(this.elapsedSeconds * 7.5) * 0.03;
+    for (let i = 0; i < tiles.length && count < MAX_AOE_PREVIEW_TILES; i += 1) {
+      const pos = tiles[i]!;
+      const tile = getTile(zone, pos.x, pos.y);
+      if (!tile) continue;
+      const baseY =
+        tile.ground === 'water'
+          ? -0.06
+          : tile.ground === 'wood' && tile.elevation === 0
+            ? PORCH_HEIGHT
+            : tile.elevation * ELEVATION_HEIGHT;
+      this.aoeTmpPos.set(pos.x + 0.5, baseY + 0.048, pos.y + 0.5);
+      this.aoeTmpScale.set(pulse, 1, pulse);
+      this.aoeTmpMat.compose(this.aoeTmpPos, this.aoeTmpQuat, this.aoeTmpScale);
+      this.aoeReticleInst.setMatrixAt(count, this.aoeTmpMat);
+      count += 1;
+    }
+    this.aoeReticleInst.count = count;
+    this.aoeReticleInst.visible = count > 0;
+    if (count > 0) {
+      this.aoeReticleInst.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private updateIrisTransition(dt: number, centerX: number, centerY: number): void {

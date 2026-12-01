@@ -1,22 +1,28 @@
 import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
-import type {
-  BulletinRequest,
-  ItemStack,
-  NpcId,
-  NpcRuntimeState,
-  ObstacleKind,
-  Quality,
-  SaveData,
-  Season,
-  TileGround,
-  TileState,
-  ToolTier,
-  Weather,
-  WorldState,
-  ZoneId,
-  ZoneState,
+import {
+  type BulletinRequest,
+  type ChickenState,
+  type ChickenVariant,
+  type CoopState,
+  type ItemStack,
+  type NpcId,
+  type NpcRuntimeState,
+  type ObstacleKind,
+  type PendingToolUpgrade,
+  type Quality,
+  type SaveData,
+  type Season,
+  type TileGround,
+  type TileState,
+  type ToolTier,
+  type UpgradeableTool,
+  type Weather,
+  type WorldState,
+  type ZoneId,
+  type ZoneState,
+  createInitialCoopState,
 } from './state';
 import { DAYS_PER_SEASON, MINUTES_PER_DAY, SEASON_ORDER } from './time';
 
@@ -43,6 +49,13 @@ const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
 const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
 const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
 const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
+const VALID_CHICKEN_VARIANTS = new Set<ChickenVariant>(['cream', 'chestnut', 'silkie', 'golden']);
+const VALID_UPGRADEABLE_TOOLS = new Set<UpgradeableTool>([
+  'hoe',
+  'wateringCan',
+  'axe',
+  'pickaxe',
+]);
 const VALID_OBSTACLES = new Set<ObstacleKind>([
   'weed',
   'twig',
@@ -321,6 +334,84 @@ function validateNpcStates(
   return result;
 }
 
+function validateCoopState(rawCoop: unknown): CoopState {
+  if (rawCoop === undefined) {
+    return createInitialCoopState();
+  }
+  if (!isPlainObject(rawCoop)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.coop');
+  }
+  const built = assertBoolean(rawCoop.built, 'coop.built');
+  const hayInTrough = assertIntInRange(rawCoop.hayInTrough, 0, 16, 'coop.hayInTrough');
+  if (!Array.isArray(rawCoop.nestEggs)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid coop.nestEggs');
+  }
+  const nestEggs = rawCoop.nestEggs.map((entry, idx) =>
+    validateItemStack(entry, `coop.nestEggs[${idx}]`),
+  );
+  if (!Array.isArray(rawCoop.chickens) || rawCoop.chickens.length > 4) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid coop.chickens');
+  }
+  const chickens: ChickenState[] = rawCoop.chickens.map((entry, idx) => {
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid coop.chickens[${idx}]`);
+    }
+    if (
+      typeof entry.variant !== 'string' ||
+      !VALID_CHICKEN_VARIANTS.has(entry.variant as ChickenVariant)
+    ) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid coop.chickens[${idx}].variant`);
+    }
+    return {
+      id: assertNonEmptyString(entry.id, `coop.chickens[${idx}].id`),
+      name: assertNonEmptyString(entry.name, `coop.chickens[${idx}].name`),
+      variant: entry.variant as ChickenVariant,
+      hearts: assertIntInRange(entry.hearts, 0, 5, `coop.chickens[${idx}].hearts`),
+      friendshipPoints: assertIntInRange(
+        entry.friendshipPoints,
+        0,
+        500,
+        `coop.chickens[${idx}].friendshipPoints`,
+      ),
+      pettedToday: assertBoolean(entry.pettedToday, `coop.chickens[${idx}].pettedToday`),
+      fedToday: assertBoolean(entry.fedToday, `coop.chickens[${idx}].fedToday`),
+      x: assertFiniteNumber(entry.x, `coop.chickens[${idx}].x`),
+      y: assertFiniteNumber(entry.y, `coop.chickens[${idx}].y`),
+    };
+  });
+
+  return { built, hayInTrough, nestEggs, chickens };
+}
+
+function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undefined {
+  if (rawUpgrade === undefined) {
+    return undefined;
+  }
+  if (!isPlainObject(rawUpgrade)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.pendingUpgrade');
+  }
+  if (
+    typeof rawUpgrade.tool !== 'string' ||
+    !VALID_UPGRADEABLE_TOOLS.has(rawUpgrade.tool as UpgradeableTool)
+  ) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid pendingUpgrade.tool');
+  }
+  const targetTier = validateToolTier(rawUpgrade.targetTier, 'pendingUpgrade.targetTier');
+  if (targetTier === 0) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid pendingUpgrade.targetTier');
+  }
+  return {
+    tool: rawUpgrade.tool as UpgradeableTool,
+    targetTier,
+    readyAtTotalDay: assertIntInRange(
+      rawUpgrade.readyAtTotalDay,
+      1,
+      1000000,
+      'pendingUpgrade.readyAtTotalDay',
+    ),
+  };
+}
+
 function validateBulletinRequests(
   rawRequests: unknown,
   seed: number,
@@ -542,6 +633,8 @@ function validateWorldState(raw: unknown): WorldState {
     season as Season,
     totalDay,
   );
+  const coop = validateCoopState(raw.coop);
+  const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
     seed,
@@ -580,6 +673,8 @@ function validateWorldState(raw: unknown): WorldState {
     worldDrops,
     npcs,
     bulletinRequests,
+    coop,
+    ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 
   if (raw.morningNoteKey !== undefined) {

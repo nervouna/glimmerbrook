@@ -8,7 +8,16 @@ import { regenerateZoneForage } from './foraging';
 import { createStarterInventory } from './inventory';
 import { createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
-import type { PlayerState, TileState, WorldState, ZoneDefinition, ZoneId, ZonePortal, ZoneState } from './state';
+import {
+  type PlayerState,
+  type TileState,
+  type WorldState,
+  type ZoneDefinition,
+  type ZoneId,
+  type ZonePortal,
+  type ZoneState,
+  createInitialCoopState,
+} from './state';
 import { DAY_START_MINUTE, createCalendarState, forecastWeather } from './time';
 
 export const MAX_TILE_REACH = 2.25;
@@ -49,7 +58,7 @@ export function setTile(zone: ZoneState, x: number, y: number, tile: TileState):
   return true;
 }
 
-const WALKABLE_PLACEABLE_IDS = new Set(['path_stone', 'path_wood']);
+export const WALKABLE_PLACEABLE_IDS = new Set(['path_stone', 'path_wood']);
 
 export function isWalkable(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
@@ -255,6 +264,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     worldDrops: [],
     npcs: createInitialNpcStates(weather, calendar.minuteOfDay),
     bulletinRequests: generateDailyBulletinRequests(seed, calendar.season, calendar.totalDay),
+    coop: createInitialCoopState(),
   };
 
   regenerateZoneForage(world, world.zones.homestead);

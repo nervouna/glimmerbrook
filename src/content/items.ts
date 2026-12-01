@@ -2,7 +2,17 @@ import type { Quality } from '../sim/state';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
 import { FISH_LIST, type FishId } from './fish';
 
-export type ItemCategory = 'tool' | 'seed' | 'crop' | 'resource' | 'forage' | 'fish';
+export type ItemCategory =
+  | 'tool'
+  | 'seed'
+  | 'crop'
+  | 'resource'
+  | 'forage'
+  | 'fish'
+  | 'animal'
+  | 'artisan'
+  | 'consumable'
+  | 'placeable';
 export type ToolKind = 'hoe' | 'watering_can' | 'axe' | 'pickaxe' | 'sickle' | 'fishing_rod';
 
 export interface ItemDefinition {
@@ -282,6 +292,245 @@ const FISH_ITEMS: readonly ItemDefinition[] = FISH_LIST.map((fish) => ({
   fishId: fish.id,
 }));
 
+const ANIMAL_ITEMS: readonly ItemDefinition[] = [
+  {
+    id: 'egg',
+    nameKey: 'animalItems.egg',
+    category: 'animal',
+    sellable: true,
+    sellPrice: 65,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 15,
+  },
+  {
+    id: 'golden_egg',
+    nameKey: 'animalItems.golden_egg',
+    category: 'animal',
+    sellable: true,
+    sellPrice: 195,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 35,
+  },
+  {
+    id: 'hay',
+    nameKey: 'animalItems.hay',
+    category: 'animal',
+    sellable: true,
+    sellPrice: 10,
+    stackable: true,
+    maxStack: 99,
+  },
+];
+
+const ARTISAN_ITEMS: readonly ItemDefinition[] = [
+  {
+    id: 'artisan_flour',
+    nameKey: 'artisan.artisan_flour',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 130,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 25,
+  },
+  {
+    id: 'artisan_jam',
+    nameKey: 'artisan.artisan_jam',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 165,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 35,
+  },
+  {
+    id: 'strawberry_jam',
+    nameKey: 'artisan.strawberry_jam',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 175,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 40,
+  },
+  {
+    id: 'starlight_jam',
+    nameKey: 'artisan.starlight_jam',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 590,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 60,
+  },
+  {
+    id: 'artisan_pickles',
+    nameKey: 'artisan.artisan_pickles',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 160,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 35,
+  },
+  {
+    id: 'artisan_mayo',
+    nameKey: 'artisan.artisan_mayo',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 155,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 35,
+  },
+  {
+    id: 'golden_mayo',
+    nameKey: 'artisan.golden_mayo',
+    category: 'artisan',
+    sellable: true,
+    sellPrice: 460,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 65,
+  },
+];
+
+const CONSUMABLE_ITEMS: readonly ItemDefinition[] = [
+  {
+    id: 'honey_bun',
+    nameKey: 'snacks.honey_bun',
+    category: 'consumable',
+    sellable: true,
+    sellPrice: 40,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 45,
+  },
+  {
+    id: 'berry_tart',
+    nameKey: 'snacks.berry_tart',
+    category: 'consumable',
+    sellable: true,
+    sellPrice: 65,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 75,
+  },
+];
+
+const PLACEABLE_ITEMS: readonly ItemDefinition[] = [
+  {
+    id: 'furnace',
+    nameKey: 'craftables.furnace',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 45,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'sprinkler_basic',
+    nameKey: 'craftables.sprinkler_basic',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 40,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'sprinkler_quality',
+    nameKey: 'craftables.sprinkler_quality',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 120,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'preserve_jar',
+    nameKey: 'craftables.preserve_jar',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 55,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'mayo_maker',
+    nameKey: 'craftables.mayo_maker',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 55,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'lantern',
+    nameKey: 'craftables.lantern',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 16,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'fence',
+    nameKey: 'craftables.fence',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 2,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'path_stone',
+    nameKey: 'craftables.path_stone',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 2,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'path_wood',
+    nameKey: 'craftables.path_wood',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 2,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'chest',
+    nameKey: 'craftables.chest',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 25,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'planter',
+    nameKey: 'craftables.planter',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 12,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'scarecrow',
+    nameKey: 'craftables.scarecrow',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 35,
+    stackable: true,
+    maxStack: 99,
+  },
+];
+
 export const ITEM_LIST: readonly ItemDefinition[] = [
   ...TOOL_ITEMS,
   ...SEED_ITEMS,
@@ -289,6 +538,10 @@ export const ITEM_LIST: readonly ItemDefinition[] = [
   ...RESOURCE_ITEMS,
   ...FORAGE_ITEMS,
   ...FISH_ITEMS,
+  ...ANIMAL_ITEMS,
+  ...ARTISAN_ITEMS,
+  ...CONSUMABLE_ITEMS,
+  ...PLACEABLE_ITEMS,
 ];
 
 export const ITEMS: Record<string, ItemDefinition> = Object.fromEntries(

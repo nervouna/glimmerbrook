@@ -45,6 +45,7 @@ export interface Dictionary {
     slotSelect: string;
     edibleHint: string;
     mapBtn: string;
+    journalBtn: string;
     gift: string;
   };
   prompts: {
@@ -61,6 +62,14 @@ export interface Dictionary {
     travelTo: string;
     talkTo: string;
     readBulletin: string;
+    petChicken: string;
+    collectEggs: string;
+    nestBox: string;
+    addHay: string;
+    openChest: string;
+    collectMachine: string;
+    machineWorking: string;
+    useMachine: string;
   };
   landmarks: {
     farmhouse: string;
@@ -179,6 +188,139 @@ export interface Dictionary {
     moonlit_catfish: string;
     raindrop_koi: string;
     glimmer_sturgeon: string;
+  };
+  animalItems: {
+    egg: string;
+    golden_egg: string;
+    hay: string;
+  };
+  artisan: {
+    artisan_flour: string;
+    artisan_jam: string;
+    strawberry_jam: string;
+    starlight_jam: string;
+    artisan_pickles: string;
+    artisan_mayo: string;
+    golden_mayo: string;
+  };
+  snacks: {
+    honey_bun: string;
+    berry_tart: string;
+  };
+  craftables: {
+    furnace: string;
+    sprinkler_basic: string;
+    sprinkler_quality: string;
+    preserve_jar: string;
+    mayo_maker: string;
+    lantern: string;
+    fence: string;
+    path_stone: string;
+    path_wood: string;
+    chest: string;
+    planter: string;
+    scarecrow: string;
+  };
+  craftableDesc: {
+    furnace: string;
+    sprinkler_basic: string;
+    sprinkler_quality: string;
+    preserve_jar: string;
+    mayo_maker: string;
+    lantern: string;
+    fence: string;
+    path_stone: string;
+    path_wood: string;
+    chest: string;
+    planter: string;
+    scarecrow: string;
+  };
+  shop: {
+    openStoreBtn: string;
+    openSmithyBtn: string;
+    minaGreeting: string;
+    bramGreeting: string;
+    buyTab: string;
+    sellTab: string;
+    upgradesTab: string;
+    commissionsTab: string;
+    artisanRod: string;
+    artisanRodDesc: string;
+    newChick: string;
+    newChickDesc: string;
+    hayDesc: string;
+    alreadyOwned: string;
+    needCoop: string;
+    coopFull: string;
+    buyBtn: string;
+    sellOneBtn: string;
+    sellAllBtn: string;
+    nothingToSell: string;
+    purchasedToast: string;
+    chickAdoptedToast: string;
+    soldToast: string;
+    upgradeBtn: string;
+    upgradeCommissioned: string;
+    upgradeInProgress: string;
+    needBars: string;
+    maxTier: string;
+    tierBasic: string;
+    tierCopper: string;
+    tierGold: string;
+    pendingUpgradeBanner: string;
+    commissionPhaseHint: string;
+    perks: {
+      hoe_copper: string;
+      hoe_gold: string;
+      wateringCan_copper: string;
+      wateringCan_gold: string;
+      axe_copper: string;
+      axe_gold: string;
+      pickaxe_copper: string;
+      pickaxe_gold: string;
+    };
+  };
+  journal: {
+    title: string;
+    subtitle: string;
+    swapHint: string;
+    inspectPrompt: string;
+    craftBtn: string;
+    almanacProgress: string;
+    coopRosterTitle: string;
+    coopChickensLabel: string;
+    coopHayLabel: string;
+    coopEggsLabel: string;
+    tabs: {
+      inventory: string;
+      crafting: string;
+      almanac: string;
+      restoration: string;
+    };
+  };
+  restoration: {
+    stage1Title: string;
+    stage1Desc: string;
+    stage2Title: string;
+    stage2Desc: string;
+    stage3Title: string;
+    stage3Desc: string;
+    stage4Title: string;
+    stage4Desc: string;
+    doneBadge: string;
+    pendingBadge: string;
+  };
+  chest: {
+    subtitle: string;
+    colorTagLabel: string;
+    colors: {
+      cedar: string;
+      terracotta: string;
+      sage: string;
+      azure: string;
+      ochre: string;
+      violet: string;
+    };
   };
   fishing: {
     castPower: string;
@@ -305,6 +447,29 @@ export interface Dictionary {
     cannotGiftTool: string;
     alreadyGiftedToday: string;
     giftGiven: string;
+    missingIngredients: string;
+    inventoryFull: string;
+    placeHomesteadOnly: string;
+    cannotPlaceHere: string;
+    machineBusy: string;
+    chestNotEmpty: string;
+    machineCollected: string;
+    machineProcessing: string;
+    furnaceNeedOre: string;
+    furnaceNeedOreCoal: string;
+    preserveNeedProduce: string;
+    mayoNeedEgg: string;
+    machineStarted: string;
+    chestFull: string;
+    chickenAlreadyPetted: string;
+    chickenPetted: string;
+    troughFull: string;
+    needHay: string;
+    hayAdded: string;
+    nestEmpty: string;
+    eggsCollected: string;
+    notEnoughGold: string;
+    bramUpgradeReady: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -479,6 +644,7 @@ export const zh: Dictionary = {
     slotSelect: '快捷栏',
     edibleHint: '可食用 (+{stamina} 体力)',
     mapBtn: '地图',
+    journalBtn: '背包 / 制作',
     gift: '赠礼',
   },
   prompts: {
@@ -495,6 +661,14 @@ export const zh: Dictionary = {
     travelTo: '前往 {item}',
     talkTo: '与 {item} 交谈',
     readBulletin: '查看溪谷公告栏',
+    petChicken: '抚摸小鸡',
+    collectEggs: '拾取蛋窝鸡蛋',
+    nestBox: '鸡舍蛋窝',
+    addHay: '往草槽添置干草',
+    openChest: '打开储物木箱',
+    collectMachine: '收取 {item} 成品',
+    machineWorking: '查看 {item} 加工中',
+    useMachine: '投入原料到 {item}',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -613,6 +787,139 @@ export const zh: Dictionary = {
     moonlit_catfish: '入夜 19:00 后方才觅食的重尾大鲶，爱往深水沉潜。',
     raindrop_koi: '唯独雨天跃出水面的优雅锦鲤，是索拉最珍爱的礼物。',
     glimmer_sturgeon: '栖息于幽林飞瀑深潭与冬日寒水中的稀世微光巨鲟。',
+  },
+  animalItems: {
+    egg: '农庄鲜鸡蛋',
+    golden_egg: '金鸡蛋',
+    hay: '干草束',
+  },
+  artisan: {
+    artisan_flour: '手工金麦面粉',
+    artisan_jam: '手工水果酱',
+    strawberry_jam: '草莓果酱',
+    starlight_jam: '星光秘酿果酱',
+    artisan_pickles: '田园脆腌菜',
+    artisan_mayo: '醇香蛋黄酱',
+    golden_mayo: '黄金蛋黄酱',
+  },
+  snacks: {
+    honey_bun: '蜂蜜小面包',
+    berry_tart: '溪谷浆果挞',
+  },
+  craftables: {
+    furnace: '石制熔炉',
+    sprinkler_basic: '基础洒水器',
+    sprinkler_quality: '高级洒水器',
+    preserve_jar: '果酱发酵桶',
+    mayo_maker: '蛋黄酱机',
+    lantern: '暖光木灯柱',
+    fence: '雪松木篱笆',
+    path_stone: '鹅卵石小径',
+    path_wood: '木质栈道',
+    chest: '储物木箱',
+    planter: '四季花箱',
+    scarecrow: '田园稻草人',
+  },
+  craftableDesc: {
+    furnace: '用 3 份矿石与 1 煤炭熔炼铜锭或金锭（4 小时）',
+    sprinkler_basic: '每天清晨自动浇灌四周十字 4 格耕地',
+    sprinkler_quality: '每天清晨自动浇灌周围 3×3 共 8 格耕地',
+    preserve_jar: '将作物或野果酿成果酱与腌菜（18 小时）',
+    mayo_maker: '将鸡蛋制成香浓蛋黄酱（6 小时）',
+    lantern: '入夜后发出暖融融的光亮照亮农庄',
+    fence: '自动连接成整洁的雪松木围栏',
+    path_stone: '自动拼接石板路，行走移速提升 12%',
+    path_wood: '自动拼接木栈道，行走移速提升 12%',
+    chest: '24 格农庄储物箱，支持六色色标分类',
+    planter: '随春夏秋冬更换应季繁花的木质花箱',
+    scarecrow: '令 5 格范围内的作物星级收获概率提升 15%',
+  },
+  shop: {
+    openStoreBtn: '逛逛种子杂货铺',
+    openSmithyBtn: '锻造升级工具',
+    minaGreeting: '精选当季种子、点心、干草与活禽现售，也随时收货！',
+    bramGreeting: '今天想淬炼铜刃还是金锋？隔日清晨即可取货。',
+    buyTab: '购买商品',
+    sellTab: '当场出售',
+    upgradesTab: '工具升级',
+    commissionsTab: '复兴工程',
+    artisanRod: '匠人鱼竿',
+    artisanRodDesc: '加宽 30% 钓鱼判定区，提升星级鱼获几率',
+    newChick: '认养雏鸡',
+    newChickDesc: '为鸡舍增添一只小鸡（当前 {count}/4 只）',
+    hayDesc: '雨天与冬季置于鸡舍食槽喂养鸡群',
+    alreadyOwned: '已持有',
+    needCoop: '需先建成鸡舍',
+    coopFull: '鸡舍已满员',
+    buyBtn: '购买',
+    sellOneBtn: '卖 1 个',
+    sellAllBtn: '全卖',
+    nothingToSell: '背包里暂时没有可出售的物品',
+    purchasedToast: '购买成功！',
+    chickAdoptedToast: '小鸡已开开心心入住农庄鸡舍！',
+    soldToast: '已售出换取金币',
+    upgradeBtn: '委托锻造',
+    upgradeCommissioned: '已交付锻造！明早醒来即可升级完成',
+    upgradeInProgress: '已有工具正在锻造中',
+    needBars: '背包里的对应金属锭数量不足',
+    maxTier: '已达最高品质',
+    tierBasic: '铁制初始',
+    tierCopper: '铜制',
+    tierGold: '黄金',
+    pendingUpgradeBanner: '正在锻造：{tool}（{tier}）· 明日清晨完工',
+    commissionPhaseHint: '由村落复兴工坊推进',
+    perks: {
+      hoe_copper: '蓄力可横向翻耕 1×3 格土地',
+      hoe_gold: '蓄力可大范围翻耕 3×3 格土地',
+      wateringCan_copper: '容量增至 40，蓄力可浇灌 1×3 格',
+      wateringCan_gold: '容量增至 64，蓄力可浇灌 3×3 格',
+      axe_copper: '2 下砍倒树木，解锁砍伐硬木树桩',
+      axe_gold: '1 下利落劈开树木与硬木树桩',
+      pickaxe_copper: '2 下敲碎矿石与铜矿脉',
+      pickaxe_gold: '1 下轻松开采金矿脉与各类岩石',
+    },
+  },
+  journal: {
+    title: '微光日志与背包',
+    subtitle: '管理物品、制作设施、翻阅图鉴与复兴进度',
+    swapHint: '点击两个格子即可互换物品位置',
+    inspectPrompt: '点击左侧任意物品格子查看价值与体力加成，再次点击目标格子互换位置。',
+    craftBtn: '立即制作',
+    almanacProgress: '溪谷收集图鉴进度',
+    coopRosterTitle: '鸡舍近况',
+    coopChickensLabel: '鸡群数量',
+    coopHayLabel: '食槽干草',
+    coopEggsLabel: '待收鸡蛋',
+    tabs: {
+      inventory: '背包整理',
+      crafting: '手作制作',
+      almanac: '溪谷图鉴',
+      restoration: '溪谷复兴',
+    },
+  },
+  restoration: {
+    stage1Title: '阶段 1 · 修复南侧石桥',
+    stage1Desc: '连接微光农庄与幽林采石场，开启硬木与铜金矿脉。',
+    stage2Title: '阶段 2 · 重建西坡鸡舍',
+    stage2Desc: '打造雪松木鸡舍与露天蛋窝，迎来第一位农庄小鸡。',
+    stage3Title: '阶段 3 · 修复山顶风车',
+    stage3Desc: '让风车帆叶重获微风动力，将金麦磨成面粉与干草。',
+    stage4Title: '阶段 4 · 重燃微光灯龛',
+    stage4Desc: '以溪谷四方丰饶结晶重启古老灯龛与天灯夜祭。',
+    doneBadge: '已完成',
+    pendingBadge: '待复兴',
+  },
+  chest: {
+    subtitle: '点击箱格或背包格存取物品（按住 Shift 每次存取 1 个）',
+    colorTagLabel: '箱盖色标',
+    colors: {
+      cedar: '雪松原木',
+      terracotta: '赤陶暖红',
+      sage: '鼠尾草绿',
+      azure: '清泉蔚蓝',
+      ochre: '暖金琥珀',
+      violet: '暮色紫堇',
+    },
   },
   fishing: {
     castPower: '蓄力抛竿',
@@ -739,6 +1046,29 @@ export const zh: Dictionary = {
     cannotGiftTool: '不能把工具当作礼物送人',
     alreadyGiftedToday: '今天已经送过礼物给这位朋友了',
     giftGiven: '送出了 {item}（+{points} 好感）',
+    missingIngredients: '背包里的制作材料还不够',
+    inventoryFull: '背包已经装满啦',
+    placeHomesteadOnly: '制作设施只能放置在微光农庄里',
+    cannotPlaceHere: '这里无法放置物品',
+    machineBusy: '设施正在加工中，请先等待完成',
+    chestNotEmpty: '请先清空箱子里的物品再收回',
+    machineCollected: '已收取加工成品',
+    machineProcessing: '正在加工中，稍候再来收取',
+    furnaceNeedOre: '请先手持铜矿石或金矿石再装入熔炉',
+    furnaceNeedOreCoal: '需要至少 3 份矿石与 1 份煤炭才能熔炼',
+    preserveNeedProduce: '请手持农作物或采集果蔬装入发酵桶',
+    mayoNeedEgg: '请手持鲜鸡蛋或金鸡蛋装入蛋黄酱机',
+    machineStarted: '已装入原料，开始加工啦！',
+    chestFull: '这个木箱已经装满 24 格了',
+    chickenAlreadyPetted: '今天已经轻抚过这只小鸡了',
+    chickenPetted: '小鸡开心地扑腾翅膀！（好感度提升）',
+    troughFull: '鸡舍干草槽已经满满的了',
+    needHay: '需要干草才能填充鸡舍食槽',
+    hayAdded: '往鸡舍草槽添了一束干草',
+    nestEmpty: '鸡舍蛋窝里暂时空空的',
+    eggsCollected: '收好了蛋窝里温热的鸡蛋！',
+    notEnoughGold: '金币还不够呀',
+    bramUpgradeReady: '布拉姆来信：{tier}{tool} 已锻造完成并送回手中！',
   },
   dialogue: {
     heartsLabel: '好感度',

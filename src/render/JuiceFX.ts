@@ -120,6 +120,24 @@ function resolveDropColor(itemId: string): string {
       return PALETTE.roofTerracotta;
     case 'glimmer_sturgeon':
       return PALETTE.fireflyGlow;
+    case 'egg':
+    case 'artisan_flour':
+    case 'artisan_mayo':
+      return PALETTE.creamPlaster;
+    case 'golden_egg':
+    case 'golden_mayo':
+    case 'honey_bun':
+      return PALETTE.sunflowerGold;
+    case 'hay':
+      return PALETTE.goldenGrass;
+    case 'strawberry_jam':
+    case 'berry_tart':
+      return PALETTE.mapleCrimson;
+    case 'starlight_jam':
+      return PALETTE.fireflyGlow;
+    case 'artisan_jam':
+    case 'artisan_pickles':
+      return PALETTE.blossomPink;
     default:
       return itemId.startsWith('seed_') ? PALETTE.sand : PALETTE.springGrassLight;
   }
@@ -460,6 +478,24 @@ export class JuiceFX {
           -0.65,
           1.1,
           ev.reaction === 'love' ? 1.25 : 1.0,
+        );
+      } else if (ev.type === 'MACHINE_DONE') {
+        const wx = ev.x + 0.5;
+        const wz = ev.y + 0.5;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 0.85,
+          wz,
+          10,
+          [PALETTE.warmLantern, PALETTE.sunflowerGold, PALETTE.creamPlaster],
+          2.0,
+          3.1,
+          4.2,
+          0.55,
+          1.0,
         );
       } else if (ev.type === 'ITEM_DROPPED') {
         const wx = ev.x + 0.5;

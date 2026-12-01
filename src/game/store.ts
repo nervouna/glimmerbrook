@@ -8,16 +8,20 @@ import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
 import type {
   BulletinRequest,
+  ChickenState,
   ItemStack,
   NpcExpression,
   NpcId,
+  PendingToolUpgrade,
   Season,
   ShippingSummary,
   ToolTiers,
+  UpgradeableTool,
   Weather,
   WorldState,
   ZoneId,
 } from '../sim/state';
+import { getTile } from '../sim/grid';
 import { DAY_START_MINUTE } from '../sim/time';
 import type { MapVillagerPin } from '../ui/WorldMapModal';
 import { SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
@@ -69,6 +73,15 @@ export interface FishingOverlaySnapshot {
   escapeReason: FishingEscapeReason | null;
 }
 
+export type ShopModalKind = 'mina' | 'bram';
+export type JournalTabKind = 'inventory' | 'crafting' | 'almanac' | 'restoration';
+
+export interface ChestModalTarget {
+  zone: ZoneId;
+  x: number;
+  y: number;
+}
+
 export interface GameUIActions {
   selectHotbarSlot: (slotIndex: number) => void;
   togglePauseModal: () => void;
@@ -85,6 +98,20 @@ export interface GameUIActions {
   closeDialogue: () => void;
   giftInDialogue: () => void;
   deliverQuestInDialogue: (requestId: string) => void;
+  openShopFromDialogue: (shop: ShopModalKind) => void;
+  closeShop: () => void;
+  buyShopItem: (entryId: string, quantity?: number) => void;
+  sellInventorySlot: (slotIndex: number, count?: number) => void;
+  commissionUpgrade: (tool: UpgradeableTool) => void;
+  openJournal: (tab?: JournalTabKind) => void;
+  setJournalTab: (tab: JournalTabKind) => void;
+  closeJournal: () => void;
+  swapInventorySlots: (fromIndex: number, toIndex: number) => void;
+  craftItem: (recipeId: string) => void;
+  closeChest: () => void;
+  depositChestSlot: (playerSlotIndex: number, count?: number) => void;
+  withdrawChestSlot: (chestIndex: number, count?: number) => void;
+  setChestColor: (colorTag: string) => void;
   closeBulletin: () => void;
   acceptBulletinRequest: (requestId: string) => void;
   completeBulletinRequest: (requestId: string) => void;
@@ -131,6 +158,18 @@ export interface GameUIState {
   pauseModalOpen: boolean;
   worldMapOpen: boolean;
   bulletinOpen: boolean;
+  shopModal: ShopModalKind | null;
+  journalOpen: boolean;
+  journalTab: JournalTabKind;
+  chestModal: ChestModalTarget | null;
+  chestInventory: ItemStack[];
+  chestColorTag: string;
+  pendingUpgrade: PendingToolUpgrade | null;
+  coopBuilt: boolean;
+  coopHayInTrough: number;
+  coopNestEggsCount: number;
+  coopChickens: ChickenState[];
+  discoveredItems: string[];
   bulletinRequests: BulletinRequest[];
   villagerPins: MapVillagerPin[];
   dialogue: DialogueSnapshot | null;
@@ -165,6 +204,9 @@ export interface GameUIState {
   setPauseModalOpen: (open: boolean) => void;
   setWorldMapOpen: (open: boolean) => void;
   setBulletinOpen: (open: boolean) => void;
+  setShopModal: (shop: ShopModalKind | null) => void;
+  setJournalModal: (open: boolean, tab?: JournalTabKind) => void;
+  setChestModal: (target: ChestModalTarget | null) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
@@ -359,6 +401,18 @@ export function createGameStore() {
     pauseModalOpen: false,
     worldMapOpen: false,
     bulletinOpen: false,
+    shopModal: null,
+    journalOpen: false,
+    journalTab: 'inventory',
+    chestModal: null,
+    chestInventory: [],
+    chestColorTag: 'cedar',
+    pendingUpgrade: null,
+    coopBuilt: false,
+    coopHayInTrough: 0,
+    coopNestEggsCount: 0,
+    coopChickens: [],
+    discoveredItems: [],
     bulletinRequests: [],
     villagerPins: [],
     dialogue: null,
@@ -401,6 +455,13 @@ export function createGameStore() {
     setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
     setWorldMapOpen: (worldMapOpen) => set({ worldMapOpen }),
     setBulletinOpen: (bulletinOpen) => set({ bulletinOpen }),
+    setShopModal: (shopModal) => set({ shopModal }),
+    setJournalModal: (journalOpen, tab) =>
+      set((state) => ({
+        journalOpen,
+        journalTab: tab ?? state.journalTab,
+      })),
+    setChestModal: (chestModal) => set({ chestModal }),
     setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
@@ -461,6 +522,37 @@ export function createGameStore() {
           state.toolTiers.fishingRod === world.player.toolTiers.fishingRod;
         const samePrompt = arePromptsEqual(state.contextualPrompt, contextualPrompt);
 
+        const chestTile = state.chestModal
+          ? world.zones[state.chestModal.zone]
+            ? getTile(world.zones[state.chestModal.zone]!, state.chestModal.x, state.chestModal.y)
+            : undefined
+          : undefined;
+        const nextChestInv = chestTile?.placeable?.inventory ?? [];
+        const nextChestTag = chestTile?.placeable?.colorTag ?? 'cedar';
+        const sameChest =
+          state.chestColorTag === nextChestTag &&
+          state.chestInventory.length === nextChestInv.length &&
+          areInventorySlotsEqual(state.chestInventory, nextChestInv, nextChestInv.length);
+        const sameUpgrade =
+          (state.pendingUpgrade === null && world.pendingUpgrade === undefined) ||
+          (state.pendingUpgrade !== null &&
+            world.pendingUpgrade !== undefined &&
+            state.pendingUpgrade.tool === world.pendingUpgrade.tool &&
+            state.pendingUpgrade.targetTier === world.pendingUpgrade.targetTier &&
+            state.pendingUpgrade.readyAtTotalDay === world.pendingUpgrade.readyAtTotalDay);
+        const nextNestCount = world.coop.nestEggs.reduce((sum, s) => sum + s.count, 0);
+        const sameCoop =
+          state.coopBuilt === world.coop.built &&
+          state.coopHayInTrough === world.coop.hayInTrough &&
+          state.coopNestEggsCount === nextNestCount &&
+          state.coopChickens.length === world.coop.chickens.length &&
+          state.coopChickens.every(
+            (c, i) =>
+              world.coop.chickens[i]?.hearts === c.hearts &&
+              world.coop.chickens[i]?.pettedToday === c.pettedToday,
+          );
+        const sameDiscovered = state.discoveredItems.length === world.discoveredItems.length;
+
         if (
           state.year === world.calendar.year &&
           state.season === world.calendar.season &&
@@ -487,7 +579,11 @@ export function createGameStore() {
           samePins &&
           sameBulletin &&
           sameTiers &&
-          samePrompt
+          samePrompt &&
+          sameChest &&
+          sameUpgrade &&
+          sameCoop &&
+          sameDiscovered
         ) {
           return state;
         }
@@ -521,6 +617,14 @@ export function createGameStore() {
           objectiveStep: world.objectiveStep,
           objectiveDismissed: world.objectiveDismissed,
           contextualPrompt,
+          chestInventory: nextChestInv.map((s) => ({ ...s })),
+          chestColorTag: nextChestTag,
+          pendingUpgrade: world.pendingUpgrade ? { ...world.pendingUpgrade } : null,
+          coopBuilt: world.coop.built,
+          coopHayInTrough: world.coop.hayInTrough,
+          coopNestEggsCount: nextNestCount,
+          coopChickens: world.coop.chickens.map((c) => ({ ...c })),
+          discoveredItems: [...world.discoveredItems],
         };
       }),
   }));

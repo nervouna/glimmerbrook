@@ -114,6 +114,18 @@ function MapGlyph() {
   );
 }
 
+function JournalGlyph() {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M3 2h10v12H3V2z" />
+      <path fill="#a86a3d" d="M4 3h8v10H4V3z" />
+      <path fill="#efe4cf" d="M5 4h6v8H5V4z" />
+      <path fill="#b84a39" d="M3 4h2v2H3V4zm0 5h2v2H3V9z" />
+      <path fill="#6e442c" d="M6 6h4v1H6V6zm0 2h4v1H6V8z" />
+    </svg>
+  );
+}
+
 function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): ToolTier {
   switch (toolKind) {
     case 'hoe':
@@ -164,6 +176,9 @@ export function HUD() {
   const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
   const worldMapOpen = useGameStore((s) => s.worldMapOpen);
   const bulletinOpen = useGameStore((s) => s.bulletinOpen);
+  const shopOpen = useGameStore((s) => s.shopModal !== null);
+  const journalOpen = useGameStore((s) => s.journalOpen);
+  const chestOpen = useGameStore((s) => s.chestModal !== null);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
@@ -188,7 +203,15 @@ export function HUD() {
 
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
-  const modalOpen = pauseModalOpen || worldMapOpen || dayEndLedgerOpen || bulletinOpen || dialogueOpen;
+  const modalOpen =
+    pauseModalOpen ||
+    worldMapOpen ||
+    dayEndLedgerOpen ||
+    bulletinOpen ||
+    shopOpen ||
+    journalOpen ||
+    chestOpen ||
+    dialogueOpen;
 
   return (
     <div className="glimmer-ui-overlay">
@@ -327,6 +350,20 @@ export function HUD() {
                   className="glimmer-hud-icon-btn"
                   onClick={(e) => {
                     e.currentTarget.blur();
+                    actions?.openJournal('inventory');
+                  }}
+                  title={`${t(locale, 'hud.journalBtn')} (Tab / C)`}
+                  aria-label={t(locale, 'hud.journalBtn')}
+                  data-testid="hud-journal-btn"
+                >
+                  <JournalGlyph />
+                  <span>Tab</span>
+                </button>
+                <button
+                  type="button"
+                  className="glimmer-hud-icon-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
                     actions?.toggleWorldMap();
                   }}
                   title={`${t(locale, 'hud.mapBtn')} (M)`}
@@ -375,6 +412,10 @@ export function HUD() {
               <span className="glimmer-control-item">
                 <kbd className="glimmer-kbd">G</kbd>
                 <span>{t(locale, 'hud.gift')}</span>
+              </span>
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">Tab / C</kbd>
+                <span>{t(locale, 'hud.journalBtn')}</span>
               </span>
             </div>
           </div>
@@ -434,12 +475,7 @@ export function HUD() {
                     : 0;
                 const showCount =
                   stack !== null &&
-                  (stack.count > 1 ||
-                    def?.category === 'seed' ||
-                    def?.category === 'crop' ||
-                    def?.category === 'resource' ||
-                    def?.category === 'forage' ||
-                    def?.category === 'fish');
+                  (stack.count > 1 || (def !== undefined && def.stackable));
 
                 return (
                   <button
