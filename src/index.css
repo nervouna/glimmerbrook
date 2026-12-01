@@ -1173,9 +1173,8 @@ body,
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   line-height: 1.38;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   box-shadow: 0 4px 14px rgba(14, 18, 36, 0.45);
   pointer-events: none;
 }
@@ -2427,15 +2426,22 @@ body,
 
 .glimmer-almanac-body {
   display: grid;
-  grid-template-columns: 1fr 264px;
+  grid-template-columns: 1fr 252px;
   gap: 12px;
   align-items: start;
 }
 
 .glimmer-almanac-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  max-height: min(48vh, 380px);
+  overflow-y: auto;
+  padding: 2px 4px 2px 2px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: #a86a3d #efe4cf;
 }
 
 .glimmer-almanac-cell {
@@ -2443,12 +2449,12 @@ body,
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 8px;
+  gap: 8px;
+  padding: 7px 9px;
   border-radius: 6px;
   border: 1.5px solid #d2b68a;
   background-color: #fffaf0;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #2c221c;
   text-align: left;
@@ -2485,11 +2491,10 @@ body,
 }
 
 .glimmer-almanac-cell-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   flex: 1;
   min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .glimmer-almanac-star-badge {
