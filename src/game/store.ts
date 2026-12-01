@@ -30,10 +30,18 @@ import {
 } from '../sim/state';
 import { getTile } from '../sim/grid';
 import { DAY_START_MINUTE } from '../sim/time';
-import type { MapVillagerPin } from '../ui/WorldMapModal';
 import { SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import type { QATelemetry } from './QAHarness';
 import type { CameraYawIndex } from './qaConfig';
+
+export interface MapVillagerPin {
+  id: string;
+  nameKey: string;
+  zone: ZoneId;
+  x: number;
+  y: number;
+  color: string;
+}
 
 export interface HoveredTileSnapshot {
   x: number;

@@ -4,18 +4,11 @@ import { HOMESTEAD_HEIGHT, HOMESTEAD_WIDTH } from '../content/zones/homestead';
 import { QUARRY_HEIGHT, QUARRY_WIDTH } from '../content/zones/quarry';
 import { RIVERBANK_HEIGHT, RIVERBANK_WIDTH } from '../content/zones/riverbank';
 import { SQUARE_HEIGHT, SQUARE_WIDTH } from '../content/zones/square';
-import { useGameStore } from '../game/store';
+import { type MapVillagerPin, useGameStore } from '../game/store';
 import { t, translateKey, type Locale } from '../i18n';
 import type { Season, Weather, ZoneId } from '../sim/state';
 
-export interface MapVillagerPin {
-  id: string;
-  nameKey: string;
-  zone: ZoneId;
-  x: number;
-  y: number;
-  color: string;
-}
+export type { MapVillagerPin };
 
 export interface WorldMapModalProps {
   open: boolean;

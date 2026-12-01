@@ -436,6 +436,7 @@ body,
 }
 
 .glimmer-controls-toggle-btn {
+  pointer-events: auto;
   cursor: pointer;
   flex-shrink: 0;
   width: 22px;
@@ -730,6 +731,7 @@ body,
   position: absolute;
   inset: 0;
   z-index: 30;
+  pointer-events: auto;
   background-color: rgba(44, 34, 28, 0.56);
   display: flex;
   align-items: center;

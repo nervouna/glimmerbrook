@@ -5,6 +5,11 @@ import { DICTIONARIES, t } from '../i18n';
 import { createStarterInventory } from '../sim/inventory';
 import { createInitialShrineOfferingsState } from '../sim/state';
 import {
+  EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE,
+  shouldConfirmBedSleep as simShouldConfirmBedSleep,
+} from '../sim/time';
+import {
+  EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE as UI_EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE,
   getPauseAudioLabelKey,
   getRestorationStageBadge,
   hasAnyValidSave,
@@ -12,6 +17,21 @@ import {
   shouldConfirmBedSleep,
   shouldShowOnboardingPill,
 } from '../ui/uiHelpers';
+
+interface NodeFsSubset {
+  readFileSync: (path: URL, encoding: 'utf8') => string;
+}
+
+async function loadNodeFs(): Promise<NodeFsSubset> {
+  const spec = `${'node:'}fs`;
+  return (await import(/* @vite-ignore */ spec)) as NodeFsSubset;
+}
+
+function extractCssRuleBlock(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  return match?.[1] ?? '';
+}
 
 describe('M8-C UI/UX integrity', () => {
   describe('daytime bed sleep confirmation', () => {
@@ -333,6 +353,38 @@ describe('M8-C UI/UX integrity', () => {
       expect(store.getState().hasValidSave).toBe(true);
       store.getState().setSaveSlots(emptySlots);
       expect(store.getState().hasValidSave).toBe(false);
+    });
+  });
+
+  describe('pointer-events and architecture boundary regressions', () => {
+    it('ensures interactive overlay controls and modal backdrops explicitly set pointer-events: auto', async () => {
+      const fs = await loadNodeFs();
+      const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+      expect(extractCssRuleBlock(css, '.glimmer-modal-backdrop')).toMatch(
+        /pointer-events:\s*auto\s*;/,
+      );
+      expect(extractCssRuleBlock(css, '.glimmer-morning-note')).toMatch(
+        /pointer-events:\s*auto\s*;/,
+      );
+      expect(extractCssRuleBlock(css, '.glimmer-controls-toggle-btn')).toMatch(
+        /pointer-events:\s*auto\s*;/,
+      );
+    });
+
+    it('keeps src/game free of imports from src/ui and sources sleep cutoff in src/sim/time', async () => {
+      expect(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(1080);
+      expect(UI_EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE);
+      expect(simShouldConfirmBedSleep).toBe(shouldConfirmBedSleep);
+
+      const fs = await loadNodeFs();
+      const gameFiles = ['GameApp.ts', 'store.ts', 'InputController.ts', 'Persistence.ts', 'QAHarness.ts'];
+      for (const fileName of gameFiles) {
+        const source = fs.readFileSync(new URL(`../game/${fileName}`, import.meta.url), 'utf8');
+        expect(source, `${fileName} must not import from ui/`).not.toMatch(
+          /from\s+['"][^'"]*\/ui\//,
+        );
+      }
     });
   });
 });

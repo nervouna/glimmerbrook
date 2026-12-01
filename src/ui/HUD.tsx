@@ -327,8 +327,9 @@ export function HUD() {
     sleepConfirmOpen;
 
   return (
-    <div className="glimmer-ui-overlay">
-      {showGameplayHud && (
+    <>
+      <div className="glimmer-ui-overlay">
+        {showGameplayHud && (
         <>
           {/* Top-Left Dismissible Day 1 Objective Pill */}
           {showObjectivePill && (
@@ -718,6 +719,11 @@ export function HUD() {
         </>
       )}
 
+        {showTelemetryBadge && (
+          <QATelemetryBadge telemetry={qaTelemetry} belowObjective={showObjectivePill} />
+        )}
+      </div>
+
       {sleepConfirmOpen && (
         <div
           className="glimmer-modal-backdrop"
@@ -763,10 +769,6 @@ export function HUD() {
           </div>
         </div>
       )}
-
-      {showTelemetryBadge && (
-        <QATelemetryBadge telemetry={qaTelemetry} belowObjective={showObjectivePill} />
-      )}
-    </div>
+    </>
   );
 }

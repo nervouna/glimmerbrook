@@ -3,13 +3,13 @@ import type { SaveSlotSummary } from '../game/Persistence';
 import { countTotalItem } from '../sim/crafting';
 import { areAllShrinePillarsLit } from '../sim/restoration';
 import type { ItemStack, Season, ShrineOfferingsState, ZoneId } from '../sim/state';
-import { computeTotalDay } from '../sim/time';
+import {
+  EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE,
+  computeTotalDay,
+  shouldConfirmBedSleep,
+} from '../sim/time';
 
-export const DAYTIME_SLEEP_CONFIRM_CUTOFF_MINUTE = 1080;
-
-export function shouldConfirmBedSleep(minuteOfDay: number): boolean {
-  return minuteOfDay < DAYTIME_SLEEP_CONFIRM_CUTOFF_MINUTE;
-}
+export { EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE, shouldConfirmBedSleep };
 
 export type RestorationBadgeStatus = 'completed' | 'ready_to_build' | 'in_progress' | 'locked';
 

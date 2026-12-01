@@ -135,6 +135,7 @@ import {
   advanceClock,
   createCalendarState,
   getCrossedLateNightWarning,
+  shouldConfirmBedSleep,
 } from '../sim/time';
 import {
   getToolFootprint,
@@ -155,7 +156,6 @@ import {
   type ShopModalKind,
   gameStore,
 } from './store';
-import { shouldConfirmBedSleep } from '../ui/uiHelpers';
 
 type ContextualTarget =
   | { kind: 'npc'; npcId: NpcId }
