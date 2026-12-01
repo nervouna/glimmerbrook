@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../content/palette';
-import type { Direction } from '../sim/state';
+import type { Direction, ToolTier } from '../sim/state';
 import type { SharedLightingUniforms } from './LightingController';
 import { PixelToonMaterial } from './PixelToonMaterial';
 import { LAYER_OPAQUE, LAYER_OUTLINE, assignRenderLayers } from './layers';
@@ -57,6 +57,57 @@ function shortestAngleDiff(from: number, to: number): number {
   return diff;
 }
 
+function toolMetalColor(tier: ToolTier): string {
+  if (tier === 2) {
+    return PALETTE.sunflowerGold;
+  }
+  if (tier === 1) {
+    return PALETTE.autumnOchre;
+  }
+  return PALETTE.stone;
+}
+
+function buildToolPropGeometry(toolId: string, tier: ToolTier): THREE.BufferGeometry {
+  const data = { pos: [] as number[], norm: [] as number[], col: [] as number[], idx: [] as number[] };
+  const metal = toolMetalColor(tier);
+  const darkMetal = tier === 2 ? PALETTE.warmLantern : tier === 1 ? PALETTE.roofTerracotta : PALETTE.darkStone;
+
+  if (toolId === 'tool_watering_can') {
+    const body = tier === 2 ? PALETTE.sunflowerGold : tier === 1 ? PALETTE.autumnOchre : PALETTE.waterMid;
+    const rim = tier === 2 ? PALETTE.warmLantern : tier === 1 ? PALETTE.warmCedar : PALETTE.waterShallow;
+    appendColoredBox(data, 0, -0.06, 0.14, 0.2, 0.18, 0.22, body);
+    appendColoredBox(data, 0, 0.04, 0.14, 0.16, 0.04, 0.18, rim);
+    appendColoredBox(data, 0, 0.03, 0.01, 0.05, 0.12, 0.06, darkMetal);
+    appendColoredBox(data, 0, -0.03, 0.31, 0.05, 0.05, 0.16, body);
+    appendColoredBox(data, 0, 0.0, 0.4, 0.09, 0.09, 0.05, rim);
+    return finalizeColoredGeometry(data);
+  }
+
+  // Shared cedar wooden handle pointing forward (+Z)
+  const handleLen = toolId === 'tool_fishing_rod' ? 0.72 : 0.46;
+  appendColoredBox(data, 0, 0, handleLen * 0.45, 0.055, 0.055, handleLen, PALETTE.warmCedar);
+
+  if (toolId === 'tool_hoe') {
+    appendColoredBox(data, 0, -0.03, handleLen * 0.9, 0.14, 0.14, 0.06, metal);
+    appendColoredBox(data, 0, -0.1, handleLen * 0.9, 0.14, 0.06, 0.07, darkMetal);
+  } else if (toolId === 'tool_axe') {
+    appendColoredBox(data, 0, 0.02, handleLen * 0.88, 0.07, 0.18, 0.14, metal);
+    appendColoredBox(data, 0, -0.06, handleLen * 0.92, 0.05, 0.09, 0.12, darkMetal);
+  } else if (toolId === 'tool_pickaxe') {
+    appendColoredBox(data, 0, 0.0, handleLen * 0.9, 0.34, 0.065, 0.07, metal);
+    appendColoredBox(data, -0.17, -0.03, handleLen * 0.9, 0.07, 0.06, 0.05, darkMetal);
+    appendColoredBox(data, 0.17, -0.03, handleLen * 0.9, 0.07, 0.06, 0.05, darkMetal);
+  } else if (toolId === 'tool_sickle') {
+    appendColoredBox(data, 0.06, 0.0, handleLen * 0.9, 0.16, 0.05, 0.07, metal);
+    appendColoredBox(data, 0.14, 0.0, handleLen * 0.78, 0.06, 0.05, 0.18, darkMetal);
+  } else {
+    appendColoredBox(data, 0, 0.01, handleLen * 0.94, 0.04, 0.04, 0.24, PALETTE.sand);
+    appendColoredBox(data, 0, -0.04, 0.08, 0.07, 0.07, 0.07, darkMetal);
+  }
+
+  return finalizeColoredGeometry(data);
+}
+
 export class CharacterRig {
   readonly root = new THREE.Group();
   readonly material: PixelToonMaterial;
@@ -67,15 +118,24 @@ export class CharacterRig {
   private readonly rightArmPivot = new THREE.Group();
   private readonly leftLegPivot = new THREE.Group();
   private readonly rightLegPivot = new THREE.Group();
+  private readonly handAnchor = new THREE.Group();
 
   private readonly geometries: THREE.BufferGeometry[] = [];
+  private readonly toolGeometries = new Map<string, THREE.BufferGeometry>();
+  private readonly handToolMesh: THREE.Mesh;
+
   private facingYaw = 0;
   private targetYaw = 0;
   private walkPhase = 0;
+  private lastStepHalfCycle = 0;
   private idlePhase = 0;
   private currentSpeed = 0;
   private targetSpeed = 0;
   private strolling = false;
+
+  private swingElapsed = 0;
+  private swingDuration = 0;
+  private swingToolId = '';
 
   constructor(sharedUniforms: SharedLightingUniforms) {
     this.material = new PixelToonMaterial({
@@ -161,7 +221,17 @@ export class CharacterRig {
     buildLeg(-0.11, this.leftLegPivot);
     buildLeg(0.11, this.rightLegPivot);
 
+    this.handAnchor.position.set(0, -0.25, 0.04);
+    this.rightArmPivot.add(this.handAnchor);
+
+    const placeholderTool = buildToolPropGeometry('tool_hoe', 0);
+    this.toolGeometries.set('tool_hoe:0', placeholderTool);
+    this.handToolMesh = new THREE.Mesh(placeholderTool, this.material);
+    this.handToolMesh.castShadow = true;
+    this.handToolMesh.receiveShadow = true;
+
     assignRenderLayers(this.root, [LAYER_OPAQUE, LAYER_OUTLINE], true);
+    assignRenderLayers(this.handToolMesh, [LAYER_OPAQUE, LAYER_OUTLINE], false);
   }
 
   setPosition(x: number, y: number, z: number): void {
@@ -195,7 +265,42 @@ export class CharacterRig {
     return out.set(this.root.position.x, this.root.position.y + 0.62, this.root.position.z);
   }
 
-  update(dt: number): void {
+  triggerToolSwing(
+    toolId: string,
+    targetX?: number,
+    targetZ?: number,
+    tier: ToolTier = 0,
+  ): void {
+    if (targetX !== undefined && targetZ !== undefined) {
+      const dx = targetX - this.root.position.x;
+      const dz = targetZ - this.root.position.z;
+      if (Math.hypot(dx, dz) > 0.05) {
+        this.targetYaw = Math.atan2(dx, dz);
+        this.facingYaw = this.targetYaw;
+      }
+    }
+
+    const cacheKey = `${toolId}:${tier}`;
+    let geom = this.toolGeometries.get(cacheKey);
+    if (!geom) {
+      geom = buildToolPropGeometry(toolId, tier);
+      this.toolGeometries.set(cacheKey, geom);
+    }
+    this.handToolMesh.geometry = geom;
+    if (this.handToolMesh.parent !== this.handAnchor) {
+      this.handAnchor.add(this.handToolMesh);
+    }
+
+    this.swingToolId = toolId;
+    this.swingElapsed = 0;
+    this.swingDuration = toolId === 'tool_watering_can' ? 0.34 : 0.25;
+  }
+
+  isSwinging(): boolean {
+    return this.swingDuration > 0 && this.swingElapsed < this.swingDuration;
+  }
+
+  update(dt: number, onStep?: () => void): boolean {
     const safeDt = Math.max(0, dt);
     const turnAlpha = 1 - Math.exp(-14 * safeDt);
     this.facingYaw += shortestAngleDiff(this.facingYaw, this.targetYaw) * turnAlpha;
@@ -204,10 +309,17 @@ export class CharacterRig {
     const speedAlpha = 1 - Math.exp(-12 * safeDt);
     this.currentSpeed = THREE.MathUtils.lerp(this.currentSpeed, this.targetSpeed, speedAlpha);
 
+    let stepped = false;
     const moveNorm = THREE.MathUtils.clamp(this.currentSpeed / 4.4, 0, 1);
     if (moveNorm > 0.04) {
       const cadence = this.strolling ? 8.5 : 13.5;
       this.walkPhase += safeDt * cadence * Math.max(0.45, moveNorm);
+      const halfCycle = Math.floor(this.walkPhase / Math.PI);
+      if (halfCycle !== this.lastStepHalfCycle && moveNorm > 0.15) {
+        this.lastStepHalfCycle = halfCycle;
+        stepped = true;
+        onStep?.();
+      }
       const swing = Math.sin(this.walkPhase) * 0.72 * moveNorm;
       const bob = Math.abs(Math.sin(this.walkPhase)) * 0.08 * moveNorm;
       const lean = (this.strolling ? 0.05 : 0.11) * moveNorm;
@@ -231,12 +343,45 @@ export class CharacterRig {
       this.bodyPivot.position.y = breath * 0.5;
       this.headPivot.position.y = 0.76 + breath;
     }
+
+    if (this.swingDuration > 0) {
+      this.swingElapsed += safeDt;
+      const t = Math.min(1, this.swingElapsed / this.swingDuration);
+      if (t >= 1) {
+        this.swingDuration = 0;
+        this.swingElapsed = 0;
+        this.rightArmPivot.rotation.set(0, 0, 0);
+        this.handAnchor.rotation.set(0, 0, 0);
+        if (this.handToolMesh.parent === this.handAnchor) {
+          this.handAnchor.remove(this.handToolMesh);
+        }
+      } else if (this.swingToolId === 'tool_watering_can') {
+        const arc = Math.sin(t * Math.PI);
+        this.rightArmPivot.rotation.set(-0.95 * arc, 0, 0);
+        this.handAnchor.rotation.set(0.65 * arc, 0, 0);
+      } else if (this.swingToolId === 'tool_sickle') {
+        const sweep = (t - 0.5) * 2.1;
+        this.rightArmPivot.rotation.set(-0.85, sweep * 0.85, -0.45);
+        this.handAnchor.rotation.set(0, -sweep * 0.35, 0);
+      } else {
+        const windUp = t < 0.32 ? -2.05 * (t / 0.32) : THREE.MathUtils.lerp(-2.05, 0.38, (t - 0.32) / 0.68);
+        this.rightArmPivot.rotation.set(windUp, 0, 0);
+        this.handAnchor.rotation.set(0.18, 0, 0);
+        this.bodyPivot.rotation.x += Math.sin(t * Math.PI) * 0.14;
+      }
+    }
+
+    return stepped;
   }
 
   dispose(): void {
     for (const geom of this.geometries) {
       geom.dispose();
     }
+    for (const geom of this.toolGeometries.values()) {
+      geom.dispose();
+    }
+    this.toolGeometries.clear();
     this.material.dispose();
   }
 }

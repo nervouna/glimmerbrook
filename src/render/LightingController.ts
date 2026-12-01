@@ -79,6 +79,7 @@ export interface LightingUpdateParams {
   focusTarget: THREE.Vector3 | { x: number; y: number; z: number };
   elapsedSeconds?: number;
   pointLights?: readonly PointLightSource[];
+  indoor?: boolean;
 }
 
 export interface LightingControllerOptions {
@@ -341,6 +342,18 @@ export class LightingController {
 
     if (params.elapsedSeconds !== undefined) {
       u.uTime.value = params.elapsedSeconds;
+    }
+
+    if (params.indoor) {
+      u.uSkyColor.value.set('#1b1620');
+      u.uFogColor.value.set('#1b1620');
+      u.uMistMax.value = 0;
+      u.uCloudShadowStrength.value = 0;
+      u.uWindStrength.value = 0.2;
+      u.uAmbientColor.value.set('#c4ab97');
+      u.uAmbientIntensity.value = Math.max(0.62, lighting.ambientIntensity);
+      u.uSunIntensity.value = Math.max(0.55, lighting.sunIntensity * 0.52);
+      u.uGlowStrength.value = Math.max(0.42, u.uGlowStrength.value);
     }
 
     u.uWaterShallow.value.set(seasonal.waterShallow);

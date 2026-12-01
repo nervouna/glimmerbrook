@@ -172,13 +172,27 @@ uniform vec2 uOverscanOffset;
 uniform vec2 uOverscanScale;
 uniform vec2 uSubpixelOffset;
 uniform vec2 uTexelSize;
+uniform float uIrisProgress;
+uniform vec2 uIrisCenter;
+uniform float uIrisAspect;
+uniform vec3 uIrisColor;
 
 varying vec2 vUv;
 
 void main() {
   vec2 rawUv = vUv * uOverscanScale + uOverscanOffset + uSubpixelOffset;
   vec2 clampedUv = clamp(rawUv, uTexelSize * 0.5, vec2(1.0) - uTexelSize * 0.5);
-  gl_FragColor = texture2D(uCompositeTex, clampedUv);
+  vec4 texel = texture2D(uCompositeTex, clampedUv);
+  if (uIrisProgress > 0.001) {
+    vec2 delta = (vUv - uIrisCenter) * vec2(uIrisAspect, 1.0);
+    float dist = length(delta);
+    float maxRadius = length(vec2(uIrisAspect, 1.0)) * 0.58;
+    float openRadius = maxRadius * (1.0 - clamp(uIrisProgress, 0.0, 1.0));
+    float edge = smoothstep(openRadius - 0.075, openRadius + 0.02, dist);
+    float fullFade = clamp((uIrisProgress - 0.88) / 0.12, 0.0, 1.0);
+    texel.rgb = mix(texel.rgb, uIrisColor, max(edge, fullFade));
+  }
+  gl_FragColor = texel;
   #include <colorspace_fragment>
 }
 `;
@@ -372,6 +386,10 @@ export class PixelPipeline {
         uOverscanScale: { value: new THREE.Vector2(1, 1) },
         uSubpixelOffset: { value: new THREE.Vector2(0, 0) },
         uTexelSize: { value: new THREE.Vector2(1 / 573, 1 / 324) },
+        uIrisProgress: { value: 0 },
+        uIrisCenter: { value: new THREE.Vector2(0.5, 0.5) },
+        uIrisAspect: { value: 16 / 9 },
+        uIrisColor: { value: new THREE.Color('#1b1620') },
       },
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: PRESENT_FRAGMENT,
@@ -553,6 +571,16 @@ export class PixelPipeline {
     renderer.setClearColor(this.savedClearColor, prevClearAlpha);
   }
 
+  setIrisTransition(progress: number, centerX = 0.5, centerY = 0.5): void {
+    const pu = this.presentMaterial.uniforms;
+    pu['uIrisProgress']!.value = THREE.MathUtils.clamp(progress, 0, 1);
+    (pu['uIrisCenter']!.value as THREE.Vector2).set(centerX, centerY);
+  }
+
+  invalidateShadowMap(): void {
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   dispose(): void {
     this.disposeTargets();
     this.quadGeometry.dispose();
@@ -658,6 +686,7 @@ export class PixelPipeline {
       remY / this._bufferHeight,
     );
     (pu['uTexelSize']!.value as THREE.Vector2).set(1 / this._bufferWidth, 1 / this._bufferHeight);
+    pu['uIrisAspect']!.value = this._logicalWidth / Math.max(1, this._logicalHeight);
 
     this.quadMesh.material = this.presentMaterial;
     this.renderer.render(this.quadScene, this.quadCamera);
