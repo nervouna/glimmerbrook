@@ -18,6 +18,7 @@ export const en: Dictionary = {
     sunny: 'Sunny',
     breezy: 'Breezy',
     rainy: 'Rainy',
+    snowfall: 'Snowfall',
   },
   zones: {
     homestead: 'Glimmer Homestead',
@@ -30,7 +31,12 @@ export const en: Dictionary = {
     dayLabel: 'Day {day}',
     stamina: 'Stamina',
     gold: 'Gold',
-    controlsHint: 'WASD Move · Q/E Rotate Camera',
+    controlsHint: 'WASD Move  Q/E Rotate  Shift Stroll',
+    move: 'Move',
+    rotate: 'Rotate',
+    stroll: 'Stroll',
+    paused: 'Paused',
+    langToggle: '中文 / EN',
   },
   landmarks: {
     farmhouse: 'Farmhouse',

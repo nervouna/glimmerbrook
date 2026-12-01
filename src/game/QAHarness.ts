@@ -1,0 +1,177 @@
+import type { Locale } from '../i18n';
+import type { Season, Weather } from '../sim/state';
+import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
+
+export interface QATelemetry {
+  drawCalls: number;
+  triangles: number;
+  jsFrameMs: number;
+  webglRenderer: string;
+  heapMB: number | null;
+  consoleErrors: number;
+  cameraYawIndex: CameraYawIndex;
+  playerTile: { x: number; y: number };
+  minuteOfDay: number;
+  season: Season;
+  weather: Weather;
+  lowResWidth: number;
+  lowResHeight: number;
+}
+
+export interface QAHarnessBridge {
+  setTime(minuteOfDay: number): void;
+  setSeason(season: Season, day?: number): void;
+  setWeather(weather: Weather): void;
+  setCameraYaw(index: CameraYawIndex): void;
+  setPlayerPosition(x: number, z: number): void;
+  setPaused(paused: boolean): void;
+  stepFrames(n: number): void;
+  setHudVisible(visible: boolean): void;
+  setLocale(locale: Locale): void;
+  applyPreset(name: QAPresetName): void;
+  getTelemetry(): QATelemetry;
+}
+
+declare global {
+  interface Window {
+    __GLIMMER_QA__?: QAHarnessBridge;
+  }
+}
+
+export class QAHarness implements QAHarnessBridge {
+  private readonly host: Omit<QAHarnessBridge, 'getTelemetry'> & {
+    getTelemetryBase(): Omit<QATelemetry, 'heapMB' | 'consoleErrors'>;
+  };
+  private readonly origConsoleError: typeof console.error;
+  private consoleErrorCount = 0;
+  private disposed = false;
+
+  constructor(
+    host: Omit<QAHarnessBridge, 'getTelemetry'> & {
+      getTelemetryBase(): Omit<QATelemetry, 'heapMB' | 'consoleErrors'>;
+    },
+  ) {
+    this.host = host;
+    this.origConsoleError = console.error;
+
+    console.error = (...args: unknown[]) => {
+      this.consoleErrorCount += 1;
+      this.origConsoleError.apply(console, args);
+    };
+    window.addEventListener('error', this.onError);
+    window.addEventListener('unhandledrejection', this.onUnhandledRejection);
+
+    window.__GLIMMER_QA__ = this;
+  }
+
+  applyUrlParams(search = window.location.search): void {
+    const parsed = parseQAQueryParams(search);
+    if (!parsed.enabled) {
+      return;
+    }
+
+    if (parsed.preset) {
+      this.applyPreset(parsed.preset);
+    }
+    if (parsed.season !== undefined) {
+      this.setSeason(parsed.season, parsed.day);
+    } else if (parsed.day !== undefined) {
+      this.setSeason(this.host.getTelemetryBase().season, parsed.day);
+    }
+    if (parsed.minuteOfDay !== undefined) {
+      this.setTime(parsed.minuteOfDay);
+    }
+    if (parsed.weather !== undefined) {
+      this.setWeather(parsed.weather);
+    }
+    if (parsed.cameraYawIndex !== undefined) {
+      this.setCameraYaw(parsed.cameraYawIndex);
+    }
+    if (parsed.hudVisible !== undefined) {
+      this.setHudVisible(parsed.hudVisible);
+    }
+    if (parsed.locale !== undefined) {
+      this.setLocale(parsed.locale);
+    }
+    this.stepFrames(1);
+  }
+
+  setTime(minuteOfDay: number): void {
+    this.host.setTime(minuteOfDay);
+  }
+
+  setSeason(season: Season, day?: number): void {
+    this.host.setSeason(season, day);
+  }
+
+  setWeather(weather: Weather): void {
+    this.host.setWeather(weather);
+  }
+
+  setCameraYaw(index: CameraYawIndex): void {
+    this.host.setCameraYaw(index);
+  }
+
+  setPlayerPosition(x: number, z: number): void {
+    this.host.setPlayerPosition(x, z);
+  }
+
+  setPaused(paused: boolean): void {
+    this.host.setPaused(paused);
+  }
+
+  stepFrames(n: number): void {
+    this.host.stepFrames(n);
+  }
+
+  setHudVisible(visible: boolean): void {
+    this.host.setHudVisible(visible);
+  }
+
+  setLocale(locale: Locale): void {
+    this.host.setLocale(locale);
+  }
+
+  applyPreset(name: QAPresetName): void {
+    const preset = QA_PRESETS[name];
+    if (!preset) return;
+    this.host.applyPreset(name);
+  }
+
+  getTelemetry(): QATelemetry {
+    const base = this.host.getTelemetryBase();
+    const perfWithMem = performance as Performance & {
+      memory?: { usedJSHeapSize?: number };
+    };
+    const heapBytes = perfWithMem.memory?.usedJSHeapSize;
+    const heapMB =
+      typeof heapBytes === 'number' && Number.isFinite(heapBytes)
+        ? Number((heapBytes / 1048576).toFixed(2))
+        : null;
+
+    return {
+      ...base,
+      heapMB,
+      consoleErrors: this.consoleErrorCount,
+    };
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    console.error = this.origConsoleError;
+    window.removeEventListener('error', this.onError);
+    window.removeEventListener('unhandledrejection', this.onUnhandledRejection);
+    if (window.__GLIMMER_QA__ === this) {
+      delete window.__GLIMMER_QA__;
+    }
+  }
+
+  private readonly onError = (): void => {
+    this.consoleErrorCount += 1;
+  };
+
+  private readonly onUnhandledRejection = (): void => {
+    this.consoleErrorCount += 1;
+  };
+}

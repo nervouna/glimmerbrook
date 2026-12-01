@@ -16,6 +16,7 @@ export interface Dictionary {
     sunny: string;
     breezy: string;
     rainy: string;
+    snowfall: string;
   };
   zones: {
     homestead: string;
@@ -29,6 +30,11 @@ export interface Dictionary {
     stamina: string;
     gold: string;
     controlsHint: string;
+    move: string;
+    rotate: string;
+    stroll: string;
+    paused: string;
+    langToggle: string;
   };
   landmarks: {
     farmhouse: string;
@@ -61,6 +67,7 @@ export const zh: Dictionary = {
     sunny: '晴朗',
     breezy: '微风',
     rainy: '细雨',
+    snowfall: '降雪',
   },
   zones: {
     homestead: '微光农庄',
@@ -73,7 +80,12 @@ export const zh: Dictionary = {
     dayLabel: '第 {day} 天',
     stamina: '体力',
     gold: '金币',
-    controlsHint: 'WASD 移动 · Q/E 旋转视角',
+    controlsHint: 'WASD 移动  Q/E 旋转视角  Shift 漫步',
+    move: '移动',
+    rotate: '旋转',
+    stroll: '漫步',
+    paused: '已暂停',
+    langToggle: '中文 / EN',
   },
   landmarks: {
     farmhouse: '温馨农舍',

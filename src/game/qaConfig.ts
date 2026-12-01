@@ -1,0 +1,188 @@
+import type { Locale } from '../i18n';
+import type { Season, Weather } from '../sim/state';
+import { DAYS_PER_SEASON, MINUTES_PER_DAY } from '../sim/time';
+
+export type QAPresetName =
+  | 'dawn'
+  | 'noon'
+  | 'golden'
+  | 'rainy_night'
+  | 'lantern_night'
+  | 'winter_snow'
+  | 'occlusion_test';
+
+export type CameraYawIndex = 0 | 1 | 2 | 3;
+
+export interface QAPresetConfig {
+  name: QAPresetName;
+  season: Season;
+  day: number;
+  minuteOfDay: number;
+  weather: Weather;
+  cameraYawIndex: CameraYawIndex;
+  playerPosition: { x: number; z: number };
+  paused: boolean;
+}
+
+export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
+  dawn: {
+    name: 'dawn',
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 390,
+    weather: 'sunny',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 7.5 },
+    paused: true,
+  },
+  noon: {
+    name: 'noon',
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 720,
+    weather: 'sunny',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 8.5 },
+    paused: true,
+  },
+  golden: {
+    name: 'golden',
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 1050,
+    weather: 'breezy',
+    cameraYawIndex: 0,
+    playerPosition: { x: 18.5, z: 9.5 },
+    paused: true,
+  },
+  rainy_night: {
+    name: 'rainy_night',
+    season: 'spring',
+    day: 2,
+    minuteOfDay: 1320,
+    weather: 'rainy',
+    cameraYawIndex: 0,
+    playerPosition: { x: 18.5, z: 8.5 },
+    paused: true,
+  },
+  lantern_night: {
+    name: 'lantern_night',
+    season: 'summer',
+    day: 4,
+    minuteOfDay: 1320,
+    weather: 'sunny',
+    cameraYawIndex: 0,
+    playerPosition: { x: 20.5, z: 12.5 },
+    paused: true,
+  },
+  winter_snow: {
+    name: 'winter_snow',
+    season: 'winter',
+    day: 5,
+    minuteOfDay: 540,
+    weather: 'rainy',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 8.5 },
+    paused: true,
+  },
+  occlusion_test: {
+    name: 'occlusion_test',
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 720,
+    weather: 'sunny',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.4, z: 1.55 },
+    paused: true,
+  },
+};
+
+export interface ParsedQAQuery {
+  enabled: boolean;
+  preset?: QAPresetName;
+  season?: Season;
+  day?: number;
+  minuteOfDay?: number;
+  weather?: Weather;
+  cameraYawIndex?: CameraYawIndex;
+  hudVisible?: boolean;
+  locale?: Locale;
+}
+
+const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
+const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
+const VALID_PRESETS = new Set<QAPresetName>(Object.keys(QA_PRESETS) as QAPresetName[]);
+
+export function parseQAQueryParams(search: string): ParsedQAQuery {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const qaFlag = params.get('qa');
+  if (qaFlag !== '1' && qaFlag !== 'true') {
+    return { enabled: false };
+  }
+
+  const result: ParsedQAQuery = { enabled: true };
+
+  const presetRaw = params.get('preset');
+  if (presetRaw && VALID_PRESETS.has(presetRaw as QAPresetName)) {
+    result.preset = presetRaw as QAPresetName;
+  }
+
+  const seasonRaw = params.get('season');
+  if (seasonRaw && VALID_SEASONS.has(seasonRaw as Season)) {
+    result.season = seasonRaw as Season;
+  }
+
+  const dayRaw = params.get('day');
+  if (dayRaw !== null) {
+    const parsedDay = Number.parseInt(dayRaw, 10);
+    if (Number.isFinite(parsedDay)) {
+      result.day = Math.max(1, Math.min(DAYS_PER_SEASON, parsedDay));
+    }
+  }
+
+  const minuteRaw = params.get('minute');
+  if (minuteRaw !== null) {
+    if (minuteRaw.includes(':')) {
+      const [hh, mm] = minuteRaw.split(':');
+      const hours = Number.parseInt(hh ?? '', 10);
+      const mins = Number.parseInt(mm ?? '', 10);
+      if (Number.isFinite(hours) && Number.isFinite(mins)) {
+        result.minuteOfDay = Math.max(0, Math.min(MINUTES_PER_DAY, hours * 60 + mins));
+      }
+    } else {
+      const parsedMinute = Number.parseFloat(minuteRaw);
+      if (Number.isFinite(parsedMinute)) {
+        result.minuteOfDay = Math.max(0, Math.min(MINUTES_PER_DAY, parsedMinute));
+      }
+    }
+  }
+
+  const weatherRaw = params.get('weather');
+  if (weatherRaw && VALID_WEATHERS.has(weatherRaw as Weather)) {
+    result.weather = weatherRaw as Weather;
+  }
+
+  const yawRaw = params.get('yaw');
+  if (yawRaw !== null) {
+    const parsedYaw = Number.parseInt(yawRaw, 10);
+    if (Number.isFinite(parsedYaw)) {
+      result.cameraYawIndex = (((parsedYaw % 4) + 4) % 4) as CameraYawIndex;
+    }
+  }
+
+  const hudRaw = params.get('hud');
+  if (hudRaw === '0' || hudRaw === 'false') {
+    result.hudVisible = false;
+  } else if (hudRaw === '1' || hudRaw === 'true') {
+    result.hudVisible = true;
+  }
+
+  const langRaw = params.get('lang');
+  if (langRaw === 'en') {
+    result.locale = 'en';
+  } else if (langRaw === 'zh-CN' || langRaw === 'zh') {
+    result.locale = 'zh-CN';
+  }
+
+  return result;
+}
