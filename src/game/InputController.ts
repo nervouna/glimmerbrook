@@ -15,12 +15,17 @@ export interface HoveredTileResult {
 
 export interface InputCallbacks {
   isPaused?: () => boolean;
+  isTitleScreenOpen?: () => boolean;
+  isArrivalLetterOpen?: () => boolean;
+  isPhotoModeOpen?: () => boolean;
   isDialogueOpen?: () => boolean;
   onPrimaryAction?: (shiftHeld: boolean, source?: 'pointer' | 'keyboard') => void;
   onPrimaryRelease?: (source: 'pointer' | 'keyboard') => void;
   onSecondaryInteract?: (shiftHeld: boolean) => void;
   onGiftNpc?: () => void;
   onDialogueAdvance?: () => void;
+  onDismissArrivalLetter?: () => void;
+  onTogglePhotoMode?: () => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
   onToggleMute?: () => void;
@@ -212,6 +217,48 @@ export class InputController {
       return;
     }
 
+    if (this.callbacks.isTitleScreenOpen?.()) {
+      if (event.code === 'KeyN' && !event.repeat) {
+        this.callbacks.onToggleMute?.();
+      }
+      return;
+    }
+
+    if (this.callbacks.isArrivalLetterOpen?.()) {
+      if (event.code === 'KeyN' && !event.repeat) {
+        this.callbacks.onToggleMute?.();
+        return;
+      }
+      if (
+        (event.code === 'Space' || event.code === 'Enter' || event.code === 'Escape') &&
+        !event.repeat
+      ) {
+        event.preventDefault();
+        this.callbacks.onDismissArrivalLetter?.();
+      }
+      return;
+    }
+
+    if (this.callbacks.isPhotoModeOpen?.()) {
+      if ((event.code === 'Escape' || event.code === 'KeyP') && !event.repeat) {
+        event.preventDefault();
+        this.callbacks.onTogglePhotoMode?.();
+        return;
+      }
+      if (event.code === 'KeyQ' && !event.repeat) {
+        this.cameraRig.rotateCCW();
+        return;
+      }
+      if (event.code === 'KeyE' && !event.repeat) {
+        this.cameraRig.rotateCW();
+        return;
+      }
+      if (event.code === 'KeyN' && !event.repeat) {
+        this.callbacks.onToggleMute?.();
+      }
+      return;
+    }
+
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
       this.callbacks.onTogglePause?.();
@@ -220,6 +267,12 @@ export class InputController {
 
     if (event.code === 'KeyN' && !event.repeat) {
       this.callbacks.onToggleMute?.();
+      return;
+    }
+
+    if (event.code === 'KeyP' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onTogglePhotoMode?.();
       return;
     }
 

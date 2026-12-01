@@ -408,6 +408,20 @@ export class FoleySynth {
     this.triggerNoiseBurst(ctx, dest, now, 0.015, 'bandpass', 1900, 2.0, 0.05);
   }
 
+  playCameraShutter(): void {
+    this.lastPlayedSound = 'camera_shutter';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.028, 'highpass', 2600, 1.4, 0.16);
+    this.triggerTone(ctx, dest, now, 0.035, 'triangle', 980, 460, 0.11);
+    this.triggerNoiseBurst(ctx, dest, now + 0.042, 0.024, 'bandpass', 1800, 1.8, 0.11);
+    this.triggerTone(ctx, dest, now + 0.055, 0.18, 'sine', 1046.5, 1318.5, 0.075);
+  }
+
   playFishingCast(): void {
     this.lastPlayedSound = 'fishing_cast';
     const ctx = this.engine.getContext();

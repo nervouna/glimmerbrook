@@ -1,0 +1,242 @@
+import type { Season, Weather, ZoneId } from '../sim/state';
+import { getCropDef } from './crops';
+import { getFishDef } from './fish';
+import { ITEM_LIST, type ItemDefinition } from './items';
+
+export const ALMANAC_CATEGORY_IDS = [
+  'crops',
+  'fish',
+  'forage_minerals',
+  'artisan_farm',
+] as const;
+
+export type AlmanacCategoryId = (typeof ALMANAC_CATEGORY_IDS)[number];
+
+export interface AlmanacEntry {
+  readonly id: string;
+  readonly item: ItemDefinition;
+  readonly category: AlmanacCategoryId;
+  readonly seasons?: readonly Season[];
+  readonly weathers?: readonly Weather[];
+  readonly zones?: readonly ZoneId[];
+  readonly daysToGrow?: number;
+  readonly regrowDays?: number | null;
+  readonly minMinute?: number;
+  readonly maxMinute?: number;
+  readonly sourceKey: string;
+  readonly canHaveStar: boolean;
+}
+
+export interface AlmanacCategoryProgress {
+  readonly total: number;
+  readonly discovered: number;
+  readonly starCount: number;
+}
+
+export interface AlmanacProgressSummary {
+  readonly total: number;
+  readonly discovered: number;
+  readonly percent: number;
+  readonly starCount: number;
+  readonly byCategory: Record<AlmanacCategoryId, AlmanacCategoryProgress>;
+}
+
+const FORAGE_SEASONS: Record<string, readonly Season[]> = {
+  wild_daffodil: ['spring'],
+  spring_berry: ['spring'],
+  sweet_mint: ['summer'],
+  sun_berry: ['summer'],
+  chanterelle: ['autumn'],
+  wild_chestnut: ['autumn'],
+  frost_truffle: ['winter'],
+  winter_holly: ['winter'],
+};
+
+const FORAGE_ZONES: readonly ZoneId[] = ['homestead', 'riverbank', 'quarry'];
+
+const SOURCE_KEYS: Record<string, string> = {
+  wild_daffodil: 'almanac.sources.forageSpring',
+  spring_berry: 'almanac.sources.forageSpring',
+  sweet_mint: 'almanac.sources.forageSummer',
+  sun_berry: 'almanac.sources.forageSummer',
+  chanterelle: 'almanac.sources.forageAutumn',
+  wild_chestnut: 'almanac.sources.forageAutumn',
+  frost_truffle: 'almanac.sources.forageWinter',
+  winter_holly: 'almanac.sources.forageWinter',
+  wood: 'almanac.sources.wood',
+  hardwood: 'almanac.sources.hardwood',
+  stone: 'almanac.sources.stone',
+  coal: 'almanac.sources.coal',
+  copper_ore: 'almanac.sources.copper_ore',
+  gold_ore: 'almanac.sources.gold_ore',
+  copper_bar: 'almanac.sources.copper_bar',
+  gold_bar: 'almanac.sources.gold_bar',
+  fiber: 'almanac.sources.fiber',
+  egg: 'almanac.sources.egg',
+  golden_egg: 'almanac.sources.golden_egg',
+  hay: 'almanac.sources.hay',
+  artisan_flour: 'almanac.sources.artisan_flour',
+  artisan_jam: 'almanac.sources.artisan_jam',
+  strawberry_jam: 'almanac.sources.strawberry_jam',
+  starlight_jam: 'almanac.sources.starlight_jam',
+  artisan_pickles: 'almanac.sources.artisan_pickles',
+  artisan_mayo: 'almanac.sources.artisan_mayo',
+  golden_mayo: 'almanac.sources.golden_mayo',
+  honey_bun: 'almanac.sources.honey_bun',
+  berry_tart: 'almanac.sources.berry_tart',
+};
+
+const RESOURCE_ZONES: Record<string, readonly ZoneId[]> = {
+  wood: ['homestead', 'quarry'],
+  hardwood: ['quarry'],
+  stone: ['homestead', 'quarry'],
+  coal: ['homestead', 'quarry'],
+  copper_ore: ['quarry'],
+  gold_ore: ['quarry'],
+  copper_bar: ['homestead'],
+  gold_bar: ['homestead'],
+  fiber: ['homestead', 'riverbank'],
+};
+
+const STAR_CAPABLE_ARTISAN_OR_ANIMAL = new Set<string>([
+  'egg',
+  'golden_egg',
+  'artisan_jam',
+  'strawberry_jam',
+  'starlight_jam',
+  'artisan_pickles',
+  'artisan_mayo',
+  'golden_mayo',
+]);
+
+export function getAlmanacCategoryForItem(item: ItemDefinition): AlmanacCategoryId | null {
+  switch (item.category) {
+    case 'crop':
+      return 'crops';
+    case 'fish':
+      return 'fish';
+    case 'forage':
+    case 'resource':
+      return 'forage_minerals';
+    case 'artisan':
+    case 'animal':
+    case 'consumable':
+      return 'artisan_farm';
+    case 'tool':
+    case 'seed':
+    case 'placeable':
+      return null;
+  }
+}
+
+function buildAlmanacEntry(item: ItemDefinition, category: AlmanacCategoryId): AlmanacEntry {
+  if (category === 'crops') {
+    const crop = getCropDef(item.id);
+    return {
+      id: item.id,
+      item,
+      category,
+      ...(crop ? { seasons: crop.seasons, daysToGrow: crop.daysToGrow, regrowDays: crop.regrowDays } : {}),
+      zones: ['homestead'],
+      sourceKey: crop?.requiresSickle ? 'almanac.sources.cropSickle' : 'almanac.sources.cropFarm',
+      canHaveStar: true,
+    };
+  }
+
+  if (category === 'fish') {
+    const fish = getFishDef(item.id);
+    return {
+      id: item.id,
+      item,
+      category,
+      ...(fish
+        ? {
+            seasons: fish.seasons,
+            ...(fish.weathers ? { weathers: fish.weathers } : {}),
+            zones: fish.zones,
+            ...(fish.minMinute !== undefined ? { minMinute: fish.minMinute } : {}),
+            ...(fish.maxMinute !== undefined ? { maxMinute: fish.maxMinute } : {}),
+          }
+        : {}),
+      sourceKey: fish?.descKey ?? 'almanac.sources.fishGeneric',
+      canHaveStar: true,
+    };
+  }
+
+  if (category === 'forage_minerals') {
+    const isForage = item.category === 'forage';
+    const seasons = isForage ? FORAGE_SEASONS[item.id] : undefined;
+    const zones = isForage ? FORAGE_ZONES : RESOURCE_ZONES[item.id];
+    return {
+      id: item.id,
+      item,
+      category,
+      ...(seasons ? { seasons } : {}),
+      ...(zones ? { zones } : {}),
+      sourceKey: SOURCE_KEYS[item.id] ?? 'almanac.sources.forageGeneric',
+      canHaveStar: isForage,
+    };
+  }
+
+  return {
+    id: item.id,
+    item,
+    category,
+    sourceKey: SOURCE_KEYS[item.id] ?? 'almanac.sources.artisanGeneric',
+    canHaveStar: STAR_CAPABLE_ARTISAN_OR_ANIMAL.has(item.id),
+  };
+}
+
+export const ALMANAC_ENTRIES: readonly AlmanacEntry[] = ITEM_LIST.flatMap((item) => {
+  const category = getAlmanacCategoryForItem(item);
+  return category ? [buildAlmanacEntry(item, category)] : [];
+});
+
+export const ALMANAC_BY_CATEGORY: Record<AlmanacCategoryId, readonly AlmanacEntry[]> = {
+  crops: ALMANAC_ENTRIES.filter((entry) => entry.category === 'crops'),
+  fish: ALMANAC_ENTRIES.filter((entry) => entry.category === 'fish'),
+  forage_minerals: ALMANAC_ENTRIES.filter((entry) => entry.category === 'forage_minerals'),
+  artisan_farm: ALMANAC_ENTRIES.filter((entry) => entry.category === 'artisan_farm'),
+};
+
+export function getAlmanacEntriesByCategory(category: AlmanacCategoryId): readonly AlmanacEntry[] {
+  return ALMANAC_BY_CATEGORY[category];
+}
+
+export function computeAlmanacProgress(
+  discoveredItems: readonly string[],
+  discoveredStarItems: readonly string[],
+): AlmanacProgressSummary {
+  const discoveredSet = new Set(discoveredItems);
+  const starSet = new Set(discoveredStarItems);
+
+  const byCategory = {} as Record<AlmanacCategoryId, AlmanacCategoryProgress>;
+  let total = 0;
+  let discovered = 0;
+  let starCount = 0;
+
+  for (const cat of ALMANAC_CATEGORY_IDS) {
+    const entries = ALMANAC_BY_CATEGORY[cat];
+    let catDiscovered = 0;
+    let catStar = 0;
+    for (const entry of entries) {
+      if (discoveredSet.has(entry.id)) {
+        catDiscovered += 1;
+      }
+      if (starSet.has(entry.id)) {
+        catStar += 1;
+      }
+    }
+    byCategory[cat] = {
+      total: entries.length,
+      discovered: catDiscovered,
+      starCount: catStar,
+    };
+    total += entries.length;
+    discovered += catDiscovered;
+    starCount += catStar;
+  }
+
+  const percent = total > 0 ? Math.round((discovered / total) * 100) : 0;
+  return { total, discovered, percent, starCount, byCategory };
+}

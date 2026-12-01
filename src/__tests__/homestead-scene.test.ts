@@ -103,6 +103,9 @@ describe('QA query param and preset parsing', () => {
       'festival_summer',
       'festival_autumn',
       'festival_winter',
+      'title_diorama',
+      'almanac_preview',
+      'photo_mode_preview',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);

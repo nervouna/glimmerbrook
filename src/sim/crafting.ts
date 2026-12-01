@@ -21,7 +21,7 @@ import {
   consumeSelectedItem,
   deliverDropToPlayer,
   getSelectedItem,
-  recordDiscoveredItem,
+  recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
 import type { ItemStack, WorldState, ZoneId, ZoneState } from './state';
@@ -113,7 +113,7 @@ export function craftRecipe(world: WorldState, recipeId: CraftableId | string): 
     consumeTotalItem(world.player.inventory, ing.itemId, ing.count);
   }
   addItemToInventory(world.player.inventory, recipe.id, recipe.outputCount, 0);
-  recordDiscoveredItem(world, recipe.id);
+  recordItemDiscovery(world, recipe.id, 0);
 
   return {
     changed: true,
@@ -467,6 +467,7 @@ export function withdrawFromChest(
   if (addRes.added <= 0) {
     return { changed: false, events: [], toastKey: 'toasts.inventoryFull' };
   }
+  recordItemDiscovery(world, stack.itemId, stack.quality);
 
   stack.count -= addRes.added;
   if (stack.count <= 0) {

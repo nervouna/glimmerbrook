@@ -58,6 +58,11 @@ export interface QAHarnessBridge {
   openWindmill(): void;
   openShrine(): void;
   openFestivalModal(): void;
+  openTitleDiorama(): void;
+  togglePhotoMode(): void;
+  openArrivalLetter(): void;
+  exportSaveJson(): string;
+  importSaveJson(rawJson: string): Promise<{ ok: boolean; error?: string }>;
   getTelemetry(): QATelemetry;
 }
 
@@ -227,6 +232,26 @@ export class QAHarness implements QAHarnessBridge {
 
   openFestivalModal(): void {
     this.host.openFestivalModal();
+  }
+
+  openTitleDiorama(): void {
+    this.host.openTitleDiorama();
+  }
+
+  togglePhotoMode(): void {
+    this.host.togglePhotoMode();
+  }
+
+  openArrivalLetter(): void {
+    this.host.openArrivalLetter();
+  }
+
+  exportSaveJson(): string {
+    return this.host.exportSaveJson();
+  }
+
+  importSaveJson(rawJson: string): Promise<{ ok: boolean; error?: string }> {
+    return this.host.importSaveJson(rawJson);
   }
 
   getTelemetry(): QATelemetry {

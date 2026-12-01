@@ -29,7 +29,10 @@ export type QAPresetName =
   | 'festival_spring'
   | 'festival_summer'
   | 'festival_autumn'
-  | 'festival_winter';
+  | 'festival_winter'
+  | 'title_diorama'
+  | 'almanac_preview'
+  | 'photo_mode_preview';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -340,6 +343,39 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     cameraYawIndex: 0,
     playerPosition: { x: 16.0, z: 18.8 },
     paused: true,
+  },
+  title_diorama: {
+    name: 'title_diorama',
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 570,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 7.5 },
+    paused: false,
+  },
+  almanac_preview: {
+    name: 'almanac_preview',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: false,
+  },
+  photo_mode_preview: {
+    name: 'photo_mode_preview',
+    season: 'spring',
+    day: 4,
+    minuteOfDay: 1035,
+    weather: 'breezy',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: false,
   },
 };
 

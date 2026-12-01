@@ -63,6 +63,15 @@ function findNearestAzimuthIndex(deg: number): number {
   return bestIdx;
 }
 
+interface CameraSwoopState {
+  elapsed: number;
+  duration: number;
+  startFocus: THREE.Vector3;
+  endFocus: THREE.Vector3;
+  startZoom: number;
+  endZoom: number;
+}
+
 export class CameraRig {
   readonly camera: THREE.OrthographicCamera;
   readonly texelRemainder = new THREE.Vector2(0, 0);
@@ -90,6 +99,7 @@ export class CameraRig {
   private rotationStartDeg = 45;
   private rotationDeltaDeg = 0;
   private rotationElapsed = 0;
+  private swoop: CameraSwoopState | null = null;
 
   private readonly desiredFocus = new THREE.Vector3(0, 0, 0);
   private readonly smoothFocus = new THREE.Vector3(0, 0, 0);
@@ -167,6 +177,14 @@ export class CameraRig {
     return this._worldHeight;
   }
 
+  get targetWorldHeight(): number {
+    return this._targetWorldHeight;
+  }
+
+  get isSwooping(): boolean {
+    return this.swoop !== null;
+  }
+
   get logicalWidth(): number {
     return this._logicalWidth;
   }
@@ -196,7 +214,7 @@ export class CameraRig {
   }
 
   get isSnappingActive(): boolean {
-    return !this._isRotating && this.shakeRemaining <= 0;
+    return !this._isRotating && this.shakeRemaining <= 0 && this.swoop === null;
   }
 
   getTexelWorldSize(): number {
@@ -252,6 +270,7 @@ export class CameraRig {
 
   setZoom(worldHeight: number, immediate = false): void {
     const clamped = THREE.MathUtils.clamp(worldHeight, this.minWorldHeight, this.maxWorldHeight);
+    this.swoop = null;
     this._targetWorldHeight = clamped;
     if (immediate) {
       this._worldHeight = clamped;
@@ -260,11 +279,41 @@ export class CameraRig {
     }
   }
 
+  startSwoop(
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+    targetWorldHeight: number,
+    durationSec = 0.8,
+  ): void {
+    const endZoom = THREE.MathUtils.clamp(
+      targetWorldHeight,
+      this.minWorldHeight,
+      this.maxWorldHeight,
+    );
+    const endFocus = new THREE.Vector3(targetX, targetY, targetZ);
+    this.desiredFocus.copy(endFocus);
+    this._targetWorldHeight = endZoom;
+    this.swoop = {
+      elapsed: 0,
+      duration: Math.max(0.05, durationSec),
+      startFocus: this.smoothFocus.clone(),
+      endFocus,
+      startZoom: this._worldHeight,
+      endZoom,
+    };
+  }
+
+  cancelSwoop(): void {
+    this.swoop = null;
+  }
+
   setFocusTarget(x: number, y: number, z: number): void {
     this.desiredFocus.set(x, y, z);
   }
 
   snapToTarget(x: number, y: number, z: number): void {
+    this.swoop = null;
     this.desiredFocus.set(x, y, z);
     this.smoothFocus.set(x, y, z);
     this.applyPose();
@@ -310,18 +359,39 @@ export class CameraRig {
       }
     }
 
-    if (Math.abs(this._targetWorldHeight - this._worldHeight) > 1e-4) {
-      const zoomAlpha = safeDt > 0 ? 1 - Math.exp(-8 * safeDt) : 0;
-      this._worldHeight = THREE.MathUtils.lerp(this._worldHeight, this._targetWorldHeight, zoomAlpha);
-      if (Math.abs(this._targetWorldHeight - this._worldHeight) <= 1e-4) {
-        this._worldHeight = this._targetWorldHeight;
-      }
+    if (this.swoop) {
+      this.swoop.elapsed += safeDt;
+      const progress = Math.min(1, this.swoop.elapsed / this.swoop.duration);
+      const eased = easeInOutCubic(progress);
+      this.smoothFocus.lerpVectors(this.swoop.startFocus, this.swoop.endFocus, eased);
+      this._worldHeight = THREE.MathUtils.lerp(this.swoop.startZoom, this.swoop.endZoom, eased);
       this.updateCameraProjection();
-    }
+      if (progress >= 1) {
+        this.smoothFocus.copy(this.swoop.endFocus);
+        this.desiredFocus.copy(this.swoop.endFocus);
+        this._worldHeight = this.swoop.endZoom;
+        this._targetWorldHeight = this.swoop.endZoom;
+        this.swoop = null;
+        this.updateCameraProjection();
+      }
+    } else {
+      if (Math.abs(this._targetWorldHeight - this._worldHeight) > 1e-4) {
+        const zoomAlpha = safeDt > 0 ? 1 - Math.exp(-8 * safeDt) : 0;
+        this._worldHeight = THREE.MathUtils.lerp(
+          this._worldHeight,
+          this._targetWorldHeight,
+          zoomAlpha,
+        );
+        if (Math.abs(this._targetWorldHeight - this._worldHeight) <= 1e-4) {
+          this._worldHeight = this._targetWorldHeight;
+        }
+        this.updateCameraProjection();
+      }
 
-    if (safeDt > 0) {
-      const followAlpha = 1 - Math.exp(-this.followStiffness * safeDt);
-      this.smoothFocus.lerp(this.desiredFocus, followAlpha);
+      if (safeDt > 0) {
+        const followAlpha = 1 - Math.exp(-this.followStiffness * safeDt);
+        this.smoothFocus.lerp(this.desiredFocus, followAlpha);
+      }
     }
 
     if (this.shakeRemaining > 0) {

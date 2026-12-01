@@ -14,7 +14,7 @@ import { NPC_IDS, type NpcScheduleWaypoint } from '../content/npcs';
 import type { SimActionResult, SimEvent } from './events';
 import {
   addItemToInventory,
-  recordDiscoveredItem,
+  recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
 import type { CalendarState, ItemStack, NpcId, Quality, Season, WorldState } from './state';
@@ -218,7 +218,7 @@ function grantItemReward(
   count: number,
   events: SimEvent[],
 ): void {
-  recordDiscoveredItem(world, itemId);
+  recordItemDiscovery(world, itemId, 0);
   const res = addItemToInventory(world.player.inventory, itemId, count, 0);
   if (res.remaining > 0) {
     const x = world.player.x;

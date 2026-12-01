@@ -13,6 +13,7 @@ import { QUARRY_SPAWN_X, QUARRY_SPAWN_Y } from '../content/zones/quarry';
 import { RIVERBANK_SPAWN_X, RIVERBANK_SPAWN_Y } from '../content/zones/riverbank';
 import { SQUARE_SPAWN_X, SQUARE_SPAWN_Y } from '../content/zones/square';
 import { type Locale, translateKey } from '../i18n';
+import { DEFAULT_CAMERA_WORLD_HEIGHT } from '../render/CameraRig';
 import { SceneManager } from '../render/SceneManager';
 import {
   COOP_NEST_BOX_TILE,
@@ -80,6 +81,7 @@ import {
   createStarterInventory,
   eatSelectedItem,
   getSelectedItem,
+  recordItemDiscovery,
   selectHotbarSlot,
 } from '../sim/inventory';
 import {
@@ -128,7 +130,6 @@ import {
   DAYS_PER_SEASON,
   MINUTES_PER_DAY,
   advanceClock,
-  advanceToNextDay,
   createCalendarState,
 } from '../sim/time';
 import {
@@ -138,7 +139,7 @@ import {
   useToolOnFootprint,
 } from '../sim/tools';
 import { type HoveredTileResult, InputController } from './InputController';
-import { PersistenceDriver, type SaveSlotId } from './Persistence';
+import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
@@ -247,6 +248,10 @@ export class GameApp {
   private playerX: number;
   private playerZ: number;
   private paused = false;
+  private titleScreenOpen = false;
+  private arrivalLetterOpen = false;
+  private photoModeOpen = false;
+  private savedPrePhotoZoom = DEFAULT_CAMERA_WORLD_HEIGHT;
   private pauseModalOpen = false;
   private worldMapOpen = false;
   private bulletinOpen = false;
@@ -298,6 +303,9 @@ export class GameApp {
       this.sceneManager.cameraRig,
       {
         isPaused: () => this.isGameplayPaused(),
+        isTitleScreenOpen: () => this.titleScreenOpen,
+        isArrivalLetterOpen: () => this.arrivalLetterOpen,
+        isPhotoModeOpen: () => this.photoModeOpen,
         isDialogueOpen: () =>
           this.activeDialogue !== null &&
           !this.pauseModalOpen &&
@@ -308,6 +316,8 @@ export class GameApp {
         onSecondaryInteract: (shiftHeld) => this.handleSecondaryInteract(shiftHeld),
         onGiftNpc: () => this.handleGiftNpc(),
         onDialogueAdvance: () => this.handleDialogueAdvance(),
+        onDismissArrivalLetter: () => this.dismissArrivalLetter(),
+        onTogglePhotoMode: () => this.togglePhotoMode(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
         onToggleMute: () => this.toggleMute(),
@@ -342,6 +352,11 @@ export class GameApp {
       openWindmill: () => this.openWindmillModal(),
       openShrine: () => this.openRestorationModal(4),
       openFestivalModal: () => this.openFestivalModal(),
+      openTitleDiorama: () => this.openTitleDiorama(),
+      togglePhotoMode: () => this.togglePhotoMode(),
+      openArrivalLetter: () => this.openArrivalLetter(false),
+      exportSaveJson: () => this.exportSaveJsonString(),
+      importSaveJson: (rawJson) => this.importSaveJsonToActiveSlot(rawJson),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -363,7 +378,8 @@ export class GameApp {
     if (this.qaActive) {
       this.qaHarness.applyUrlParams(window.location.search);
     } else {
-      void this.bootNormalPersistence();
+      this.openTitleDiorama(false);
+      void this.bootNormalTitlePersistence();
     }
 
     this.renderSingleFrame(0);
@@ -373,6 +389,9 @@ export class GameApp {
   isGameplayPaused(): boolean {
     return (
       this.paused ||
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.photoModeOpen ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
@@ -544,10 +563,19 @@ export class GameApp {
     }
 
     this.activeSaveSlot = slotId;
+    this.titleScreenOpen = false;
+    this.arrivalLetterOpen = false;
+    this.photoModeOpen = false;
+    this.sceneManager.setTitleScreenActive(false);
+    this.sceneManager.setPhotoModeActive(false);
+    this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
     this.applyLoadedWorld(res.saveData.world);
     this.pauseModalOpen = false;
     this.dayEndLedgerOpen = false;
     this.paused = false;
+    gameStore.getState().setTitleScreenOpen(false);
+    gameStore.getState().setArrivalLetterOpen(false);
+    gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setPaused(false);
@@ -562,10 +590,19 @@ export class GameApp {
     this.fishingState = createFishingState();
     this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
+    this.titleScreenOpen = false;
+    this.arrivalLetterOpen = false;
+    this.photoModeOpen = false;
+    this.sceneManager.setTitleScreenActive(false);
+    this.sceneManager.setPhotoModeActive(false);
+    this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
     this.clearOverlayModals();
     this.dayEndLedgerOpen = false;
+    gameStore.getState().setTitleScreenOpen(false);
+    gameStore.getState().setArrivalLetterOpen(false);
+    gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setWorldMapOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
@@ -725,6 +762,18 @@ export class GameApp {
       }
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'title_diorama') {
+      this.world.arrivalLetterRead = false;
+      this.world.player.facing = 'south';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    } else if (name === 'almanac_preview') {
+      this.setupAlmanacPreviewWorld();
+      this.world.player.facing = 'south';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    } else if (name === 'photo_mode_preview') {
+      this.setupFarmingShowcaseWorld();
+      this.world.player.facing = 'south';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
@@ -740,6 +789,16 @@ export class GameApp {
       this.openJournal('crafting');
     } else if (name === 'restoration_finale') {
       this.openCelebration(false);
+    } else if (name === 'title_diorama') {
+      this.titleScreenOpen = true;
+      gameStore.getState().setTitleScreenOpen(true);
+      this.sceneManager.setTitleScreenActive(true);
+      void this.refreshSlotList();
+      this.renderSingleFrame(0);
+    } else if (name === 'almanac_preview') {
+      this.openJournal('almanac');
+    } else if (name === 'photo_mode_preview') {
+      this.enterPhotoMode(14.5, false);
     }
   }
 
@@ -991,34 +1050,442 @@ export class GameApp {
         void this.sceneManager.audioEngine.unlock();
         this.sceneManager.foleySynth.playUiClick();
       },
+      continueFromTitle: async () => {
+        await this.continueFromTitle();
+      },
+      startNewValley: async (slotId) => {
+        await this.startNewValley(slotId);
+      },
+      loadSlotFromTitle: async (slotId) => {
+        await this.loadSlotFromTitle(slotId);
+      },
+      deleteSaveSlot: async (slotId) => {
+        await this.deleteSaveSlot(slotId);
+      },
+      returnToTitle: () => {
+        this.sceneManager.foleySynth.playUiClick();
+        this.openTitleDiorama();
+      },
+      dismissArrivalLetter: () => {
+        this.dismissArrivalLetter();
+      },
+      togglePhotoMode: () => {
+        this.togglePhotoMode();
+      },
+      exitPhotoMode: () => {
+        this.exitPhotoMode();
+      },
+      setPhotoZoom: (zoom) => {
+        this.setPhotoZoom(zoom);
+      },
+      rotateCameraCCW: () => {
+        void this.sceneManager.audioEngine.unlock();
+        this.sceneManager.foleySynth.playUiClick();
+        this.sceneManager.cameraRig.rotateCCW();
+      },
+      rotateCameraCW: () => {
+        void this.sceneManager.audioEngine.unlock();
+        this.sceneManager.foleySynth.playUiClick();
+        this.sceneManager.cameraRig.rotateCW();
+      },
+      togglePhotoFrame: () => {
+        this.sceneManager.foleySynth.playUiClick();
+        const next = !gameStore.getState().photoFrameEnabled;
+        gameStore.getState().setPhotoFrameEnabled(next);
+      },
+      capturePhoto: () => {
+        this.capturePhoto();
+      },
+      exportActiveSaveJson: () => this.exportActiveSaveJson(),
+      importSaveJsonToActiveSlot: (rawJson) => this.importSaveJsonToActiveSlot(rawJson),
     });
   }
 
-  private async bootNormalPersistence(): Promise<void> {
+  private async bootNormalTitlePersistence(): Promise<void> {
     const slots = await this.persistence.listSlots();
     if (this.disposed) return;
-    gameStore.getState().setSaveSlots(slots);
 
-    const hasCorrupt = slots.some((slot) => slot.status === 'corrupt');
     const latest = await this.persistence.loadLatestValidSave();
     if (this.disposed) return;
 
     if (latest) {
       this.activeSaveSlot = latest.slotId;
-      this.applyLoadedWorld(latest.saveData.world);
       gameStore.getState().setSaveSlots(slots, latest.slotId);
-      this.renderSingleFrame(0);
     } else {
-      if (this.world.calendar.totalDay === 1 && this.world.objectiveStep === 0) {
-        gameStore.getState().setMorningNoteKey('notes.orenWelcome');
-      }
-      if (hasCorrupt) {
-        this.showToast('toasts.corruptRecovery');
-      }
+      gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
     }
   }
 
-  private applyLoadedWorld(loaded: WorldState): void {
+  openTitleDiorama(refreshSlots = true): void {
+    this.fishingState = createFishingState();
+    this.toolChargeState = null;
+    this.sceneManager.fishingFX.clear();
+    this.pauseModalOpen = false;
+    this.worldMapOpen = false;
+    this.dayEndLedgerOpen = false;
+    this.arrivalLetterOpen = false;
+    this.photoModeOpen = false;
+    this.paused = false;
+    this.clearOverlayModals();
+    this.inputController.clearHeldKeys();
+
+    this.world = createInitialWorldState(1024);
+    this.world.calendar = createCalendarState(1, 'spring', 1, 570);
+    this.world.weather = 'sunny';
+    this.world.activeZone = 'homestead';
+    this.playerX = this.world.player.x + 0.5;
+    this.playerZ = this.world.player.y + 0.5;
+    this.world.player.subX = this.playerX;
+    this.world.player.subY = this.playerZ;
+    this.world.player.facing = 'south';
+    syncNpcsToScheduleImmediate(this.world);
+    this.syncBrokenBridgeWalkability();
+
+    this.titleScreenOpen = true;
+    this.sceneManager.setPhotoModeActive(false);
+    this.sceneManager.syncSeasonAndWeather('spring', 'sunny');
+    this.sceneManager.syncZoneState(this.world);
+    this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    this.sceneManager.setTitleScreenActive(true);
+
+    gameStore.getState().setPauseModalOpen(false);
+    gameStore.getState().setWorldMapOpen(false);
+    gameStore.getState().setDayEndLedger(false, null, false);
+    gameStore.getState().setArrivalLetterOpen(false);
+    gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
+    gameStore.getState().setMorningNoteKey(null);
+    gameStore.getState().setPaused(false);
+    gameStore.getState().setTitleScreenOpen(true);
+
+    this.syncStore(null);
+    this.renderSingleFrame(0);
+    if (refreshSlots) {
+      void this.refreshSlotList();
+    }
+  }
+
+  private async continueFromTitle(): Promise<void> {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    const latest = await this.persistence.loadLatestValidSave();
+    if (this.disposed) return;
+    if (!latest) {
+      await this.startNewValley();
+      return;
+    }
+    await this.loadSlotFromTitle(latest.slotId);
+  }
+
+  private async loadSlotFromTitle(slotId: SaveSlotId): Promise<void> {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    const res = await this.persistence.loadSlot(slotId);
+    if (this.disposed) return;
+
+    const slots = await this.persistence.listSlots();
+    if (this.disposed) return;
+
+    if (!res.ok) {
+      gameStore.getState().setSaveSlots(slots);
+      this.showToast(res.reason === 'corrupt' ? 'toasts.corruptRecovery' : 'pause.emptySlot');
+      return;
+    }
+
+    const sameHomesteadZone = res.saveData.world.activeZone === 'homestead';
+    this.activeSaveSlot = slotId;
+    this.titleScreenOpen = false;
+    gameStore.getState().setTitleScreenOpen(false);
+    this.applyLoadedWorld(res.saveData.world, { skipCameraSnap: sameHomesteadZone });
+    this.sceneManager.beginTitleSwoopToPlayer(
+      this.world,
+      this.playerX,
+      this.playerZ,
+      sameHomesteadZone ? undefined : 17.5,
+    );
+    gameStore.getState().setSaveSlots(slots, slotId);
+
+    if (!this.world.arrivalLetterRead) {
+      this.openArrivalLetter(false, false);
+    }
+    this.renderSingleFrame(0);
+  }
+
+  private async startNewValley(explicitSlotId?: SaveSlotId): Promise<void> {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+
+    const slots = await this.persistence.listSlots();
+    if (this.disposed) return;
+
+    const targetSlot =
+      explicitSlotId ??
+      slots.find((slot) => slot.status === 'empty')?.slotId ??
+      SAVE_SLOT_IDS[0];
+
+    this.activeSaveSlot = targetSlot;
+    const freshWorld = createInitialWorldState(1024);
+    freshWorld.arrivalLetterRead = false;
+
+    this.titleScreenOpen = false;
+    gameStore.getState().setTitleScreenOpen(false);
+    this.applyLoadedWorld(freshWorld, { skipCameraSnap: true });
+    this.sceneManager.beginTitleSwoopToPlayer(this.world, this.playerX, this.playerZ);
+    gameStore.getState().setSaveSlots(slots, targetSlot);
+    this.openArrivalLetter(false, false);
+    this.renderSingleFrame(0);
+  }
+
+  private async deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    await this.persistence.deleteSlot(slotId);
+    if (this.disposed) return;
+    await this.refreshSlotList();
+    this.showToast('title.slotDeletedToast');
+  }
+
+  openArrivalLetter(fromDesk = false, playClick = true): void {
+    void this.sceneManager.audioEngine.unlock();
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.arrivalLetterOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setArrivalLetterOpen(true, fromDesk);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private dismissArrivalLetter(): void {
+    if (!this.arrivalLetterOpen) return;
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.arrivalLetterOpen = false;
+    this.world.arrivalLetterRead = true;
+    gameStore.getState().setArrivalLetterOpen(false, false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  togglePhotoMode(): void {
+    if (this.photoModeOpen) {
+      this.exitPhotoMode();
+      return;
+    }
+    if (
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.dayEndLedgerOpen ||
+      this.pauseModalOpen ||
+      this.worldMapOpen ||
+      this.bulletinOpen ||
+      this.shopModal !== null ||
+      this.journalOpen ||
+      this.chestModal !== null ||
+      this.restorationModalStage !== null ||
+      this.windmillModalOpen ||
+      this.celebrationOpen ||
+      this.festivalModalOpen ||
+      this.activeDialogue !== null ||
+      this.fishingState.phase !== 'idle'
+    ) {
+      return;
+    }
+    this.enterPhotoMode();
+  }
+
+  private enterPhotoMode(initialZoom?: number, playClick = true): void {
+    void this.sceneManager.audioEngine.unlock();
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.savedPrePhotoZoom = this.sceneManager.cameraRig.targetWorldHeight;
+    this.photoModeOpen = true;
+    this.toolChargeState = null;
+    this.inputController.clearHeldKeys();
+    this.sceneManager.setPhotoModeActive(true);
+    const targetZoom = initialZoom ?? this.sceneManager.cameraRig.worldHeight;
+    if (initialZoom !== undefined) {
+      this.sceneManager.cameraRig.setZoom(initialZoom, true);
+    }
+    gameStore.getState().setPhotoMode(true, targetZoom);
+    this.syncStore(null);
+    this.renderSingleFrame(0);
+  }
+
+  private exitPhotoMode(playClick = true): void {
+    if (!this.photoModeOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.photoModeOpen = false;
+    this.sceneManager.setPhotoModeActive(false);
+    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, false);
+    gameStore.getState().setPhotoMode(false, this.savedPrePhotoZoom);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private setPhotoZoom(zoom: number): void {
+    const clamped = Math.max(9, Math.min(22, zoom));
+    this.sceneManager.cameraRig.setZoom(clamped, false);
+    gameStore.getState().setPhotoZoom(clamped);
+  }
+
+  private capturePhoto(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playCameraShutter();
+    gameStore.getState().triggerPhotoShutter();
+
+    const state = gameStore.getState();
+    const locale = state.locale;
+    const seasonName = translateKey(locale, `seasons.${this.world.calendar.season}`);
+    const caption = translateKey(locale, 'photo.postcardStamp', {
+      season: seasonName,
+      day: this.world.calendar.day,
+    });
+    const dataUrl = this.sceneManager.captureScreenshotDataUrl(state.photoFrameEnabled, caption);
+    const filename = `glimmerbrook-y${this.world.calendar.year}-${this.world.calendar.season}-d${this.world.calendar.day}.png`;
+    this.triggerBrowserDownload(dataUrl, filename);
+    this.showToast('photo.capturedToast');
+  }
+
+  private triggerBrowserDownload(href: string, filename: string): void {
+    try {
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      // Ignore download errors in headless environments
+    }
+  }
+
+  private exportSaveJsonString(): string {
+    this.syncPlayerPositionToWorld();
+    return this.persistence.exportWorldJson(this.world, this.activeSaveSlot).json;
+  }
+
+  private exportActiveSaveJson(): {
+    ok: boolean;
+    json?: string;
+    filename?: string;
+    error?: string;
+  } {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    try {
+      this.syncPlayerPositionToWorld();
+      const exported = this.persistence.exportWorldJson(this.world, this.activeSaveSlot);
+      const blob = new Blob([exported.json], { type: 'application/json;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      this.triggerBrowserDownload(blobUrl, exported.filename);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      this.showToast('pause.exportSuccess');
+      return { ok: true, json: exported.json, filename: exported.filename };
+    } catch (err) {
+      this.showToast('pause.exportFailed');
+      return { ok: false, error: err instanceof Error ? err.message : 'Export failed' };
+    }
+  }
+
+  private async importSaveJsonToActiveSlot(
+    rawJson: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    const res = await this.persistence.importSlotJson(this.activeSaveSlot, rawJson);
+    if (this.disposed) {
+      return { ok: false, error: 'Disposed' };
+    }
+    if (!res.ok) {
+      return { ok: false, error: res.error ?? 'Invalid save JSON' };
+    }
+
+    const slots = await this.persistence.listSlots();
+    if (this.disposed) {
+      return { ok: false, error: 'Disposed' };
+    }
+
+    this.titleScreenOpen = false;
+    this.arrivalLetterOpen = false;
+    this.photoModeOpen = false;
+    this.pauseModalOpen = false;
+    this.dayEndLedgerOpen = false;
+    this.paused = false;
+    this.sceneManager.setTitleScreenActive(false);
+    this.sceneManager.setPhotoModeActive(false);
+    this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
+    this.applyLoadedWorld(res.saveData.world);
+    gameStore.getState().setTitleScreenOpen(false);
+    gameStore.getState().setArrivalLetterOpen(false);
+    gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
+    gameStore.getState().setPauseModalOpen(false);
+    gameStore.getState().setDayEndLedger(false, null, false);
+    gameStore.getState().setPaused(false);
+    gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
+    this.showToast('pause.importSuccess');
+    this.renderSingleFrame(0);
+    return { ok: true };
+  }
+
+  private setupAlmanacPreviewWorld(): void {
+    this.world.discoveredItems = [];
+    this.world.discoveredStarItems = [];
+    const sampleDiscoveries: Array<[string, Quality]> = [
+      ['turnip', 1],
+      ['potato', 0],
+      ['tulip', 1],
+      ['strawberry', 1],
+      ['sunburst_melon', 0],
+      ['blueberry', 0],
+      ['golden_wheat', 0],
+      ['golden_pumpkin', 1],
+      ['starlight_root', 0],
+      ['brook_minnow', 0],
+      ['silver_carp', 0],
+      ['rainbow_trout', 1],
+      ['sun_perch', 0],
+      ['raindrop_koi', 1],
+      ['glimmer_sturgeon', 1],
+      ['wild_daffodil', 1],
+      ['spring_berry', 0],
+      ['chanterelle', 1],
+      ['frost_truffle', 0],
+      ['wood', 0],
+      ['hardwood', 0],
+      ['stone', 0],
+      ['coal', 0],
+      ['copper_ore', 0],
+      ['copper_bar', 0],
+      ['gold_bar', 0],
+      ['fiber', 0],
+      ['egg', 1],
+      ['golden_egg', 1],
+      ['hay', 0],
+      ['artisan_flour', 0],
+      ['strawberry_jam', 1],
+      ['starlight_jam', 0],
+      ['artisan_mayo', 0],
+      ['golden_mayo', 1],
+      ['honey_bun', 0],
+    ];
+    for (const [itemId, quality] of sampleDiscoveries) {
+      recordItemDiscovery(this.world, itemId, quality);
+    }
+    this.world.player.gold = 2480;
+    this.world.restorationStage = 3;
+  }
+
+  private applyLoadedWorld(
+    loaded: WorldState,
+    options: { skipCameraSnap?: boolean } = {},
+  ): void {
     this.fishingState = createFishingState();
     this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
@@ -1040,7 +1507,9 @@ export class GameApp {
     this.sceneManager.syncSeasonAndWeather(this.world.calendar.season, this.world.weather);
     this.sceneManager.syncZoneState(this.world);
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
-    this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
+    if (!options.skipCameraSnap) {
+      this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
+    }
     gameStore.getState().setMorningNoteKey(this.world.morningNoteKey ?? null);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -1565,6 +2034,9 @@ export class GameApp {
 
   private toggleWorldMap(): void {
     if (
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.photoModeOpen ||
       this.dayEndLedgerOpen ||
       this.pauseModalOpen ||
       this.bulletinOpen ||
@@ -1661,6 +2133,9 @@ export class GameApp {
 
   private toggleJournal(tab: 'inventory' | 'crafting' = 'inventory'): void {
     if (
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.photoModeOpen ||
       this.dayEndLedgerOpen ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
@@ -2205,13 +2680,7 @@ export class GameApp {
         break;
       }
       case 'farmhouse_desk': {
-        this.sceneManager.foleySynth.playUiClick();
-        const tomorrow = advanceToNextDay(this.world.calendar);
-        const key =
-          this.world.tomorrowWeather === 'rainy' && tomorrow.season === 'winter'
-            ? 'weathervane.snowfallForecast'
-            : `weathervane.${this.world.tomorrowWeather}Forecast`;
-        this.showToast(key, undefined, 'weathervane.title');
+        this.openArrivalLetter(true);
         break;
       }
       case 'farmhouse_fireplace':
@@ -2583,6 +3052,9 @@ export class GameApp {
     hovered: HoveredTileResult | null,
   ): ContextualPromptState | null {
     if (
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.photoModeOpen ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
@@ -2702,7 +3174,7 @@ export class GameApp {
       case 'farmhouse_bed':
         return { actionKey: 'prompts.sleep' };
       case 'farmhouse_desk':
-        return { actionKey: 'prompts.checkForecast' };
+        return { actionKey: 'prompts.readDesk' };
       case 'farmhouse_trophy_shelf':
         return { actionKey: 'prompts.inspectTrophy' };
       case 'farmhouse_fireplace':
@@ -2849,7 +3321,15 @@ export class GameApp {
   }
 
   private handleGiftNpc(): void {
-    if (this.pauseModalOpen || this.worldMapOpen || this.bulletinOpen || this.dayEndLedgerOpen) {
+    if (
+      this.titleScreenOpen ||
+      this.arrivalLetterOpen ||
+      this.photoModeOpen ||
+      this.pauseModalOpen ||
+      this.worldMapOpen ||
+      this.bulletinOpen ||
+      this.dayEndLedgerOpen
+    ) {
       return;
     }
     const npcId = this.activeDialogue?.npcId ?? this.findGiftTargetNpcId();
