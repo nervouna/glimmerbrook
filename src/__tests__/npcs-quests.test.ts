@@ -40,9 +40,18 @@ interface NodeFsSubset {
   readFileSync: (path: string) => Uint8Array;
 }
 
+interface NodeUrlSubset {
+  fileURLToPath: (url: URL | string) => string;
+}
+
 async function loadNodeFs(): Promise<NodeFsSubset> {
   const spec = `${'node:'}fs`;
   return (await import(/* @vite-ignore */ spec)) as NodeFsSubset;
+}
+
+async function loadNodeUrl(): Promise<NodeUrlSubset> {
+  const spec = `${'node:'}url`;
+  return (await import(/* @vite-ignore */ spec)) as NodeUrlSubset;
 }
 
 const PORTRAIT_EXPRESSIONS: readonly NpcExpression[] = ['neutral', 'happy', 'surprised'];
@@ -51,13 +60,13 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 describe('static quantized 64x64 studio PNG portraits', () => {
   it('commits all 12 static 64x64 valid PNG portraits on disk with local paths', async () => {
     const fs = await loadNodeFs();
+    const { fileURLToPath } = await loadNodeUrl();
     const decoder = new TextDecoder('ascii');
     for (const npcId of NPC_IDS) {
       for (const expr of PORTRAIT_EXPRESSIONS) {
-        const filePath = new URL(
-          `../../public/assets/portraits/${npcId}_${expr}.png`,
-          import.meta.url,
-        ).pathname;
+        const filePath = fileURLToPath(
+          new URL(`../../public/assets/portraits/${npcId}_${expr}.png`, import.meta.url),
+        );
         expect(fs.existsSync(filePath), `missing portrait file: ${filePath}`).toBe(true);
 
         const buf = fs.readFileSync(filePath);

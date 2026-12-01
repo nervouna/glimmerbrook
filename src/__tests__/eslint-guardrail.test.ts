@@ -1,7 +1,14 @@
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const probeFilePath = new URL('../sim/__guardrail_probe__.ts', import.meta.url).pathname;
+interface NodeUrlSubset {
+  fileURLToPath: (url: URL | string) => string;
+}
+
+async function loadNodeUrl(): Promise<NodeUrlSubset> {
+  const spec = `${'node:'}url`;
+  return (await import(/* @vite-ignore */ spec)) as NodeUrlSubset;
+}
 
 describe('ESLint sim architectural guardrails', () => {
   it('passes with zero errors on actual src/sim files', async () => {
@@ -14,6 +21,8 @@ describe('ESLint sim architectural guardrails', () => {
   });
 
   it('blocks all forbidden imports in src/sim/** via no-restricted-imports', async () => {
+    const { fileURLToPath } = await loadNodeUrl();
+    const probeFilePath = fileURLToPath(new URL('../sim/__guardrail_probe__.ts', import.meta.url));
     const eslint = new ESLint();
     const badImports = [
       `import * as THREE from 'three';\nexport const v = THREE;\n`,
@@ -36,6 +45,8 @@ describe('ESLint sim architectural guardrails', () => {
   });
 
   it('blocks all forbidden browser/DOM/WebAudio globals in src/sim/** via no-restricted-globals', async () => {
+    const { fileURLToPath } = await loadNodeUrl();
+    const probeFilePath = fileURLToPath(new URL('../sim/__guardrail_probe__.ts', import.meta.url));
     const eslint = new ESLint();
     const badGlobals = [
       'export const v = window;\n',
