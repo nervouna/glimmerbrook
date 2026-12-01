@@ -1,0 +1,685 @@
+import { describe, expect, it, vi } from 'vitest';
+import { AudioEngine } from '../audio/AudioEngine';
+import {
+  type FanfareKind,
+  type MusicContext,
+  MusicSequencer,
+  SEASONAL_THEMES,
+  type ThemeId,
+  computeAdaptiveMixState,
+  generateKarplusStrongBuffer,
+  generatePinkNoiseBuffer,
+  midiToFrequency,
+} from '../audio/MusicSequencer';
+
+function createMockAudioContext(options: { includeStereoPanner?: boolean } = {}) {
+  const createAudioParam = (initial = 1) => ({
+    value: initial,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
+  });
+
+  const makeNode = <T extends Record<string, unknown>>(extra: T) => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    ...extra,
+  });
+
+  type MockGainNode = ReturnType<typeof makeNode<{ gain: ReturnType<typeof createAudioParam> }>>;
+  type MockFilterNode = ReturnType<
+    typeof makeNode<{
+      type: BiquadFilterType;
+      frequency: ReturnType<typeof createAudioParam>;
+      Q: ReturnType<typeof createAudioParam>;
+    }>
+  >;
+  type MockOscNode = ReturnType<
+    typeof makeNode<{
+      type: OscillatorType;
+      frequency: ReturnType<typeof createAudioParam>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }>
+  >;
+  type MockSourceNode = ReturnType<
+    typeof makeNode<{
+      buffer: AudioBuffer | null;
+      loop: boolean;
+      playbackRate: ReturnType<typeof createAudioParam>;
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }>
+  >;
+  type MockPannerNode = ReturnType<typeof makeNode<{ pan: ReturnType<typeof createAudioParam> }>>;
+
+  const createdOscillators: MockOscNode[] = [];
+  const createdFilters: MockFilterNode[] = [];
+  const createdGains: MockGainNode[] = [];
+  const createdSources: MockSourceNode[] = [];
+  const createdPanners: MockPannerNode[] = [];
+  let convolverNode: ReturnType<
+    typeof makeNode<{ buffer: AudioBuffer | null; normalize: boolean }>
+  > | null = null;
+  let compressorNode: ReturnType<
+    typeof makeNode<{
+      threshold: ReturnType<typeof createAudioParam>;
+      knee: ReturnType<typeof createAudioParam>;
+      ratio: ReturnType<typeof createAudioParam>;
+      attack: ReturnType<typeof createAudioParam>;
+      release: ReturnType<typeof createAudioParam>;
+    }>
+  > | null = null;
+
+  const ctx: {
+    state: 'suspended' | 'running' | 'closed';
+    sampleRate: number;
+    currentTime: number;
+    destination: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> };
+    resume: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+    createGain: ReturnType<typeof vi.fn>;
+    createDynamicsCompressor: ReturnType<typeof vi.fn>;
+    createConvolver: ReturnType<typeof vi.fn>;
+    createBiquadFilter: ReturnType<typeof vi.fn>;
+    createOscillator: ReturnType<typeof vi.fn>;
+    createBufferSource: ReturnType<typeof vi.fn>;
+    createBuffer: ReturnType<typeof vi.fn>;
+    createStereoPanner?: ReturnType<typeof vi.fn>;
+  } = {
+    state: 'suspended',
+    sampleRate: 44100,
+    currentTime: 1.0,
+    destination: makeNode({}),
+    resume: vi.fn(async () => {
+      ctx.state = 'running';
+    }),
+    close: vi.fn(async () => {
+      ctx.state = 'closed';
+    }),
+    createGain: vi.fn(() => {
+      const node = makeNode({ gain: createAudioParam(1) });
+      createdGains.push(node);
+      return node;
+    }),
+    createDynamicsCompressor: vi.fn(() => {
+      const node = makeNode({
+        threshold: createAudioParam(-14),
+        knee: createAudioParam(12),
+        ratio: createAudioParam(6),
+        attack: createAudioParam(0.003),
+        release: createAudioParam(0.16),
+      });
+      compressorNode = node;
+      return node;
+    }),
+    createConvolver: vi.fn(() => {
+      const node = makeNode({ buffer: null as AudioBuffer | null, normalize: true });
+      convolverNode = node;
+      return node;
+    }),
+    createBiquadFilter: vi.fn(() => {
+      const node = makeNode({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: createAudioParam(1000),
+        Q: createAudioParam(1),
+      });
+      createdFilters.push(node);
+      return node;
+    }),
+    createOscillator: vi.fn(() => {
+      const node = makeNode({
+        type: 'sine' as OscillatorType,
+        frequency: createAudioParam(440),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+      createdOscillators.push(node);
+      return node;
+    }),
+    createBufferSource: vi.fn(() => {
+      const node = makeNode({
+        buffer: null as AudioBuffer | null,
+        loop: false,
+        playbackRate: createAudioParam(1),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+      createdSources.push(node);
+      return node;
+    }),
+    createBuffer: vi.fn((channels: number, length: number, sampleRate: number) => {
+      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate,
+        duration: length / sampleRate,
+        getChannelData: (ch: number) => channelData[ch]!,
+      } as unknown as AudioBuffer;
+    }),
+  };
+
+  if (options.includeStereoPanner !== false) {
+    ctx.createStereoPanner = vi.fn(() => {
+      const node = makeNode({ pan: createAudioParam(0) });
+      createdPanners.push(node);
+      return node;
+    });
+  }
+
+  return {
+    ctx,
+    createdOscillators,
+    createdFilters,
+    createdGains,
+    createdSources,
+    createdPanners,
+    getConvolver: () => convolverNode,
+    getCompressor: () => compressorNode,
+  };
+}
+
+function computeRms(samples: Float32Array, start: number, end: number): number {
+  const safeStart = Math.max(0, start);
+  const safeEnd = Math.min(samples.length, end);
+  let sumSq = 0;
+  for (let i = safeStart; i < safeEnd; i += 1) {
+    const val = samples[i] ?? 0;
+    sumSq += val * val;
+  }
+  return Math.sqrt(sumSq / Math.max(1, safeEnd - safeStart));
+}
+
+function normalizedAutocorrelation(samples: Float32Array, lag: number, start: number, windowLen: number): number {
+  let num = 0;
+  let denomA = 0;
+  let denomB = 0;
+  const end = Math.min(samples.length - lag, start + windowLen);
+  for (let i = start; i < end; i += 1) {
+    const a = samples[i] ?? 0;
+    const b = samples[i + lag] ?? 0;
+    num += a * b;
+    denomA += a * a;
+    denomB += b * b;
+  }
+  const denom = Math.sqrt(denomA * denomB);
+  return denom > 1e-9 ? num / denom : 0;
+}
+
+describe('AudioEngine music reverb send', () => {
+  it('routes music bus into both dry masterGain and dedicated musicReverbSendGain -> convolver', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+      musicReverbWetLevel: 0.28,
+      reverbWetLevel: 0.2,
+    });
+
+    expect(engine.getMusicReverbSendInput()).toBeNull();
+    await engine.unlock();
+
+    const musicInput = engine.getMusicInput() as unknown as { connect: ReturnType<typeof vi.fn> };
+    const musicReverbSend = engine.getMusicReverbSendInput() as unknown as {
+      gain: { value: number };
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+    };
+    const sfxReverbSend = engine.getReverbSendInput() as unknown as {
+      gain: { value: number };
+    };
+    const convolver = mock.getConvolver();
+
+    expect(musicInput).not.toBeNull();
+    expect(musicReverbSend).not.toBeNull();
+    expect(musicReverbSend).not.toBe(sfxReverbSend);
+    expect(musicReverbSend.gain.value).toBeCloseTo(0.28, 4);
+    expect(sfxReverbSend.gain.value).toBeCloseTo(0.2, 4);
+    expect(musicInput.connect).toHaveBeenCalledWith(musicReverbSend);
+    expect(musicReverbSend.connect).toHaveBeenCalledWith(convolver);
+
+    engine.dispose();
+    expect(musicReverbSend.disconnect).toHaveBeenCalledTimes(1);
+    expect(engine.getMusicReverbSendInput()).toBeNull();
+  });
+});
+
+describe('Karplus-Strong & pink-noise synthesis helpers', () => {
+  it('generates deterministic, finite, decaying Karplus-Strong waveforms within [-1, 1] with strong pitch-period energy', () => {
+    const sampleRate = 44100;
+    const freqHz = 220;
+    const bufA = generateKarplusStrongBuffer(sampleRate, freqHz, 1.4, 0.995, 0.45, 0x123456);
+    const bufB = generateKarplusStrongBuffer(sampleRate, freqHz, 1.4, 0.995, 0.45, 0x123456);
+    const bufOther = generateKarplusStrongBuffer(sampleRate, freqHz, 1.4, 0.995, 0.72, 0x654321);
+
+    expect(bufA.length).toBe(Math.round(sampleRate * 1.4));
+    expect(bufA).toEqual(bufB);
+
+    let diffFromOther = 0;
+    let peak = 0;
+    let allFinite = true;
+    let minSample = Infinity;
+    let maxSample = -Infinity;
+    for (let i = 0; i < bufA.length; i += 1) {
+      const s = bufA[i]!;
+      if (!Number.isFinite(s)) {
+        allFinite = false;
+      }
+      if (s < minSample) minSample = s;
+      if (s > maxSample) maxSample = s;
+      peak = Math.max(peak, Math.abs(s));
+      diffFromOther += Math.abs(s - (bufOther[i] ?? 0));
+    }
+    expect(allFinite).toBe(true);
+    expect(minSample).toBeGreaterThanOrEqual(-1);
+    expect(maxSample).toBeLessThanOrEqual(1);
+    expect(peak).toBeGreaterThan(0.5);
+    expect(diffFromOther).toBeGreaterThan(10);
+
+    const earlyRms = computeRms(bufA, 200, 4410);
+    const lateRms = computeRms(bufA, bufA.length - 8820, bufA.length);
+    expect(earlyRms).toBeGreaterThan(0.05);
+    expect(lateRms).toBeLessThan(earlyRms * 0.45);
+    expect(Math.abs(bufA[0]!)).toBeLessThan(0.01);
+    expect(Math.abs(bufA[bufA.length - 1]!)).toBeLessThan(0.01);
+
+    const expectedLag = Math.round(sampleRate / freqHz);
+    const halfLag = Math.round(expectedLag / 2);
+    const corrAtPeriod = normalizedAutocorrelation(bufA, expectedLag, 4000, 6000);
+    const corrAtHalfPeriod = normalizedAutocorrelation(bufA, halfLag, 4000, 6000);
+    expect(corrAtPeriod).toBeGreaterThan(0.8);
+    expect(corrAtPeriod).toBeGreaterThan(corrAtHalfPeriod + 0.5);
+
+    const kalimbaBuf = generateKarplusStrongBuffer(sampleRate, midiToFrequency(72), 1.0, 0.993, 0.68, 0xabc);
+    const kalimbaLag = Math.round(sampleRate / midiToFrequency(72));
+    expect(normalizedAutocorrelation(kalimbaBuf, kalimbaLag, 2000, 4000)).toBeGreaterThan(0.75);
+  });
+
+  it('generates click-free deterministic pink noise for looping rain beds', () => {
+    const sampleRate = 44100;
+    const pinkA = generatePinkNoiseBuffer(sampleRate, 2.0, 0x5241494e);
+    const pinkB = generatePinkNoiseBuffer(sampleRate, 2.0, 0x5241494e);
+
+    expect(pinkA.length).toBe(sampleRate * 2);
+    expect(pinkA).toEqual(pinkB);
+
+    let peak = 0;
+    let allFinite = true;
+    let minSample = Infinity;
+    let maxSample = -Infinity;
+    for (let i = 0; i < pinkA.length; i += 1) {
+      const s = pinkA[i]!;
+      if (!Number.isFinite(s)) {
+        allFinite = false;
+      }
+      if (s < minSample) minSample = s;
+      if (s > maxSample) maxSample = s;
+      peak = Math.max(peak, Math.abs(s));
+    }
+    expect(allFinite).toBe(true);
+    expect(minSample).toBeGreaterThanOrEqual(-1);
+    expect(maxSample).toBeLessThanOrEqual(1);
+    expect(peak).toBeGreaterThan(0.5);
+    expect(Math.abs((pinkA[0] ?? 0) - (pinkA[pinkA.length - 1] ?? 0))).toBeLessThan(0.25);
+  });
+});
+
+describe('SEASONAL_THEMES & computeAdaptiveMixState', () => {
+  it('defines distinct tempos, keys, and valid non-empty chord/pluck/melody/bass steps across all 4 seasons + festival', () => {
+    const expectedThemes: ThemeId[] = ['spring', 'summer', 'autumn', 'winter', 'festival'];
+    const tempos = new Set<number>();
+    const keys = new Set<string>();
+
+    for (const id of expectedThemes) {
+      const theme = SEASONAL_THEMES[id];
+      expect(theme).toBeDefined();
+      expect(theme.id).toBe(id);
+      expect(theme.bpm).toBeGreaterThanOrEqual(68);
+      expect(theme.bpm).toBeLessThanOrEqual(130);
+      expect(theme.totalSteps).toBeGreaterThanOrEqual(32);
+      expect(theme.chords.length).toBeGreaterThanOrEqual(4);
+      expect(theme.pluck.length).toBeGreaterThanOrEqual(12);
+      expect(theme.melody.length).toBeGreaterThanOrEqual(10);
+      expect(theme.bass.length).toBeGreaterThanOrEqual(8);
+
+      tempos.add(theme.bpm);
+      keys.add(`${theme.key}:${theme.mode}`);
+
+      for (const chord of theme.chords) {
+        expect(chord.step).toBeGreaterThanOrEqual(0);
+        expect(chord.step).toBeLessThan(theme.totalSteps);
+        expect(chord.notes.length).toBeGreaterThanOrEqual(3);
+        expect(chord.durationSteps).toBeGreaterThan(0);
+      }
+      for (const note of [...theme.pluck, ...theme.melody, ...theme.bass]) {
+        expect(note.step).toBeGreaterThanOrEqual(0);
+        expect(note.step).toBeLessThan(theme.totalSteps);
+        expect(note.midi).toBeGreaterThanOrEqual(32);
+        expect(note.midi).toBeLessThanOrEqual(96);
+        expect(note.durationSteps).toBeGreaterThan(0);
+        expect(note.velocity).toBeGreaterThan(0);
+      }
+    }
+
+    expect(tempos.size).toBe(5);
+    expect(keys.size).toBe(5);
+    expect(SEASONAL_THEMES.autumn.beatsPerBar).toBe(3);
+  });
+
+  it('transitions stem gains, low-pass cutoff, rain bed, and night crickets across all environmental states', () => {
+    const dayOutdoor = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(dayOutdoor.themeId).toBe('spring');
+    expect(dayOutdoor.pluckGain).toBeGreaterThan(0.7);
+    expect(dayOutdoor.rhodesGain).toBeGreaterThan(0.6);
+    expect(dayOutdoor.fluteGain).toBeGreaterThan(0.6);
+    expect(dayOutdoor.bassGain).toBeGreaterThan(0.6);
+    expect(dayOutdoor.filterCutoffHz).toBeCloseTo(14000, -1);
+    expect(dayOutdoor.rainBedGain).toBe(0);
+    expect(dayOutdoor.nightAmbienceGain).toBe(0);
+
+    const duskOutdoor = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 1140,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(duskOutdoor.fluteGain).toBeLessThan(dayOutdoor.fluteGain);
+    expect(duskOutdoor.fluteGain).toBeGreaterThan(0);
+    expect(duskOutdoor.nightAmbienceGain).toBeGreaterThan(0);
+
+    const nightOutdoor = computeAdaptiveMixState({
+      season: 'summer',
+      minuteOfDay: 1260,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(nightOutdoor.themeId).toBe('summer');
+    expect(nightOutdoor.rhodesGain).toBeGreaterThan(0.75);
+    expect(nightOutdoor.pluckGain).toBeGreaterThan(0.2);
+    expect(nightOutdoor.pluckGain).toBeLessThan(dayOutdoor.pluckGain);
+    expect(nightOutdoor.fluteGain).toBe(0);
+    expect(nightOutdoor.bassGain).toBe(0);
+    expect(nightOutdoor.nightAmbienceGain).toBeGreaterThan(0.2);
+    expect(nightOutdoor.rainBedGain).toBe(0);
+
+    const rainyOutdoor = computeAdaptiveMixState({
+      season: 'autumn',
+      minuteOfDay: 720,
+      weather: 'rainy',
+      zone: 'riverbank',
+    });
+    expect(rainyOutdoor.themeId).toBe('autumn');
+    expect(rainyOutdoor.isRaining).toBe(true);
+    expect(rainyOutdoor.filterCutoffHz).toBeCloseTo(2600, -1);
+    expect(rainyOutdoor.rainBedGain).toBeGreaterThan(0.15);
+    expect(rainyOutdoor.nightAmbienceGain).toBe(0);
+
+    const dryIndoor = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'farmhouse',
+    });
+    expect(dryIndoor.isIndoor).toBe(true);
+    expect(dryIndoor.filterCutoffHz).toBeCloseTo(1500, -1);
+    expect(dryIndoor.fluteGain).toBeLessThan(dayOutdoor.fluteGain * 0.6);
+    expect(dryIndoor.rainBedGain).toBe(0);
+
+    const rainyIndoor = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'rainy',
+      zone: 'farmhouse',
+    });
+    expect(rainyIndoor.isIndoor).toBe(true);
+    expect(rainyIndoor.isRaining).toBe(true);
+    expect(rainyIndoor.filterCutoffHz).toBeCloseTo(1350, -1);
+    expect(rainyIndoor.filterCutoffHz).toBeLessThan(dryIndoor.filterCutoffHz);
+    expect(rainyIndoor.rainBedGain).toBeGreaterThan(0);
+    expect(rainyIndoor.rainBedGain).toBeLessThan(rainyOutdoor.rainBedGain);
+    expect(rainyIndoor.rainFilterCutoffHz).toBeLessThan(rainyOutdoor.rainFilterCutoffHz);
+    expect(rainyIndoor.nightAmbienceGain).toBe(0);
+
+    const winterSnow = computeAdaptiveMixState({
+      season: 'winter',
+      minuteOfDay: 720,
+      weather: 'rainy',
+      zone: 'homestead',
+    });
+    expect(winterSnow.themeId).toBe('winter');
+    expect(winterSnow.isSnowing).toBe(true);
+    expect(winterSnow.isRaining).toBe(false);
+    expect(winterSnow.rainBedGain).toBe(0);
+    expect(winterSnow.nightAmbienceGain).toBe(0);
+    expect(winterSnow.filterCutoffHz).toBeLessThan(dayOutdoor.filterCutoffHz);
+
+    const winterNight = computeAdaptiveMixState({
+      season: 'winter',
+      minuteOfDay: 1260,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(winterNight.nightAmbienceGain).toBe(0);
+
+    const festivalNight = computeAdaptiveMixState({
+      season: 'winter',
+      minuteOfDay: 1200,
+      weather: 'sunny',
+      zone: 'square',
+      festivalActive: true,
+    });
+    expect(festivalNight.themeId).toBe('festival');
+    expect(festivalNight.fluteGain).toBeGreaterThan(0.5);
+    expect(festivalNight.bassGain).toBeGreaterThan(0.5);
+
+    const titleMix = computeAdaptiveMixState({
+      season: 'winter',
+      minuteOfDay: 1260,
+      weather: 'rainy',
+      zone: 'farmhouse',
+      titleScreen: true,
+    });
+    expect(titleMix.themeId).toBe('spring');
+    expect(titleMix.rainBedGain).toBe(0);
+    expect(titleMix.masterGate).toBeGreaterThan(0);
+    expect(titleMix.masterGate).toBeLessThan(1);
+
+    const pausedMix = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'homestead',
+      paused: true,
+    });
+    expect(pausedMix.masterGate).toBe(0);
+  });
+});
+
+describe('MusicSequencer lifecycle, scheduling, fanfares, and headless safety', () => {
+  it('operates safely in headless mode (AudioContext = null) across themes, fanfares, pause, and dispose', () => {
+    const engine = new AudioEngine({ contextFactory: () => null });
+    const sequencer = new MusicSequencer(engine);
+
+    const contexts: MusicContext[] = [
+      { season: 'spring', minuteOfDay: 600, weather: 'sunny', zone: 'homestead' },
+      { season: 'summer', minuteOfDay: 1220, weather: 'sunny', zone: 'riverbank' },
+      { season: 'autumn', minuteOfDay: 900, weather: 'rainy', zone: 'farmhouse' },
+      { season: 'winter', minuteOfDay: 800, weather: 'rainy', zone: 'quarry' },
+      { season: 'spring', minuteOfDay: 720, weather: 'sunny', zone: 'square', festivalActive: true },
+      { season: 'spring', minuteOfDay: 720, weather: 'sunny', zone: 'homestead', paused: true },
+    ];
+
+    for (const ctx of contexts) {
+      sequencer.update(0.016, ctx);
+    }
+    expect(sequencer.isGraphReady()).toBe(false);
+    expect(sequencer.getActiveThemeId()).toBe('spring');
+    expect(sequencer.getLastMixState().masterGate).toBe(0);
+
+    const fanfares: FanfareKind[] = ['star_harvest', 'rare_fish', 'tool_upgrade', 'restoration'];
+    for (const kind of fanfares) {
+      sequencer.playFanfare(kind);
+      expect(sequencer.getLastFanfare()).toBe(kind);
+    }
+
+    sequencer.dispose();
+    sequencer.update(0.016, contexts[0]!);
+    sequencer.playFanfare('star_harvest');
+    engine.dispose();
+  });
+
+  it('schedules seasonal stems, smooth setTargetAtTime transitions, rain/night beds, fanfare ducking, and safe pause/resume', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+    const sequencer = new MusicSequencer(engine);
+
+    const springDay: MusicContext = {
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'homestead',
+    };
+
+    sequencer.update(0.016, springDay);
+    expect(mock.createdOscillators.length).toBe(0);
+
+    await engine.unlock();
+    expect(mock.ctx.state).toBe('running');
+
+    for (let i = 0; i < 12; i += 1) {
+      sequencer.update(0.1, springDay);
+      mock.ctx.currentTime += 0.1;
+    }
+
+    expect(sequencer.isGraphReady()).toBe(true);
+    expect(sequencer.getCurrentStep()).toBeGreaterThan(2);
+    expect(sequencer.getPluckCacheSize()).toBeGreaterThan(0);
+    expect(mock.createdOscillators.length).toBeGreaterThan(8);
+    expect(mock.createdSources.length).toBeGreaterThan(2);
+
+    const setTargetCalledOnGains = mock.createdGains.some(
+      (g) => g.gain.setTargetAtTime.mock.calls.length > 0,
+    );
+    const setTargetCalledOnFilters = mock.createdFilters.some(
+      (f) => f.frequency.setTargetAtTime.mock.calls.length > 0,
+    );
+    expect(setTargetCalledOnGains).toBe(true);
+    expect(setTargetCalledOnFilters).toBe(true);
+
+    const themesToVisit: MusicContext[] = [
+      { season: 'summer', minuteOfDay: 720, weather: 'sunny', zone: 'riverbank' },
+      { season: 'autumn', minuteOfDay: 780, weather: 'rainy', zone: 'homestead' },
+      { season: 'autumn', minuteOfDay: 800, weather: 'rainy', zone: 'farmhouse' },
+      { season: 'winter', minuteOfDay: 840, weather: 'rainy', zone: 'quarry' },
+      { season: 'spring', minuteOfDay: 900, weather: 'sunny', zone: 'square', festivalActive: true },
+    ];
+    for (const ctx of themesToVisit) {
+      sequencer.update(0.05, ctx);
+      mock.ctx.currentTime += 0.2;
+      sequencer.update(0.05, ctx);
+    }
+    expect(sequencer.getActiveThemeId()).toBe('festival');
+
+    const rainSources = mock.createdSources.filter((s) => s.loop === true);
+    expect(rainSources.length).toBeGreaterThanOrEqual(1);
+
+    const nightDry: MusicContext = {
+      season: 'summer',
+      minuteOfDay: 1260,
+      weather: 'sunny',
+      zone: 'homestead',
+    };
+    const oscBeforeNight = mock.createdOscillators.length;
+    for (let i = 0; i < 60; i += 1) {
+      sequencer.update(0.1, nightDry);
+      mock.ctx.currentTime += 0.12;
+    }
+    expect(mock.createdOscillators.length).toBeGreaterThan(oscBeforeNight + 4);
+
+    const fanfares: FanfareKind[] = ['star_harvest', 'rare_fish', 'tool_upgrade', 'restoration'];
+    for (const kind of fanfares) {
+      const beforeOsc = mock.createdOscillators.length;
+      const beforeSrc = mock.createdSources.length;
+      sequencer.playFanfare(kind);
+      expect(sequencer.getLastFanfare()).toBe(kind);
+      expect(mock.createdOscillators.length + mock.createdSources.length).toBeGreaterThan(
+        beforeOsc + beforeSrc,
+      );
+      mock.ctx.currentTime += 0.4;
+    }
+
+    const duckCalls = mock.createdGains.flatMap((g) =>
+      g.gain.setTargetAtTime.mock.calls.filter(
+        (call) => Math.abs((call[0] as number) - 0.55) < 0.01,
+      ),
+    );
+    expect(duckCalls.length).toBeGreaterThanOrEqual(fanfares.length);
+
+    sequencer.update(0.05, { ...springDay, paused: true });
+    mock.ctx.currentTime += 30.0;
+    const stepBeforeResume = sequencer.getCurrentStep();
+    sequencer.update(0.05, springDay);
+    const stepDeltaOnResume =
+      (sequencer.getCurrentStep() - stepBeforeResume + SEASONAL_THEMES.spring.totalSteps) %
+      SEASONAL_THEMES.spring.totalSteps;
+    expect(stepDeltaOnResume).toBeLessThanOrEqual(2);
+
+    engine.setMuted(true);
+    const sourcesBeforeMute = mock.createdSources.length;
+    sequencer.update(0.1, springDay);
+    mock.ctx.currentTime += 0.5;
+    sequencer.update(0.1, springDay);
+    expect(mock.createdSources.length).toBe(sourcesBeforeMute);
+    engine.setMuted(false);
+    sequencer.update(0.1, springDay);
+
+    sequencer.dispose();
+    expect(sequencer.isGraphReady()).toBe(false);
+    expect(sequencer.getPluckCacheSize()).toBe(0);
+    engine.dispose();
+  });
+
+  it('falls back cleanly when createStereoPanner is unavailable and reuses cached Karplus-Strong buffers', async () => {
+    const mock = createMockAudioContext({ includeStereoPanner: false });
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+    await engine.unlock();
+
+    const sequencer = new MusicSequencer(engine);
+    const winterDay: MusicContext = {
+      season: 'winter',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'homestead',
+    };
+
+    for (let i = 0; i < 80; i += 1) {
+      sequencer.update(0.1, winterDay);
+      mock.ctx.currentTime += 0.25;
+    }
+    const cacheAfterFirstLoop = sequencer.getPluckCacheSize();
+    expect(cacheAfterFirstLoop).toBeGreaterThan(0);
+
+    for (let i = 0; i < 80; i += 1) {
+      sequencer.update(0.1, winterDay);
+      mock.ctx.currentTime += 0.25;
+    }
+    expect(sequencer.getPluckCacheSize()).toBe(cacheAfterFirstLoop);
+
+    sequencer.playFanfare('restoration');
+    expect(mock.createdPanners.length).toBe(0);
+
+    sequencer.dispose();
+    engine.dispose();
+  });
+});
