@@ -155,9 +155,10 @@ function populateVillagerTorso(id: NpcId, torso: GeometryBuffers): void {
   if (id === 'mina') {
     appendColoredBox(torso, 0, 0.54, 0, 0.4, 0.4, 0.25, PALETTE.creamPlaster);
     appendColoredBox(torso, 0, 0.51, 0.015, 0.38, 0.34, 0.24, PALETTE.springGrassMid);
-    appendColoredBox(torso, 0, 0.41, 0.135, 0.22, 0.12, 0.03, PALETTE.springLeafDark);
-    appendColoredBox(torso, 0, 0.72, 0, 0.34, 0.09, 0.28, PALETTE.roofTerracotta);
-    appendColoredBox(torso, 0, 0.61, 0.145, 0.12, 0.15, 0.04, PALETTE.roofTerracotta);
+    appendColoredBox(torso, 0, 0.43, 0.125, 0.3, 0.2, 0.05, PALETTE.springLeafDark);
+    appendColoredBox(torso, 0, 0.41, 0.145, 0.22, 0.11, 0.03, PALETTE.creamPlaster);
+    appendColoredBox(torso, 0, 0.72, -0.01, 0.44, 0.1, 0.3, PALETTE.roofTerracotta);
+    appendColoredBox(torso, 0, 0.61, 0.145, 0.13, 0.16, 0.04, PALETTE.roofTerracotta);
     appendColoredBox(torso, -0.17, 0.56, 0.11, 0.09, 0.28, 0.09, HAIR_CHESTNUT);
     appendColoredBox(torso, 0.17, 0.58, 0.08, 0.09, 0.24, 0.09, HAIR_CHESTNUT);
     return;
@@ -165,25 +166,30 @@ function populateVillagerTorso(id: NpcId, torso: GeometryBuffers): void {
 
   if (id === 'bram') {
     appendColoredBox(torso, 0, 0.54, 0, spec.torsoWidth, 0.42, 0.28, SHIRT_DARK_SLATE);
-    appendColoredBox(torso, 0, 0.48, 0.04, 0.42, 0.3, 0.24, PALETTE.warmCedar);
-    appendColoredBox(torso, -0.13, 0.65, 0.145, 0.07, 0.18, 0.03, PALETTE.warmBark);
-    appendColoredBox(torso, 0.13, 0.65, 0.145, 0.07, 0.18, 0.03, PALETTE.warmBark);
-    appendColoredBox(torso, -0.13, 0.57, 0.16, 0.06, 0.06, 0.02, PALETTE.sunflowerGold);
-    appendColoredBox(torso, 0.13, 0.57, 0.16, 0.06, 0.06, 0.02, PALETTE.sunflowerGold);
+    appendColoredBox(torso, 0, 0.68, 0, 0.52, 0.13, 0.3, SHIRT_DARK_SLATE);
+    appendColoredBox(torso, 0, 0.47, 0.04, 0.42, 0.34, 0.25, PALETTE.warmCedar);
+    appendColoredBox(torso, -0.13, 0.65, 0.145, 0.075, 0.2, 0.035, PALETTE.warmBark);
+    appendColoredBox(torso, 0.13, 0.65, 0.145, 0.075, 0.2, 0.035, PALETTE.warmBark);
+    appendColoredBox(torso, -0.13, 0.57, 0.165, 0.065, 0.065, 0.025, PALETTE.sunflowerGold);
+    appendColoredBox(torso, 0.13, 0.57, 0.165, 0.065, 0.065, 0.025, PALETTE.sunflowerGold);
     return;
   }
 
   if (id === 'sora') {
     appendColoredBox(torso, 0, 0.54, 0, spec.torsoWidth, 0.4, 0.25, PALETTE.waterMid);
-    appendColoredBox(torso, 0, 0.42, 0, 0.42, 0.14, 0.26, SMOCK_DEEP_TEAL);
-    appendColoredBox(torso, 0, 0.73, 0, 0.36, 0.1, 0.29, CREAM_BRIGHT);
-    appendColoredBox(torso, 0.06, 0.57, 0.145, 0.1, 0.22, 0.04, PALETTE.creamPlaster);
+    appendColoredBox(torso, 0, 0.41, 0, 0.44, 0.16, 0.27, SMOCK_DEEP_TEAL);
+    appendColoredBox(torso, 0, 0.73, 0, 0.44, 0.11, 0.31, CREAM_BRIGHT);
+    appendColoredBox(torso, 0.07, 0.57, 0.145, 0.11, 0.22, 0.04, PALETTE.mapleCrimson);
+    appendColoredBox(torso, -0.14, 0.49, -0.15, 0.14, 0.22, 0.12, PALETTE.warmCedar);
     return;
   }
 
   appendColoredBox(torso, 0, 0.54, 0, spec.torsoWidth, 0.4, 0.26, PALETTE.winterPine);
-  appendColoredBox(torso, 0, 0.54, 0.09, 0.2, 0.36, 0.11, PALETTE.autumnOchre);
-  appendColoredBox(torso, 0, 0.68, 0.11, 0.14, 0.1, 0.08, PALETTE.creamPlaster);
+  appendColoredBox(torso, 0, 0.72, 0, 0.44, 0.1, 0.3, PALETTE.creamPlaster);
+  appendColoredBox(torso, 0, 0.53, 0.09, 0.24, 0.36, 0.11, PALETTE.autumnOchre);
+  appendColoredBox(torso, 0, 0.67, 0.115, 0.14, 0.1, 0.08, PALETTE.creamPlaster);
+  appendColoredBox(torso, 0.29, 0.23, 0.11, 0.05, 0.42, 0.05, PALETTE.warmBark);
+  appendColoredBox(torso, 0.29, 0.45, 0.08, 0.055, 0.055, 0.11, PALETTE.warmCedar);
 }
 
 function populateVillagerHead(id: NpcId, head: GeometryBuffers): void {
@@ -216,9 +222,10 @@ function populateVillagerHead(id: NpcId, head: GeometryBuffers): void {
     appendColoredBox(head, 0, 0.22, -0.06, 0.39, 0.28, 0.26, PALETTE.nightAmbient);
     appendColoredBox(head, 0.18, 0.24, 0.04, 0.1, 0.16, 0.18, SHIRT_DARK_SLATE);
     appendColoredBox(head, 0, 0.29, 0.145, 0.34, 0.07, 0.05, PALETTE.nightAmbient);
-    appendColoredBox(head, -0.02, 0.37, -0.01, 0.48, 0.1, 0.44, PALETTE.autumnOchre);
-    appendColoredBox(head, -0.04, 0.44, -0.02, 0.36, 0.08, 0.34, PALETTE.warmCedar);
-    appendColoredBox(head, -0.05, 0.49, -0.02, 0.06, 0.04, 0.06, PALETTE.warmBark);
+    appendColoredBox(head, -0.02, 0.35, -0.01, 0.44, 0.045, 0.4, PALETTE.slate);
+    appendColoredBox(head, -0.02, 0.385, -0.01, 0.48, 0.09, 0.44, PALETTE.autumnOchre);
+    appendColoredBox(head, -0.04, 0.45, -0.02, 0.36, 0.08, 0.34, PALETTE.warmCedar);
+    appendColoredBox(head, -0.05, 0.5, -0.02, 0.06, 0.04, 0.06, PALETTE.warmBark);
     return;
   }
 
@@ -243,7 +250,12 @@ function buildMergedVillagerGeometry(id: NpcId): THREE.BufferGeometry {
 
   for (const xOffset of [-spec.armXOffset, spec.armXOffset]) {
     appendColoredBox(merged, xOffset, 0.6, 0, 0.12, 0.21, 0.13, spec.shirtColor);
-    appendColoredBox(merged, xOffset, 0.47, 0, 0.1, 0.08, 0.11, SKIN_MAIN);
+    if (id === 'bram') {
+      appendColoredBox(merged, xOffset, 0.54, 0, 0.135, 0.06, 0.145, PALETTE.creamPlaster);
+      appendColoredBox(merged, xOffset, 0.47, 0, 0.11, 0.085, 0.12, PALETTE.darkStone);
+    } else {
+      appendColoredBox(merged, xOffset, 0.47, 0, 0.1, 0.08, 0.11, SKIN_MAIN);
+    }
   }
 
   for (const xOffset of [-0.1, 0.1]) {

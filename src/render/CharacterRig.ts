@@ -152,18 +152,22 @@ export class CharacterRig {
 
     this.root.add(this.bodyPivot);
 
-    // Torso, collar, belt, buckle, backpack, scarf
+    // Torso, vest trim, collar, belt, buckle, backpack, scarf
     const torsoData = { pos: [], norm: [], col: [], idx: [] };
     appendColoredBox(torsoData, 0, 0.54, 0, 0.42, 0.4, 0.26, PALETTE.springGrassMid);
-    appendColoredBox(torsoData, 0, 0.71, 0.03, 0.28, 0.08, 0.24, PALETTE.creamPlaster);
-    appendColoredBox(torsoData, 0, 0.41, 0, 0.44, 0.08, 0.28, PALETTE.warmCedar);
-    appendColoredBox(torsoData, 0, 0.41, 0.145, 0.1, 0.08, 0.03, PALETTE.warmLantern);
+    appendColoredBox(torsoData, 0, 0.55, 0.01, 0.44, 0.32, 0.22, PALETTE.springLeafDark);
+    appendColoredBox(torsoData, 0, 0.54, 0.03, 0.22, 0.34, 0.24, PALETTE.springGrassMid);
+    appendColoredBox(torsoData, -0.14, 0.62, 0.02, 0.07, 0.26, 0.28, PALETTE.warmCedar);
+    appendColoredBox(torsoData, 0.14, 0.62, 0.02, 0.07, 0.26, 0.28, PALETTE.warmCedar);
+    appendColoredBox(torsoData, 0, 0.71, 0.03, 0.3, 0.08, 0.25, PALETTE.creamPlaster);
+    appendColoredBox(torsoData, 0, 0.41, 0, 0.45, 0.08, 0.29, PALETTE.warmBark);
+    appendColoredBox(torsoData, 0, 0.41, 0.15, 0.11, 0.09, 0.035, PALETTE.sunflowerGold);
     // Cozy scarf collar + back tail
-    appendColoredBox(torsoData, 0, 0.74, 0, 0.36, 0.09, 0.3, PALETTE.roofTerracotta);
-    appendColoredBox(torsoData, 0.08, 0.63, -0.15, 0.1, 0.18, 0.08, PALETTE.roofTerracotta);
+    appendColoredBox(torsoData, 0, 0.74, 0, 0.38, 0.095, 0.31, PALETTE.mapleCrimson);
+    appendColoredBox(torsoData, 0.09, 0.63, -0.15, 0.11, 0.19, 0.08, PALETTE.roofTerracotta);
     // Backpack + bedroll
-    appendColoredBox(torsoData, 0, 0.56, -0.18, 0.32, 0.3, 0.14, PALETTE.warmCedar);
-    appendColoredBox(torsoData, 0, 0.73, -0.19, 0.34, 0.1, 0.12, PALETTE.creamPlaster);
+    appendColoredBox(torsoData, 0, 0.56, -0.18, 0.33, 0.3, 0.14, PALETTE.warmCedar);
+    appendColoredBox(torsoData, 0, 0.73, -0.19, 0.35, 0.1, 0.12, PALETTE.creamPlaster);
     appendColoredBox(torsoData, 0, 0.56, -0.255, 0.22, 0.07, 0.03, PALETTE.warmBark);
     const torsoGeom = finalizeColoredGeometry(torsoData);
     this.geometries.push(torsoGeom);
@@ -172,7 +176,7 @@ export class CharacterRig {
     torsoMesh.receiveShadow = true;
     this.bodyPivot.add(torsoMesh);
 
-    // Head, hair, expressive pixel eyes, wide straw sunhat + ribbon
+    // Head, hair, expressive pixel eyes, wide straw sunhat + contrasting brim & ribbon
     const headData = { pos: [], norm: [], col: [], idx: [] };
     appendColoredBox(headData, 0, 0.18, 0, 0.34, 0.32, 0.32, PALETTE.sand);
     // Hair back & sides
@@ -180,10 +184,11 @@ export class CharacterRig {
     // Crisp dark pixel eyes on +Z front face
     appendColoredBox(headData, -0.08, 0.18, 0.165, 0.055, 0.075, 0.025, '#2b2633');
     appendColoredBox(headData, 0.08, 0.18, 0.165, 0.055, 0.075, 0.025, '#2b2633');
-    // Straw sunhat brim, ribbon & crown
-    appendColoredBox(headData, 0, 0.34, 0, 0.66, 0.065, 0.66, PALETTE.sunflowerGold);
-    appendColoredBox(headData, 0, 0.4, 0, 0.4, 0.06, 0.4, PALETTE.roofTerracotta);
-    appendColoredBox(headData, 0, 0.49, 0, 0.36, 0.14, 0.36, PALETTE.sand);
+    appendColoredBox(headData, 0, 0.301, 0, 0.68, 0.028, 0.68, PALETTE.warmCedar);
+    appendColoredBox(headData, 0, 0.342, 0, 0.65, 0.055, 0.65, PALETTE.sunflowerGold);
+    appendColoredBox(headData, 0, 0.402, 0, 0.42, 0.068, 0.42, PALETTE.mapleCrimson);
+    appendColoredBox(headData, 0.18, 0.405, 0.19, 0.09, 0.075, 0.05, PALETTE.creamPlaster);
+    appendColoredBox(headData, 0, 0.495, 0, 0.36, 0.14, 0.36, PALETTE.sand);
     const headGeom = finalizeColoredGeometry(headData);
     this.geometries.push(headGeom);
     const headMesh = new THREE.Mesh(headGeom, this.material);
