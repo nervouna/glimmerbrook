@@ -52,6 +52,8 @@ export interface QAHarnessBridge {
   } | null;
   openNpcDialogue(npcId: NpcId, expr?: NpcExpression): void;
   openBulletin(): void;
+  openShop(shopId: 'mina' | 'bram'): void;
+  openJournal(tab?: 'inventory' | 'crafting' | 'almanac' | 'restoration'): void;
   getTelemetry(): QATelemetry;
 }
 
@@ -197,6 +199,14 @@ export class QAHarness implements QAHarnessBridge {
 
   openBulletin(): void {
     this.host.openBulletin();
+  }
+
+  openShop(shopId: 'mina' | 'bram'): void {
+    this.host.openShop(shopId);
+  }
+
+  openJournal(tab: 'inventory' | 'crafting' | 'almanac' | 'restoration' = 'inventory'): void {
+    this.host.openJournal(tab);
   }
 
   getTelemetry(): QATelemetry {

@@ -173,6 +173,14 @@ export class FoleySynth {
           this.playNpcGiftChime(ev.reaction);
           break;
 
+        case 'CHICKEN_PETTED':
+          this.playChickenCluck();
+          break;
+
+        case 'MACHINE_DONE':
+          this.playMachineDone();
+          break;
+
         default:
           break;
       }
@@ -491,6 +499,42 @@ export class FoleySynth {
       const freq = notes[i]!;
       this.triggerTone(ctx, dest, now + i * 0.065, 0.22, 'sine', freq, freq * 1.01, 0.12);
     }
+  }
+
+  playChickenCluck(): void {
+    this.lastPlayedSound = 'chicken_cluck';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerFilteredTone(ctx, dest, now, 0.09, 'triangle', 460, 620, 950, 0.12);
+    this.triggerFilteredTone(ctx, dest, now + 0.095, 0.11, 'triangle', 540, 410, 880, 0.11);
+  }
+
+  playMachineDone(): void {
+    this.lastPlayedSound = 'machine_done';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.16, 'sine', 659.25, 659.25, 0.12);
+    this.triggerTone(ctx, dest, now + 0.08, 0.24, 'sine', 987.77, 1046.5, 0.11);
+  }
+
+  playPlaceablePlace(): void {
+    this.lastPlayedSound = 'placeable_place';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.085, 'triangle', 220, 125, 0.14);
+    this.triggerNoiseBurst(ctx, dest, now, 0.045, 'lowpass', 720, 0.9, 0.08);
   }
 
   private playStarSparkle(): void {

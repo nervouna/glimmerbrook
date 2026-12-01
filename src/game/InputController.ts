@@ -26,6 +26,7 @@ export interface InputCallbacks {
   onToggleMute?: () => void;
   onTogglePause?: () => void;
   onToggleWorldMap?: () => void;
+  onToggleJournal?: (tab?: 'inventory' | 'crafting') => void;
 }
 
 export class InputController {
@@ -225,6 +226,18 @@ export class InputController {
     if (event.code === 'KeyM' && !event.repeat) {
       event.preventDefault();
       this.callbacks.onToggleWorldMap?.();
+      return;
+    }
+
+    if ((event.code === 'Tab' || event.code === 'KeyI') && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onToggleJournal?.('inventory');
+      return;
+    }
+
+    if (event.code === 'KeyC' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onToggleJournal?.('crafting');
       return;
     }
 

@@ -19,6 +19,8 @@ export interface DialogueBoxProps {
   giftGainPoints?: number | null;
   completableQuest?: BulletinRequest | null;
   instantReveal?: boolean;
+  shopShortcut?: 'mina' | 'bram' | null;
+  onOpenShop?: (shop: 'mina' | 'bram') => void;
   onAdvanceOrClose: () => void;
   onGiftHeldItem: () => void;
   onDeliverQuest: (requestId: string) => void;
@@ -60,6 +62,8 @@ export function DialogueBox({
   giftGainPoints = null,
   completableQuest = null,
   instantReveal = false,
+  shopShortcut = null,
+  onOpenShop,
   onAdvanceOrClose,
   onGiftHeldItem,
   onDeliverQuest,
@@ -215,6 +219,20 @@ export function DialogueBox({
                   ★ {t(locale, 'dialogue.deliverQuestBtn')} (+{completableQuest.rewardGold} g)
                 </button>
               )}
+
+              {shopShortcut && onOpenShop && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact"
+                  data-testid="dialogue-open-shop-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenShop(shopShortcut);
+                  }}
+                >
+                  {t(locale, shopShortcut === 'mina' ? 'shop.openStoreBtn' : 'shop.openSmithyBtn')}
+                </button>
+              )}
             </div>
 
             <button
@@ -240,6 +258,7 @@ export function ConnectedDialogueBox() {
   const locale = useGameStore((s) => s.locale);
   const hotbar = useGameStore((s) => s.hotbar);
   const selectedSlot = useGameStore((s) => s.selectedSlot);
+  const minuteOfDay = useGameStore((s) => s.minuteOfDay);
   const actions = useGameStore((s) => s.actions);
 
   if (!dialogue) {
@@ -248,6 +267,12 @@ export function ConnectedDialogueBox() {
 
   const held = hotbar[selectedSlot] ?? null;
   const text = translateKey(locale, dialogue.textKey);
+  const shopShortcut: 'mina' | 'bram' | null =
+    dialogue.npcId === 'mina' && minuteOfDay >= 480 && minuteOfDay <= 1020
+      ? 'mina'
+      : dialogue.npcId === 'bram' && minuteOfDay >= 480 && minuteOfDay <= 960
+        ? 'bram'
+        : null;
 
   return (
     <DialogueBox
@@ -262,6 +287,8 @@ export function ConnectedDialogueBox() {
       giftGainPoints={dialogue.giftGainPoints}
       completableQuest={dialogue.completableQuest}
       instantReveal={dialogue.instantReveal ?? false}
+      shopShortcut={shopShortcut}
+      onOpenShop={(shop) => actions?.openShopFromDialogue(shop)}
       onAdvanceOrClose={() => actions?.closeDialogue()}
       onGiftHeldItem={() => actions?.giftInDialogue()}
       onDeliverQuest={(reqId) => actions?.deliverQuestInDialogue(reqId)}

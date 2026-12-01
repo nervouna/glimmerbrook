@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type LightingState, PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, findStairRunAt } from '../game/collision';
-import { computeAutoTileMask, getTile } from '../sim/grid';
+import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { TileGround, ZoneId, ZoneState } from '../sim/state';
 import type { PointLightSource, SharedLightingUniforms } from './LightingController';
@@ -741,6 +741,7 @@ export interface OutdoorZoneSceneObjects {
   readonly chimneyOrigins: readonly THREE.Vector3[];
   readonly waterMeshes: readonly THREE.Mesh[];
   applySeasonBundle(bundle: SeasonalTextureBundle): void;
+  setCoopBuilt?: (built: boolean) => void;
   syncObstacles(zone: ZoneState): boolean;
   syncForage(zone: ZoneState): void;
   triggerTreeHit(tx: number, ty: number, hitFromX?: number, hitFromZ?: number): void;
@@ -1635,6 +1636,7 @@ export function buildHomesteadScene(
   coopBuilder.addTiledBox(7.25, 0.5, 12.25, 0.125, 0.625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   coopBuilder.addTiledBox(7.25, 0.75, 12.25, 0.4375, 0.3125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
   const coopMat = addLandmarkMesh(coopBuilder, 16);
+  const coopPadMesh = group.children[group.children.length - 1]!;
 
   // 8. Northwest Hilltop Windmill Ruin (x: 4..6, y: 3..5 on elevation=1 -> yBase=0.75)
   const wmBaseY = ELEVATION_HEIGHT;
@@ -1750,81 +1752,6 @@ export function buildHomesteadScene(
   group.add(lanternPostInst, lanternGlassInst);
 
   const extraArchMaterials: PixelToonMaterial[] = [];
-
-  // 11. Cedar Fences (auto-connected posts + rails via computeAutoTileMask)
-  const fenceTiles: Array<{ x: number; y: number; mask: number; elevY: number }> = [];
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const tile = getTile(zone, tx, ty);
-      if (tile?.placeable?.id === 'fence') {
-        const mask = computeAutoTileMask(zone, tx, ty, (n) => n.placeable?.id === 'fence');
-        fenceTiles.push({ x: tx, y: ty, mask, elevY: tile.elevation * ELEVATION_HEIGHT });
-      }
-    }
-  }
-  if (fenceTiles.length > 0) {
-    const postBuilder = new GeometryBuilder();
-    postBuilder.addTiledBox(0, 0.4375, 0, 0.25, 0.875, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-    const postGeom = postBuilder.build();
-    geometries.push(postGeom);
-    const postMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 38,
-      instanceIdStride: 1,
-    });
-    materials.push(postMat);
-    extraArchMaterials.push(postMat);
-    const postInst = new THREE.InstancedMesh(postGeom, postMat, fenceTiles.length);
-    postInst.castShadow = true;
-    postInst.receiveShadow = true;
-    assignRenderLayers(postInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-
-    const railSpecs: Array<{ x: number; y: number; z: number; sx: number; sz: number }> = [];
-    fenceTiles.forEach((f, idx) => {
-      const wx = f.x + 0.5;
-      const wz = f.y + 0.5;
-      dummy.position.set(wx, f.elevY, wz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      postInst.setMatrixAt(idx, dummy.matrix);
-
-      // Emit east (+X) and south (+Z) rails once per pair, plus short end stubs
-      if ((f.mask & 2) !== 0) {
-        railSpecs.push({ x: wx + 0.5, y: f.elevY, z: wz, sx: 0.75, sz: 0.125 });
-      }
-      if ((f.mask & 4) !== 0) {
-        railSpecs.push({ x: wx, y: f.elevY, z: wz + 0.5, sx: 0.125, sz: 0.75 });
-      }
-    });
-    postInst.instanceMatrix.needsUpdate = true;
-    group.add(postInst);
-
-    if (railSpecs.length > 0) {
-      const railBuilder = new GeometryBuilder();
-      railBuilder.addTiledBox(0, 0.34375, 0, 1, 0.125, 1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      railBuilder.addTiledBox(0, 0.65625, 0, 1, 0.125, 1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      const railGeom = railBuilder.build();
-      geometries.push(railGeom);
-      const railMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-        outlineObjectId: 38,
-      });
-      materials.push(railMat);
-      extraArchMaterials.push(railMat);
-      const railInst = new THREE.InstancedMesh(railGeom, railMat, railSpecs.length);
-      railInst.castShadow = true;
-      railInst.receiveShadow = true;
-      assignRenderLayers(railInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-      railSpecs.forEach((r, idx) => {
-        dummy.position.set(r.x, r.y, r.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(r.sx, 1, r.sz);
-        dummy.updateMatrix();
-        railInst.setMatrixAt(idx, dummy.matrix);
-      });
-      railInst.instanceMatrix.needsUpdate = true;
-      group.add(railInst);
-    }
-  }
 
   // 12. Layered Stylized Trees (Evergreen Pines + Broadleaf/Blossom Trees)
   interface PlacedInstance {
@@ -2706,6 +2633,9 @@ export function buildHomesteadScene(
     chimneyOrigin: chimneyPos,
     chimneyOrigins: [chimneyPos],
     waterMeshes,
+    setCoopBuilt(built: boolean) {
+      coopPadMesh.visible = !built;
+    },
     applySeasonBundle(nextBundle: SeasonalTextureBundle) {
       terrainMat.setMap(nextBundle.terrainAtlas, [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height]);
       for (const m of archMaterials) {
