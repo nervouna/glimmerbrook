@@ -36,3 +36,17 @@ export function t(locale: Locale, key: TranslationKey): string {
 
   return typeof current === 'string' ? current : key;
 }
+
+export function translateKey(
+  locale: Locale,
+  key: string,
+  params?: Record<string, string | number>,
+): string {
+  let resolved = t(locale, key as TranslationKey);
+  if (params) {
+    for (const [paramKey, paramValue] of Object.entries(params)) {
+      resolved = resolved.replace(`{${paramKey}}`, String(paramValue));
+    }
+  }
+  return resolved;
+}

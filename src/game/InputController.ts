@@ -13,9 +13,20 @@ export interface HoveredTileResult {
   inRange: boolean;
 }
 
+export interface InputCallbacks {
+  isPaused?: () => boolean;
+  onPrimaryAction?: (shiftHeld: boolean) => void;
+  onSecondaryInteract?: (shiftHeld: boolean) => void;
+  onSelectSlot?: (slotIndex: number) => void;
+  onCycleSlot?: (delta: number) => void;
+  onToggleMute?: () => void;
+  onTogglePause?: () => void;
+}
+
 export class InputController {
   private readonly domElement: HTMLElement;
   private readonly cameraRig: CameraRig;
+  private readonly callbacks: InputCallbacks;
   private readonly heldKeys = new Set<string>();
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -29,18 +40,30 @@ export class InputController {
   private pointerClientY: number | null = null;
   private disposed = false;
 
-  constructor(domElement: HTMLElement, cameraRig: CameraRig) {
+  constructor(domElement: HTMLElement, cameraRig: CameraRig, callbacks: InputCallbacks = {}) {
     this.domElement = domElement;
     this.cameraRig = cameraRig;
+    this.callbacks = callbacks;
 
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
     this.domElement.addEventListener('pointermove', this.onPointerMove);
     this.domElement.addEventListener('pointerleave', this.onPointerLeave);
+    this.domElement.addEventListener('pointerdown', this.onPointerDown);
+    this.domElement.addEventListener('contextmenu', this.onContextMenu);
+    this.domElement.addEventListener('wheel', this.onWheel, { passive: false });
+  }
+
+  clearHeldKeys(): void {
+    this.heldKeys.clear();
   }
 
   getMovementVelocity(): { vx: number; vz: number; isStrolling: boolean } {
+    if (this.callbacks.isPaused?.()) {
+      return { vx: 0, vz: 0, isStrolling: false };
+    }
+
     let inputX = 0;
     let inputY = 0;
 
@@ -103,7 +126,6 @@ export class InputController {
     this.pointerNdc.set(bufU * 2 - 1, bufV * 2 - 1);
     this.raycaster.setFromCamera(this.pointerNdc, this.cameraRig.camera);
 
-    // Test elevated bluff plane first, then porch deck, then base ground
     if (this.raycaster.ray.intersectPlane(this.planeHigh, this.hitPoint)) {
       const tx = Math.floor(this.hitPoint.x);
       const ty = Math.floor(this.hitPoint.z);
@@ -153,6 +175,9 @@ export class InputController {
     window.removeEventListener('blur', this.onWindowBlur);
     this.domElement.removeEventListener('pointermove', this.onPointerMove);
     this.domElement.removeEventListener('pointerleave', this.onPointerLeave);
+    this.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    this.domElement.removeEventListener('contextmenu', this.onContextMenu);
+    this.domElement.removeEventListener('wheel', this.onWheel);
     this.heldKeys.clear();
   }
 
@@ -167,6 +192,21 @@ export class InputController {
       return;
     }
 
+    if (event.code === 'Escape' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onTogglePause?.();
+      return;
+    }
+
+    if (event.code === 'KeyN' && !event.repeat) {
+      this.callbacks.onToggleMute?.();
+      return;
+    }
+
+    if (this.callbacks.isPaused?.()) {
+      return;
+    }
+
     if (event.code === 'KeyQ' && !event.repeat) {
       this.cameraRig.rotateCCW();
       return;
@@ -174,6 +214,27 @@ export class InputController {
     if (event.code === 'KeyE' && !event.repeat) {
       this.cameraRig.rotateCW();
       return;
+    }
+
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onPrimaryAction?.(event.shiftKey);
+      }
+      return;
+    }
+
+    if (event.code === 'KeyF' && !event.repeat) {
+      this.callbacks.onSecondaryInteract?.(event.shiftKey);
+      return;
+    }
+
+    if (event.code.startsWith('Digit') && !event.repeat) {
+      const num = Number.parseInt(event.code.slice(5), 10);
+      if (num >= 1 && num <= 9) {
+        this.callbacks.onSelectSlot?.(num - 1);
+        return;
+      }
     }
 
     this.heldKeys.add(event.code);
@@ -195,5 +256,31 @@ export class InputController {
   private readonly onPointerLeave = (): void => {
     this.pointerClientX = null;
     this.pointerClientY = null;
+  };
+
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    this.pointerClientX = event.clientX;
+    this.pointerClientY = event.clientY;
+    if (this.callbacks.isPaused?.()) {
+      return;
+    }
+    if (event.button === 0) {
+      this.callbacks.onPrimaryAction?.(event.shiftKey);
+    } else if (event.button === 2) {
+      event.preventDefault();
+      this.callbacks.onSecondaryInteract?.(event.shiftKey);
+    }
+  };
+
+  private readonly onContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+  };
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    if (this.callbacks.isPaused?.() || Math.abs(event.deltaY) < 0.01) {
+      return;
+    }
+    event.preventDefault();
+    this.callbacks.onCycleSlot?.(event.deltaY > 0 ? 1 : -1);
   };
 }

@@ -1,8 +1,10 @@
+import { getItemDef, type ToolKind } from '../content/items';
 import type { QATelemetry } from '../game/QAHarness';
 import { useGameStore } from '../game/store';
-import { t } from '../i18n';
-import type { Season, Weather } from '../sim/state';
+import { t, translateKey } from '../i18n';
+import type { Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
+import { ItemIcon } from './ItemIcon';
 
 export function QATelemetryBadge({ telemetry }: { telemetry: QATelemetry }) {
   return (
@@ -15,6 +17,10 @@ export function QATelemetryBadge({ telemetry }: { telemetry: QATelemetry }) {
       <div>yaw: {telemetry.cameraYawIndex}</div>
       <div>
         tile: {telemetry.playerTile.x},{telemetry.playerTile.y}
+      </div>
+      <div>
+        zone: {telemetry.activeZone} | gold: {telemetry.gold} | stm: {telemetry.stamina} | slot:{' '}
+        {telemetry.selectedSlot}
       </div>
       <div>
         lowRes: {telemetry.lowResWidth}x{telemetry.lowResHeight}
@@ -83,6 +89,44 @@ function WeatherGlyph({ season, weather }: { season: Season; weather: Weather })
   );
 }
 
+function SpeakerGlyph({ muted }: { muted: boolean }) {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M2 6h3l4-3v10L5 10H2V6z" />
+      {muted ? (
+        <path fill="#b84a39" d="M11 5h1v1h1v1h1v2h-1v1h-1v1h-1V9h1V7h-1V5zm2 0h1v1h-1V5zm0 5h1v1h-1v-1z" />
+      ) : (
+        <path fill="#629c44" d="M11 6h1v4h-1V6zm2-2h1v8h-1V4z" />
+      )}
+    </svg>
+  );
+}
+
+function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): ToolTier {
+  switch (toolKind) {
+    case 'hoe':
+      return tiers.hoe;
+    case 'watering_can':
+      return tiers.wateringCan;
+    case 'axe':
+      return tiers.axe;
+    case 'pickaxe':
+      return tiers.pickaxe;
+    case 'fishing_rod':
+      return tiers.fishingRod;
+    default:
+      return 0;
+  }
+}
+
+function getObjectiveKey(step: number) {
+  if (step <= 0) return 'objectives.stepTill' as const;
+  if (step === 1) return 'objectives.stepPlant' as const;
+  if (step === 2) return 'objectives.stepWater' as const;
+  if (step === 3) return 'objectives.stepSleep' as const;
+  return 'objectives.completed' as const;
+}
+
 export function HUD() {
   const locale = useGameStore((s) => s.locale);
   const hudVisible = useGameStore((s) => s.hudVisible);
@@ -92,7 +136,24 @@ export function HUD() {
   const minuteOfDay = useGameStore((s) => s.minuteOfDay);
   const weather = useGameStore((s) => s.weather);
   const zone = useGameStore((s) => s.zone);
+  const gold = useGameStore((s) => s.gold);
+  const stamina = useGameStore((s) => s.stamina);
+  const maxStamina = useGameStore((s) => s.maxStamina);
+  const selectedSlot = useGameStore((s) => s.selectedSlot);
+  const hotbar = useGameStore((s) => s.hotbar);
+  const toolTiers = useGameStore((s) => s.toolTiers);
+  const wateringCanWater = useGameStore((s) => s.wateringCanWater);
+  const wateringCanMax = useGameStore((s) => s.wateringCanMax);
+  const objectiveStep = useGameStore((s) => s.objectiveStep);
+  const objectiveDismissed = useGameStore((s) => s.objectiveDismissed);
+  const morningNoteKey = useGameStore((s) => s.morningNoteKey);
+  const toast = useGameStore((s) => s.toast);
+  const contextualPrompt = useGameStore((s) => s.contextualPrompt);
+  const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
+  const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
+  const audioMuted = useGameStore((s) => s.audioMuted);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
+  const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
 
@@ -105,16 +166,97 @@ export function HUD() {
     season === 'winter' && weather === 'rainy'
       ? ('weather.snowfall' as const)
       : (`weather.${weather}` as const);
-  const dayText = t(locale, 'hud.dayLabel').replace('{day}', String(day));
+  const dayText = translateKey(locale, 'hud.dayLabel', { day });
+  const staminaPct = maxStamina > 0 ? Math.max(0, Math.min(100, (stamina / maxStamina) * 100)) : 0;
+  const staminaLevelClass =
+    staminaPct <= 25 ? 'is-low' : staminaPct <= 50 ? 'is-mid' : 'is-high';
+
+  const selectedStack = hotbar[selectedSlot] ?? null;
+  const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
+  const modalOpen = pauseModalOpen || dayEndLedgerOpen;
 
   return (
     <div className="glimmer-ui-overlay">
       {hudVisible && (
         <>
+          {/* Top-Left Dismissible Day 1 Objective Pill */}
+          {!objectiveDismissed && (
+            <aside className="glimmer-hud-top-left" data-testid="objective-pill">
+              <div className="glimmer-objective-pill">
+                <div className="glimmer-objective-header">
+                  <span className="glimmer-objective-title">{t(locale, 'objectives.title')}</span>
+                  <div className="glimmer-objective-meta">
+                    <span className="glimmer-objective-step-badge">
+                      {Math.min(4, objectiveStep + 1)}/4
+                    </span>
+                    <button
+                      type="button"
+                      className="glimmer-icon-close-btn"
+                      aria-label={t(locale, 'objectives.dismiss')}
+                      title={t(locale, 'objectives.dismiss')}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        actions?.dismissObjective();
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+                <div className="glimmer-objective-desc">
+                  {t(locale, getObjectiveKey(objectiveStep))}
+                </div>
+              </div>
+            </aside>
+          )}
+
+          {/* Top-Center Floating Toasts & Morning Note Banner */}
+          <div className="glimmer-hud-top-center">
+            {toast && (
+              <div className="glimmer-toast-pill" role="status" data-testid="hud-toast">
+                {toast.titleKey && (
+                  <div className="glimmer-toast-title">
+                    {translateKey(locale, toast.titleKey)}
+                  </div>
+                )}
+                <div className="glimmer-toast-body">
+                  {translateKey(locale, toast.messageKey, toast.params)}
+                </div>
+              </div>
+            )}
+
+            {morningNoteKey && !modalOpen && (
+              <div className="glimmer-morning-note" data-testid="morning-note-banner">
+                <div className="glimmer-morning-note-header">
+                  <span className="glimmer-morning-note-title">
+                    {t(locale, 'notes.orenTitle')}
+                  </span>
+                  <button
+                    type="button"
+                    className="glimmer-icon-close-btn"
+                    aria-label={t(locale, 'objectives.dismiss')}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      actions?.dismissMorningNote();
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+                <p className="glimmer-morning-note-body">
+                  {translateKey(locale, morningNoteKey)}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Top-Right Cozy Pastoral Dial */}
           <aside className="glimmer-hud-top-right" aria-label={t(locale, 'zones.homestead')}>
             <div className="glimmer-hud-pill">
               <div className="glimmer-hud-row">
-                <span className="glimmer-zone-badge">{t(locale, `zones.${zone}`)}</span>
+                <span className="glimmer-zone-badge" data-testid="hud-zone">
+                  {t(locale, `zones.${zone}`)}
+                </span>
                 <span className="glimmer-season-chip">
                   <SeasonGlyph season={season} />
                   <span>{t(locale, `seasons.${season}`)}</span>
@@ -123,24 +265,66 @@ export function HUD() {
               </div>
 
               <div className="glimmer-hud-row glimmer-hud-row-bottom">
-                <span className="glimmer-clock-readout">{formatClock(minuteOfDay)}</span>
+                <span className="glimmer-clock-readout" data-testid="hud-clock">
+                  {formatClock(minuteOfDay)}
+                </span>
                 <span className="glimmer-weather-chip">
                   <WeatherGlyph season={season} weather={weather} />
                   <span>{t(locale, weatherKey)}</span>
                 </span>
+                <span className="glimmer-gold-pill" data-testid="hud-gold">
+                  <span className="glimmer-coin-dot" aria-hidden="true" />
+                  <span>{gold} g</span>
+                </span>
+              </div>
+
+              <div className="glimmer-hud-row glimmer-hud-actions-row">
                 {paused && <span className="glimmer-paused-tag">{t(locale, 'hud.paused')}</span>}
                 <button
                   type="button"
                   className="glimmer-locale-btn"
-                  onClick={toggleLocale}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.playUiClick();
+                    toggleLocale();
+                  }}
                   title={t(locale, 'app.languageLabel')}
+                  data-testid="hud-lang-toggle"
                 >
                   {t(locale, 'hud.langToggle')}
+                </button>
+                <button
+                  type="button"
+                  className={`glimmer-hud-icon-btn${audioMuted ? ' is-muted' : ''}`}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.toggleMute();
+                  }}
+                  title={`${t(locale, audioMuted ? 'hud.unmute' : 'hud.mute')} (N)`}
+                  aria-label={t(locale, audioMuted ? 'hud.unmute' : 'hud.mute')}
+                  data-testid="hud-mute-btn"
+                >
+                  <SpeakerGlyph muted={audioMuted} />
+                  <span>N</span>
+                </button>
+                <button
+                  type="button"
+                  className="glimmer-hud-icon-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.togglePauseModal();
+                  }}
+                  title={`${t(locale, 'hud.pauseBtn')} (Esc)`}
+                  data-testid="hud-pause-btn"
+                >
+                  <span>{t(locale, 'hud.pauseBtn')}</span>
+                  <kbd className="glimmer-kbd-mini">Esc</kbd>
                 </button>
               </div>
             </div>
           </aside>
 
+          {/* Bottom-Left Compact Controls Hint */}
           <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
             <div className="glimmer-controls-pill">
               <span className="glimmer-control-item">
@@ -152,11 +336,138 @@ export function HUD() {
                 <span>{t(locale, 'hud.rotate')}</span>
               </span>
               <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">Shift</kbd>
-                <span>{t(locale, 'hud.stroll')}</span>
+                <kbd className="glimmer-kbd">Space</kbd>
+                <span>{t(locale, 'hud.action')}</span>
+              </span>
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">F</kbd>
+                <span>{t(locale, 'hud.interact')}</span>
               </span>
             </div>
           </div>
+
+          {/* Bottom-Center Prompt + Tooltip + 9-Slot Hotbar */}
+          <div className="glimmer-hud-bottom-center">
+            {contextualPrompt && !modalOpen && (
+              <div className="glimmer-context-prompt" data-testid="contextual-prompt">
+                <kbd className="glimmer-kbd">F</kbd>
+                <span>/</span>
+                <kbd className="glimmer-kbd">R-Click</kbd>
+                <span className="glimmer-context-prompt-label">
+                  {contextualPrompt.itemKey
+                    ? translateKey(locale, contextualPrompt.actionKey, {
+                        item: translateKey(locale, contextualPrompt.itemKey),
+                      })
+                    : translateKey(locale, contextualPrompt.actionKey)}
+                </span>
+              </div>
+            )}
+
+            {selectedStack && selectedDef && (
+              <div className="glimmer-item-tooltip" data-testid="hotbar-tooltip">
+                <span>{translateKey(locale, selectedDef.nameKey)}</span>
+                {selectedStack.quality === 1 && (
+                  <span className="glimmer-star-badge">★ {t(locale, 'hud.starQuality')}</span>
+                )}
+                {selectedDef.toolKind === 'watering_can' && (
+                  <span className="glimmer-tooltip-meta">
+                    {t(locale, 'hud.waterCan')}: {wateringCanWater}/{wateringCanMax}
+                  </span>
+                )}
+                {typeof selectedDef.edibleStamina === 'number' && selectedDef.edibleStamina > 0 && (
+                  <span className="glimmer-tooltip-meta">
+                    {translateKey(locale, 'hud.edibleHint', {
+                      stamina: selectedDef.edibleStamina,
+                    })}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <nav
+              className="glimmer-hotbar"
+              aria-label={t(locale, 'hud.slotSelect')}
+              data-testid="hotbar"
+            >
+              {Array.from({ length: 9 }, (_, index) => {
+                const stack = hotbar[index] ?? null;
+                const def = stack ? getItemDef(stack.itemId) : undefined;
+                const isSelected = index === selectedSlot;
+                const tier = resolveToolTier(def?.toolKind, toolTiers);
+                const isWateringCan = def?.toolKind === 'watering_can';
+                const waterPct =
+                  wateringCanMax > 0
+                    ? Math.max(0, Math.min(100, (wateringCanWater / wateringCanMax) * 100))
+                    : 0;
+                const showCount =
+                  stack !== null &&
+                  (stack.count > 1 ||
+                    def?.category === 'seed' ||
+                    def?.category === 'crop' ||
+                    def?.category === 'resource');
+
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}`}
+                    data-testid={`hotbar-slot-${index}`}
+                    aria-pressed={isSelected}
+                    title={def ? translateKey(locale, def.nameKey) : `${index + 1}`}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      actions?.selectHotbarSlot(index);
+                    }}
+                  >
+                    <span className="glimmer-slot-key">{index + 1}</span>
+                    {stack && (
+                      <>
+                        <ItemIcon
+                          itemId={stack.itemId}
+                          size={32}
+                          toolTier={tier}
+                          quality={stack.quality}
+                          className="glimmer-slot-icon"
+                        />
+                        {stack.quality === 1 && (
+                          <span className="glimmer-slot-star" aria-label={t(locale, 'hud.starQuality')}>
+                            ★
+                          </span>
+                        )}
+                        {showCount && <span className="glimmer-slot-count">{stack.count}</span>}
+                        {isWateringCan && (
+                          <span className="glimmer-can-meter" aria-hidden="true">
+                            <span
+                              className="glimmer-can-meter-fill"
+                              style={{ width: `${waterPct}%` }}
+                            />
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Right-Side Vertical Cozy Stamina Bar */}
+          <aside
+            className="glimmer-hud-bottom-right"
+            aria-label={t(locale, 'hud.stamina')}
+            data-testid="stamina-bar"
+          >
+            <div className="glimmer-stamina-frame">
+              <div className="glimmer-stamina-label">{t(locale, 'hud.stamina')}</div>
+              <div className="glimmer-stamina-track">
+                <div
+                  className={`glimmer-stamina-fill ${staminaLevelClass}`}
+                  style={{ height: `${staminaPct}%` }}
+                />
+              </div>
+              <div className="glimmer-stamina-val">{Math.round(stamina)}</div>
+            </div>
+          </aside>
         </>
       )}
 

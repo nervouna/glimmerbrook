@@ -1,8 +1,18 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
-import type { Season, Weather, WorldState, ZoneId } from '../sim/state';
+import { HOTBAR_SIZE, createStarterInventory } from '../sim/inventory';
+import type {
+  ItemStack,
+  Season,
+  ShippingSummary,
+  ToolTiers,
+  Weather,
+  WorldState,
+  ZoneId,
+} from '../sim/state';
 import { DAY_START_MINUTE } from '../sim/time';
+import { SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import type { QATelemetry } from './QAHarness';
 import type { CameraYawIndex } from './qaConfig';
 
@@ -10,6 +20,35 @@ export interface HoveredTileSnapshot {
   x: number;
   y: number;
   inRange: boolean;
+}
+
+export interface ActiveToast {
+  id: number;
+  messageKey: string;
+  params?: Record<string, string | number>;
+  titleKey?: string;
+}
+
+export interface ContextualPromptState {
+  actionKey: string;
+  itemKey?: string;
+}
+
+export interface GameUIActions {
+  selectHotbarSlot: (slotIndex: number) => void;
+  togglePauseModal: () => void;
+  resumeGame: () => void;
+  saveNow: () => Promise<void>;
+  saveToSlot: (slotId: SaveSlotId) => Promise<void>;
+  loadFromSlot: (slotId: SaveSlotId) => Promise<void>;
+  beginNewDay: () => Promise<void>;
+  dismissObjective: () => void;
+  dismissMorningNote: () => void;
+  toggleMute: () => void;
+  setMasterVolume: (value: number) => void;
+  setMusicVolume: (value: number) => void;
+  setSfxVolume: (value: number) => void;
+  playUiClick: () => void;
 }
 
 export interface GameUIState {
@@ -28,6 +67,35 @@ export interface GameUIState {
   qaTelemetryEnabled: boolean;
   qaTelemetry: QATelemetry | null;
 
+  gold: number;
+  stamina: number;
+  maxStamina: number;
+  selectedSlot: number;
+  hotbar: Array<ItemStack | null>;
+  toolTiers: ToolTiers;
+  wateringCanWater: number;
+  wateringCanMax: number;
+  objectiveStep: number;
+  objectiveDismissed: boolean;
+  morningNoteKey: string | null;
+  toast: ActiveToast | null;
+  contextualPrompt: ContextualPromptState | null;
+
+  pauseModalOpen: boolean;
+  dayEndLedgerOpen: boolean;
+  dayEndSummary: ShippingSummary | null;
+  dayEndPassedOut: boolean;
+
+  activeSaveSlot: SaveSlotId;
+  saveSlots: SaveSlotSummary[];
+
+  audioMuted: boolean;
+  masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
+
+  actions: GameUIActions | null;
+
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   setHudVisible: (visible: boolean) => void;
@@ -36,12 +104,57 @@ export interface GameUIState {
   setWeather: (weather: Weather) => void;
   setTime: (minuteOfDay: number) => void;
   setQATelemetry: (enabled: boolean, telemetry: QATelemetry | null) => void;
+  setActions: (actions: GameUIActions | null) => void;
+  setToast: (toast: ActiveToast | null) => void;
+  setMorningNoteKey: (key: string | null) => void;
+  setPauseModalOpen: (open: boolean) => void;
+  setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
+  setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
+  setAudioState: (audio: {
+    muted?: boolean;
+    masterVolume?: number;
+    musicVolume?: number;
+    sfxVolume?: number;
+  }) => void;
   syncFromWorld: (
     world: WorldState,
     cameraYawIndex: CameraYawIndex,
     hoveredTile: HoveredTileSnapshot | null,
     paused: boolean,
+    contextualPrompt?: ContextualPromptState | null,
   ) => void;
+}
+
+function emptySlotSummaries(): SaveSlotSummary[] {
+  return SAVE_SLOT_IDS.map((slotId) => ({ slotId, status: 'empty', meta: null }));
+}
+
+function areHotbarsEqual(
+  a: ReadonlyArray<ItemStack | null>,
+  b: ReadonlyArray<ItemStack | null>,
+): boolean {
+  if (a.length !== HOTBAR_SIZE || b.length < HOTBAR_SIZE) {
+    return false;
+  }
+  for (let i = 0; i < HOTBAR_SIZE; i += 1) {
+    const sa = a[i];
+    const sb = b[i];
+    if (sa === sb) continue;
+    if (!sa || !sb) return false;
+    if (sa.itemId !== sb.itemId || sa.count !== sb.count || sa.quality !== sb.quality) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function arePromptsEqual(
+  a: ContextualPromptState | null,
+  b: ContextualPromptState | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.actionKey === b.actionKey && a.itemKey === b.itemKey;
 }
 
 export function createGameStore() {
@@ -61,6 +174,41 @@ export function createGameStore() {
     qaTelemetryEnabled: false,
     qaTelemetry: null,
 
+    gold: 150,
+    stamina: 100,
+    maxStamina: 100,
+    selectedSlot: 0,
+    hotbar: createStarterInventory().slice(0, HOTBAR_SIZE),
+    toolTiers: {
+      hoe: 0,
+      wateringCan: 0,
+      axe: 0,
+      pickaxe: 0,
+      fishingRod: 0,
+    },
+    wateringCanWater: 24,
+    wateringCanMax: 24,
+    objectiveStep: 0,
+    objectiveDismissed: false,
+    morningNoteKey: null,
+    toast: null,
+    contextualPrompt: null,
+
+    pauseModalOpen: false,
+    dayEndLedgerOpen: false,
+    dayEndSummary: null,
+    dayEndPassedOut: false,
+
+    activeSaveSlot: 'slot-1',
+    saveSlots: emptySlotSummaries(),
+
+    audioMuted: false,
+    masterVolume: 0.85,
+    musicVolume: 0.7,
+    sfxVolume: 0.9,
+
+    actions: null,
+
     setLocale: (locale) => set({ locale }),
     toggleLocale: () =>
       set((state) => ({
@@ -77,7 +225,25 @@ export function createGameStore() {
     setTime: (minuteOfDay) => set({ minuteOfDay }),
     setQATelemetry: (qaTelemetryEnabled, qaTelemetry) =>
       set({ qaTelemetryEnabled, qaTelemetry }),
-    syncFromWorld: (world, cameraYawIndex, hoveredTile, paused) =>
+    setActions: (actions) => set({ actions }),
+    setToast: (toast) => set({ toast }),
+    setMorningNoteKey: (morningNoteKey) => set({ morningNoteKey }),
+    setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
+    setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
+      set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
+    setSaveSlots: (saveSlots, activeSlot) =>
+      set((state) => ({
+        saveSlots,
+        activeSaveSlot: activeSlot ?? state.activeSaveSlot,
+      })),
+    setAudioState: (audio) =>
+      set((state) => ({
+        audioMuted: audio.muted ?? state.audioMuted,
+        masterVolume: audio.masterVolume ?? state.masterVolume,
+        musicVolume: audio.musicVolume ?? state.musicVolume,
+        sfxVolume: audio.sfxVolume ?? state.sfxVolume,
+      })),
+    syncFromWorld: (world, cameraYawIndex, hoveredTile, paused, contextualPrompt = null) =>
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
@@ -88,6 +254,14 @@ export function createGameStore() {
             state.hoveredTile.x === hoveredTile.x &&
             state.hoveredTile.y === hoveredTile.y &&
             state.hoveredTile.inRange === hoveredTile.inRange);
+        const sameHotbar = areHotbarsEqual(state.hotbar, world.player.inventory);
+        const sameTiers =
+          state.toolTiers.hoe === world.player.toolTiers.hoe &&
+          state.toolTiers.wateringCan === world.player.toolTiers.wateringCan &&
+          state.toolTiers.axe === world.player.toolTiers.axe &&
+          state.toolTiers.pickaxe === world.player.toolTiers.pickaxe &&
+          state.toolTiers.fishingRod === world.player.toolTiers.fishingRod;
+        const samePrompt = arePromptsEqual(state.contextualPrompt, contextualPrompt);
 
         if (
           state.year === world.calendar.year &&
@@ -98,8 +272,19 @@ export function createGameStore() {
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
+          state.gold === world.player.gold &&
+          state.stamina === world.player.stamina &&
+          state.maxStamina === world.player.maxStamina &&
+          state.selectedSlot === world.player.selectedSlot &&
+          state.wateringCanWater === world.player.wateringCanWater &&
+          state.wateringCanMax === world.player.wateringCanMax &&
+          state.objectiveStep === world.objectiveStep &&
+          state.objectiveDismissed === world.objectiveDismissed &&
           sameTile &&
-          sameHover
+          sameHover &&
+          sameHotbar &&
+          sameTiers &&
+          samePrompt
         ) {
           return state;
         }
@@ -115,6 +300,19 @@ export function createGameStore() {
           cameraYawIndex,
           hoveredTile,
           paused,
+          gold: world.player.gold,
+          stamina: world.player.stamina,
+          maxStamina: world.player.maxStamina,
+          selectedSlot: world.player.selectedSlot,
+          hotbar: world.player.inventory
+            .slice(0, HOTBAR_SIZE)
+            .map((stack) => (stack ? { ...stack } : null)),
+          toolTiers: { ...world.player.toolTiers },
+          wateringCanWater: world.player.wateringCanWater,
+          wateringCanMax: world.player.wateringCanMax,
+          objectiveStep: world.objectiveStep,
+          objectiveDismissed: world.objectiveDismissed,
+          contextualPrompt,
         };
       }),
   }));

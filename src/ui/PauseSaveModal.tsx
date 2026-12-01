@@ -1,0 +1,248 @@
+import type { Locale } from '../i18n';
+import { t, translateKey } from '../i18n';
+import type { SaveSlotId } from '../game/Persistence';
+import { useGameStore } from '../game/store';
+import { formatClock } from '../sim/time';
+
+function formatSavedTime(savedAtIso: string, locale: Locale): string {
+  const date = new Date(savedAtIso);
+  if (Number.isNaN(date.getTime())) {
+    return savedAtIso;
+  }
+  return date.toLocaleString(locale === 'zh-CN' ? 'zh-CN' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function slotNumberFromId(slotId: SaveSlotId): string {
+  return slotId.replace('slot-', '');
+}
+
+export function PauseSaveModal() {
+  const open = useGameStore((s) => s.pauseModalOpen);
+  const dayEndOpen = useGameStore((s) => s.dayEndLedgerOpen);
+  const locale = useGameStore((s) => s.locale);
+  const setLocale = useGameStore((s) => s.setLocale);
+  const saveSlots = useGameStore((s) => s.saveSlots);
+  const activeSaveSlot = useGameStore((s) => s.activeSaveSlot);
+  const audioMuted = useGameStore((s) => s.audioMuted);
+  const masterVolume = useGameStore((s) => s.masterVolume);
+  const musicVolume = useGameStore((s) => s.musicVolume);
+  const sfxVolume = useGameStore((s) => s.sfxVolume);
+  const actions = useGameStore((s) => s.actions);
+
+  if (!open || dayEndOpen) {
+    return null;
+  }
+
+  return (
+    <div
+      className="glimmer-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="glimmer-pause-title"
+      data-testid="pause-save-modal"
+    >
+      <div className="glimmer-wood-frame glimmer-pause-card">
+        <header className="glimmer-pause-header">
+          <h2 id="glimmer-pause-title" className="glimmer-pause-title">
+            {t(locale, 'pause.title')}
+          </h2>
+          <div className="glimmer-pause-top-actions">
+            <button
+              type="button"
+              className="glimmer-primary-btn glimmer-btn-compact"
+              data-testid="pause-save-now"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                void actions?.saveNow();
+              }}
+            >
+              {t(locale, 'pause.saveNow')}
+            </button>
+            <button
+              type="button"
+              className="glimmer-secondary-btn glimmer-btn-compact"
+              data-testid="pause-resume"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                actions?.resumeGame();
+              }}
+            >
+              {t(locale, 'pause.resume')}
+            </button>
+          </div>
+        </header>
+
+        <section className="glimmer-pause-section">
+          <h3 className="glimmer-section-heading">{t(locale, 'pause.slotsSection')}</h3>
+          <div className="glimmer-slots-list">
+            {saveSlots.map((slot) => {
+              const isActive = slot.slotId === activeSaveSlot;
+              const slotNum = slotNumberFromId(slot.slotId);
+              const title = translateKey(locale, 'pause.slotLabel', { slot: slotNum });
+
+              return (
+                <div
+                  key={slot.slotId}
+                  className={`glimmer-slot-card${isActive ? ' is-active' : ''}`}
+                  data-testid={`save-slot-${slot.slotId}`}
+                >
+                  <div className="glimmer-slot-info">
+                    <div className="glimmer-slot-title-row">
+                      <span className="glimmer-slot-name">{title}</span>
+                      {isActive && (
+                        <span className="glimmer-tag-gold">{t(locale, 'pause.activeBadge')}</span>
+                      )}
+                      {slot.status === 'valid' && (
+                        <span className="glimmer-tag-neutral">
+                          {t(locale, slot.meta.isMidDay ? 'pause.midDayBadge' : 'pause.morningBadge')}
+                        </span>
+                      )}
+                      {slot.status === 'corrupt' && (
+                        <span className="glimmer-badge-alert">{t(locale, 'pause.corruptSlot')}</span>
+                      )}
+                    </div>
+
+                    {slot.status === 'valid' ? (
+                      <div className="glimmer-slot-meta">
+                        <span>
+                          {translateKey(locale, `seasons.${slot.meta.season}`)}{' '}
+                          {translateKey(locale, 'hud.dayLabel', { day: slot.meta.day })}
+                        </span>
+                        <span>{formatClock(slot.meta.minuteOfDay)}</span>
+                        <span className="glimmer-gold-text">{slot.meta.gold} g</span>
+                        <span>{translateKey(locale, `zones.${slot.meta.activeZone}`)}</span>
+                        <span className="glimmer-slot-time">
+                          {formatSavedTime(slot.meta.savedAtIso, locale)}
+                        </span>
+                      </div>
+                    ) : slot.status === 'empty' ? (
+                      <div className="glimmer-slot-empty">{t(locale, 'pause.emptySlot')}</div>
+                    ) : (
+                      <div className="glimmer-slot-empty">{slot.error}</div>
+                    )}
+                  </div>
+
+                  <div className="glimmer-slot-actions">
+                    <button
+                      type="button"
+                      className="glimmer-secondary-btn glimmer-btn-xs"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        void actions?.saveToSlot(slot.slotId);
+                      }}
+                    >
+                      {t(locale, 'pause.saveToSlot')}
+                    </button>
+                    <button
+                      type="button"
+                      className="glimmer-secondary-btn glimmer-btn-xs"
+                      disabled={slot.status !== 'valid'}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        void actions?.loadFromSlot(slot.slotId);
+                      }}
+                    >
+                      {t(locale, 'pause.loadSlot')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <div className="glimmer-pause-bottom-grid">
+          <section className="glimmer-pause-section">
+            <div className="glimmer-section-header-row">
+              <h3 className="glimmer-section-heading">{t(locale, 'pause.audioSection')}</h3>
+              <button
+                type="button"
+                className={`glimmer-pill-toggle${audioMuted ? ' is-muted' : ''}`}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.toggleMute();
+                }}
+              >
+                {t(locale, 'pause.muteToggle')} ({t(locale, audioMuted ? 'pause.mutedOn' : 'pause.mutedOff')})
+              </button>
+            </div>
+
+            <div className="glimmer-slider-list">
+              <label className="glimmer-slider-row">
+                <span>{t(locale, 'pause.masterVolume')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={masterVolume}
+                  onChange={(e) => actions?.setMasterVolume(Number(e.target.value))}
+                />
+                <span className="glimmer-slider-val">{Math.round(masterVolume * 100)}%</span>
+              </label>
+
+              <label className="glimmer-slider-row">
+                <span>{t(locale, 'pause.musicVolume')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={musicVolume}
+                  onChange={(e) => actions?.setMusicVolume(Number(e.target.value))}
+                />
+                <span className="glimmer-slider-val">{Math.round(musicVolume * 100)}%</span>
+              </label>
+
+              <label className="glimmer-slider-row">
+                <span>{t(locale, 'pause.sfxVolume')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={sfxVolume}
+                  onChange={(e) => actions?.setSfxVolume(Number(e.target.value))}
+                />
+                <span className="glimmer-slider-val">{Math.round(sfxVolume * 100)}%</span>
+              </label>
+            </div>
+          </section>
+
+          <section className="glimmer-pause-section">
+            <h3 className="glimmer-section-heading">{t(locale, 'pause.languageSection')}</h3>
+            <div className="glimmer-lang-grid">
+              <button
+                type="button"
+                className={`glimmer-lang-option${locale === 'zh-CN' ? ' is-selected' : ''}`}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.playUiClick();
+                  setLocale('zh-CN');
+                }}
+              >
+                简体中文
+              </button>
+              <button
+                type="button"
+                className={`glimmer-lang-option${locale === 'en' ? ' is-selected' : ''}`}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.playUiClick();
+                  setLocale('en');
+                }}
+              >
+                English
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

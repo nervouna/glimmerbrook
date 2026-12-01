@@ -106,6 +106,32 @@ function spendStaminaAndCheckPassOut(world: WorldState, amount: number, events: 
   }
 }
 
+export function refillWateringCan(
+  world: WorldState,
+  targetX: number,
+  targetY: number,
+): SimActionResult {
+  if (!isWithinToolReach(world.player, targetX, targetY)) {
+    return { changed: false, events: [], toastKey: 'toasts.outOfReach' };
+  }
+  const zone = getActiveZone(world);
+  world.player.wateringCanMax = getWateringCanCapacity(world.player.toolTiers.wateringCan);
+  world.player.wateringCanWater = world.player.wateringCanMax;
+  return {
+    changed: true,
+    events: [
+      {
+        type: 'WATERING_CAN_REFILLED',
+        zone: zone.id,
+        x: targetX,
+        y: targetY,
+        amount: world.player.wateringCanWater,
+        max: world.player.wateringCanMax,
+      },
+    ],
+  };
+}
+
 function isRockKind(kind: string): kind is RockKind {
   return kind === 'stone' || kind === 'coal_rock' || kind === 'copper_ore' || kind === 'gold_ore';
 }
@@ -187,19 +213,12 @@ export function useToolOnTile(
     world.player.wateringCanMax = getWateringCanCapacity(tier);
 
     if (targetTile?.ground === 'water' || isStoneWellTile(zone, targetX, targetY)) {
-      world.player.wateringCanWater = world.player.wateringCanMax;
+      const refilled = refillWateringCan(world, targetX, targetY);
       return {
-        changed: true,
+        changed: refilled.changed,
         events: [
           { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
-          {
-            type: 'WATERING_CAN_REFILLED',
-            zone: zone.id,
-            x: targetX,
-            y: targetY,
-            amount: world.player.wateringCanWater,
-            max: world.player.wateringCanMax,
-          },
+          ...refilled.events,
         ],
       };
     }

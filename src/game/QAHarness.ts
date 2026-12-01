@@ -1,5 +1,6 @@
 import type { Locale } from '../i18n';
-import type { Season, Weather } from '../sim/state';
+import type { Season, Weather, ZoneId } from '../sim/state';
+import type { SaveSlotId } from './Persistence';
 import {
   type CameraYawIndex,
   type ParsedQAQuery,
@@ -20,6 +21,10 @@ export interface QATelemetry {
   minuteOfDay: number;
   season: Season;
   weather: Weather;
+  activeZone: ZoneId;
+  gold: number;
+  stamina: number;
+  selectedSlot: number;
   lowResWidth: number;
   lowResHeight: number;
 }
@@ -35,6 +40,10 @@ export interface QAHarnessBridge {
   setHudVisible(visible: boolean): void;
   setLocale(locale: Locale): void;
   applyPreset(name: QAPresetName): void;
+  triggerSleep(passedOut?: boolean): void;
+  enterZone(zoneId: ZoneId): void;
+  saveToSlot(slotId: SaveSlotId): Promise<boolean>;
+  loadFromSlot(slotId: SaveSlotId): Promise<boolean>;
   getTelemetry(): QATelemetry;
 }
 
@@ -143,6 +152,22 @@ export class QAHarness implements QAHarnessBridge {
     const preset = QA_PRESETS[name];
     if (!preset) return;
     this.host.applyPreset(name);
+  }
+
+  triggerSleep(passedOut = false): void {
+    this.host.triggerSleep(passedOut);
+  }
+
+  enterZone(zoneId: ZoneId): void {
+    this.host.enterZone(zoneId);
+  }
+
+  saveToSlot(slotId: SaveSlotId): Promise<boolean> {
+    return this.host.saveToSlot(slotId);
+  }
+
+  loadFromSlot(slotId: SaveSlotId): Promise<boolean> {
+    return this.host.loadFromSlot(slotId);
   }
 
   getTelemetry(): QATelemetry {

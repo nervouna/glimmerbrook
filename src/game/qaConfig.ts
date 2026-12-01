@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n';
-import type { Season, Weather } from '../sim/state';
+import type { Season, Weather, ZoneId } from '../sim/state';
 import { DAYS_PER_SEASON, MINUTES_PER_DAY } from '../sim/time';
 
 export type QAPresetName =
@@ -9,7 +9,10 @@ export type QAPresetName =
   | 'rainy_night'
   | 'lantern_night'
   | 'winter_snow'
-  | 'occlusion_test';
+  | 'occlusion_test'
+  | 'farming_showcase'
+  | 'farmhouse_interior'
+  | 'ledger_preview';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -19,6 +22,7 @@ export interface QAPresetConfig {
   day: number;
   minuteOfDay: number;
   weather: Weather;
+  activeZone?: ZoneId;
   cameraYawIndex: CameraYawIndex;
   playerPosition: { x: number; z: number };
   paused: boolean;
@@ -93,6 +97,39 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     weather: 'sunny',
     cameraYawIndex: 0,
     playerPosition: { x: 17.5, z: 1.55 },
+    paused: true,
+  },
+  farming_showcase: {
+    name: 'farming_showcase',
+    season: 'spring',
+    day: 4,
+    minuteOfDay: 570,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: true,
+  },
+  farmhouse_interior: {
+    name: 'farmhouse_interior',
+    season: 'spring',
+    day: 4,
+    minuteOfDay: 1230,
+    weather: 'sunny',
+    activeZone: 'farmhouse',
+    cameraYawIndex: 0,
+    playerPosition: { x: 6.0, z: 6.2 },
+    paused: true,
+  },
+  ledger_preview: {
+    name: 'ledger_preview',
+    season: 'spring',
+    day: 5,
+    minuteOfDay: 360,
+    weather: 'sunny',
+    activeZone: 'farmhouse',
+    cameraYawIndex: 0,
+    playerPosition: { x: 5.5, z: 4.5 },
     paused: true,
   },
 };
