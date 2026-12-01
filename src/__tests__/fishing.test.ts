@@ -18,7 +18,9 @@ import {
   BITE_HOOK_WINDOW_SEC,
   CAST_DURATION_SEC,
   FISHING_STAMINA_COST,
+  REEL_DRAIN_PER_SEC,
   REEL_INITIAL_PROGRESS,
+  REEL_PERFECT_GRACE_SEC,
   beginFishingCharge,
   canCastFishingRod,
   cancelFishing,
@@ -32,6 +34,12 @@ import {
   setFishingReelInput,
   stepFishing,
 } from '../sim/fishing';
+import {
+  FISHING_ASSIST_BAR_BONUS,
+  FISHING_ASSIST_BITE_WINDOW_SEC,
+  FISHING_ASSIST_DRAIN_SCALE,
+  FISHING_ASSIST_MAX_BAR_HEIGHT,
+} from '../sim/accessibility';
 import { createInitialWorldState, ensureZone } from '../sim/grid';
 import { selectHotbarSlot } from '../sim/inventory';
 import type { Season, Weather, ZoneId } from '../sim/state';
@@ -300,6 +308,110 @@ describe('pure fishing state machine, cast validation, tension physics & Star qu
     expect(getFishingCatchBarHeight(0)).toBeCloseTo(BASIC_CATCH_BAR_HEIGHT, 6);
     expect(getFishingCatchBarHeight(1)).toBeCloseTo(ARTISAN_CATCH_BAR_HEIGHT, 6);
     expect(getFishingCatchBarHeight(1)).toBeCloseTo(BASIC_CATCH_BAR_HEIGHT * 1.3, 6);
+  });
+
+  it('expands catch bar, lengthens bite window to 2.0s, slows drain, and calms fish volatility when Fishing Assist is enabled', () => {
+    expect(getFishingCatchBarHeight(0, 0, false)).toBeCloseTo(BASIC_CATCH_BAR_HEIGHT, 6);
+    expect(getFishingCatchBarHeight(0, 0, true)).toBeCloseTo(
+      BASIC_CATCH_BAR_HEIGHT + FISHING_ASSIST_BAR_BONUS,
+      6,
+    );
+    expect(getFishingCatchBarHeight(1, 0.3, true)).toBeCloseTo(FISHING_ASSIST_MAX_BAR_HEIGHT, 6);
+
+    const world = createInitialWorldState(2026);
+    ensureZone(world, 'riverbank');
+    world.activeZone = 'riverbank';
+    world.player.x = 16;
+    world.player.y = 12;
+    world.player.subX = 16.5;
+    world.player.subY = 12.5;
+    world.player.facing = 'east';
+    selectHotbarSlot(world.player, 5);
+
+    // Bite window expands to 2.0s with assist=true while default stays 1.2s
+    const normalState = createFishingState();
+    beginFishingCharge(normalState, world, 17, 12);
+    releaseFishingCast(normalState, world);
+    advanceFishingSeconds(normalState, world, CAST_DURATION_SEC + 0.02);
+    for (let i = 0; i < 120 && normalState.phase === 'waiting_bite'; i += 1) {
+      stepFishing(normalState, world, 0.05, false);
+    }
+    expect(normalState.phase).toBe('bite_alert');
+    expect(normalState.biteWindowRemaining).toBeCloseTo(BITE_HOOK_WINDOW_SEC, 4);
+
+    const assistState = createFishingState();
+    beginFishingCharge(assistState, world, 17, 12);
+    releaseFishingCast(assistState, world);
+    advanceFishingSeconds(assistState, world, CAST_DURATION_SEC + 0.02);
+    for (let i = 0; i < 120 && assistState.phase === 'waiting_bite'; i += 1) {
+      stepFishing(assistState, world, 0.05, true);
+    }
+    expect(assistState.phase).toBe('bite_alert');
+    expect(assistState.biteWindowRemaining).toBeCloseTo(FISHING_ASSIST_BITE_WINDOW_SEC, 4);
+
+    // At 1.5s into bite_alert, normal misses while assist is still hookable
+    stepFishing(normalState, world, 1.5, false);
+    stepFishing(assistState, world, 1.5, true);
+    expect(normalState.phase).toBe('escaped');
+    expect(assistState.phase).toBe('bite_alert');
+
+    // Hook with assist -> wider bar, slower drain, calmer fish movement
+    hookBitingFish(assistState, world, true);
+    expect(assistState.barHeight).toBeCloseTo(BASIC_CATCH_BAR_HEIGHT + FISHING_ASSIST_BAR_BONUS, 6);
+
+    // Compare drain rate over 0.2s past perfect grace buffer
+    const drainNormal = createFishingState();
+    drainNormal.phase = 'reeling';
+    drainNormal.hookedFishId = 'glimmer_sturgeon';
+    drainNormal.barPos = 0;
+    drainNormal.barHeight = BASIC_CATCH_BAR_HEIGHT;
+    drainNormal.fishPos = 0.95;
+    drainNormal.outsideGraceRemaining = 0;
+    drainNormal.progress = 0.5;
+    stepFishing(drainNormal, world, 0.2, false);
+
+    const drainAssist = createFishingState();
+    drainAssist.phase = 'reeling';
+    drainAssist.hookedFishId = 'glimmer_sturgeon';
+    drainAssist.barPos = 0;
+    drainAssist.barHeight = BASIC_CATCH_BAR_HEIGHT;
+    drainAssist.fishPos = 0.95;
+    drainAssist.outsideGraceRemaining = 0;
+    drainAssist.progress = 0.5;
+    stepFishing(drainAssist, world, 0.2, true);
+
+    const normalLoss = 0.5 - drainNormal.progress;
+    const assistLoss = 0.5 - drainAssist.progress;
+    expect(normalLoss).toBeCloseTo(REEL_DRAIN_PER_SEC * 0.2, 4);
+    expect(assistLoss).toBeCloseTo(REEL_DRAIN_PER_SEC * FISHING_ASSIST_DRAIN_SCALE * 0.2, 4);
+    expect(assistLoss).toBeLessThan(normalLoss);
+
+    // Compare fish volatility (total path traveled over 3 seconds for flagship fish)
+    const volNormal = createFishingState();
+    volNormal.phase = 'reeling';
+    volNormal.hookedFishId = 'glimmer_sturgeon';
+    volNormal.outsideGraceRemaining = REEL_PERFECT_GRACE_SEC;
+    volNormal.progress = 0.5;
+
+    const volAssist = createFishingState();
+    volAssist.phase = 'reeling';
+    volAssist.hookedFishId = 'glimmer_sturgeon';
+    volAssist.outsideGraceRemaining = REEL_PERFECT_GRACE_SEC;
+    volAssist.progress = 0.5;
+
+    let normalTravel = 0;
+    let assistTravel = 0;
+    for (let i = 0; i < 60; i += 1) {
+      volNormal.progress = 0.5;
+      volAssist.progress = 0.5;
+      const prevN = volNormal.fishPos;
+      const prevA = volAssist.fishPos;
+      stepFishing(volNormal, world, 0.05, false);
+      stepFishing(volAssist, world, 0.05, true);
+      normalTravel += Math.abs(volNormal.fishPos - prevN);
+      assistTravel += Math.abs(volAssist.fishPos - prevA);
+    }
+    expect(assistTravel).toBeLessThan(normalTravel);
   });
 
   it('transitions cast -> waiting_bite -> bite_alert -> reeling -> caught (Perfect Catch Star upgrade)', () => {

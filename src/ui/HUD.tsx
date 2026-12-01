@@ -15,6 +15,7 @@ import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/st
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
 import { getBuffBadgeToneClass } from './KitchenModal';
+import { detectCoarsePointerEnvironment, shouldShowTouchControls } from './TouchControls';
 import { shouldShowOnboardingPill } from './uiHelpers';
 
 export function QATelemetryBadge({
@@ -358,6 +359,7 @@ export function HUD() {
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
+  const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
@@ -409,6 +411,12 @@ export function HUD() {
     festivalModalOpen ||
     dialogueOpen ||
     sleepConfirmOpen;
+  const hideBottomLeftLegend = shouldShowTouchControls({
+    mode: touchControlsMode,
+    coarsePointer: detectCoarsePointerEnvironment(),
+    hudVisible: showGameplayHud,
+    blockingOverlayOpen: modalOpen,
+  });
 
   return (
     <>
@@ -619,6 +627,7 @@ export function HUD() {
           </aside>
 
           {/* Bottom-Left Compact Controls Hint */}
+          {!hideBottomLeftLegend && (
           <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
             {controlsExpanded ? (
               <div className="glimmer-controls-pill" data-testid="controls-legend">
@@ -686,6 +695,7 @@ export function HUD() {
               </button>
             )}
           </div>
+          )}
 
           {/* Bottom-Center Prompt + Tooltip + 9-Slot Hotbar */}
           <div className="glimmer-hud-bottom-center">

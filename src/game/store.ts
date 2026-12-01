@@ -4,6 +4,11 @@ import type { FishId } from '../content/fish';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import type { FestivalWishId } from '../content/festivals';
+import {
+  type AccessibilitySettings,
+  DEFAULT_ACCESSIBILITY_SETTINGS,
+  normalizeAccessibilitySettings,
+} from '../sim/accessibility';
 import type { FestivalParticipationResult } from '../sim/festivals';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
@@ -206,6 +211,12 @@ export interface GameUIActions {
   selectCavernElevatorFloor: (floor: number) => void;
   exitCavernToQuarry: () => void;
   crackSmithyGeode: () => void;
+  setAccessibilitySettings: (patch: Partial<AccessibilitySettings>) => void;
+  setVirtualMoveVector: (x: number, y: number, isStrolling?: boolean) => void;
+  triggerVirtualPrimaryDown: () => void;
+  triggerVirtualPrimaryUp: () => void;
+  triggerVirtualSecondary: () => void;
+  triggerVirtualGift: () => void;
 }
 
 export interface GameUIState {
@@ -311,6 +322,10 @@ export interface GameUIState {
   musicVolume: number;
   sfxVolume: number;
 
+  accessibility: AccessibilitySettings;
+  gamepadConnected: boolean;
+  gamepadName: string | null;
+
   actions: GameUIActions | null;
 
   setLocale: (locale: Locale) => void;
@@ -358,6 +373,8 @@ export interface GameUIState {
     musicVolume?: number;
     sfxVolume?: number;
   }) => void;
+  setAccessibility: (accessibility: AccessibilitySettings) => void;
+  setGamepadStatus: (connected: boolean, name: string | null) => void;
   syncFromWorld: (
     world: WorldState,
     cameraYawIndex: CameraYawIndex,
@@ -692,6 +709,10 @@ export function createGameStore() {
     musicVolume: 0.7,
     sfxVolume: 0.9,
 
+    accessibility: { ...DEFAULT_ACCESSIBILITY_SETTINGS },
+    gamepadConnected: false,
+    gamepadName: null,
+
     actions: null,
 
     setLocale: (locale) => set({ locale }),
@@ -777,6 +798,15 @@ export function createGameStore() {
         musicVolume: audio.musicVolume ?? state.musicVolume,
         sfxVolume: audio.sfxVolume ?? state.sfxVolume,
       })),
+    setAccessibility: (accessibility) =>
+      set({ accessibility: normalizeAccessibilitySettings(accessibility) }),
+    setGamepadStatus: (gamepadConnected, gamepadName) =>
+      set((state) => {
+        if (state.gamepadConnected === gamepadConnected && state.gamepadName === gamepadName) {
+          return state;
+        }
+        return { gamepadConnected, gamepadName };
+      }),
     syncFromWorld: (world, cameraYawIndex, hoveredTile, paused, contextualPrompt = null) =>
       set((state) => {
         const sameTile =

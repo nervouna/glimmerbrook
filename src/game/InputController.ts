@@ -51,6 +51,10 @@ export class InputController {
   private pointerClientY: number | null = null;
   private pointerPrimaryHeld = false;
   private spacePrimaryHeld = false;
+  private virtualPrimaryHeld = false;
+  private virtualMoveX = 0;
+  private virtualMoveY = 0;
+  private virtualStrolling: boolean | undefined = undefined;
   private disposed = false;
 
   constructor(domElement: HTMLElement, cameraRig: CameraRig, callbacks: InputCallbacks = {}) {
@@ -72,6 +76,9 @@ export class InputController {
 
   clearHeldKeys(): void {
     this.heldKeys.clear();
+    this.virtualMoveX = 0;
+    this.virtualMoveY = 0;
+    this.virtualStrolling = undefined;
     if (this.pointerPrimaryHeld) {
       this.pointerPrimaryHeld = false;
       this.callbacks.onPrimaryRelease?.('pointer');
@@ -80,6 +87,72 @@ export class InputController {
       this.spacePrimaryHeld = false;
       this.callbacks.onPrimaryRelease?.('keyboard');
     }
+    if (this.virtualPrimaryHeld) {
+      this.virtualPrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('keyboard');
+    }
+  }
+
+  setVirtualMoveVector(x: number, y: number, isStrolling?: boolean): void {
+    this.virtualMoveX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
+    this.virtualMoveY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
+    this.virtualStrolling = isStrolling;
+  }
+
+  triggerVirtualPrimaryDown(): void {
+    if (this.callbacks.isTitleScreenOpen?.()) {
+      return;
+    }
+    if (this.callbacks.isArrivalLetterOpen?.()) {
+      this.callbacks.onDismissArrivalLetter?.();
+      return;
+    }
+    if (this.callbacks.isPhotoModeOpen?.()) {
+      return;
+    }
+    if (this.callbacks.isDialogueOpen?.()) {
+      this.callbacks.onDialogueAdvance?.();
+      return;
+    }
+    if (this.callbacks.isPaused?.()) {
+      return;
+    }
+    this.virtualPrimaryHeld = true;
+    this.callbacks.onPrimaryAction?.(false, 'keyboard');
+  }
+
+  triggerVirtualPrimaryUp(): void {
+    if (this.virtualPrimaryHeld) {
+      this.virtualPrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('keyboard');
+    }
+  }
+
+  triggerVirtualSecondary(): void {
+    if (
+      this.callbacks.isTitleScreenOpen?.() ||
+      this.callbacks.isArrivalLetterOpen?.() ||
+      this.callbacks.isPhotoModeOpen?.() ||
+      this.callbacks.isDialogueOpen?.() ||
+      this.callbacks.isPaused?.()
+    ) {
+      return;
+    }
+    this.callbacks.onSecondaryInteract?.(false);
+  }
+
+  triggerVirtualGift(): void {
+    if (
+      this.callbacks.isTitleScreenOpen?.() ||
+      this.callbacks.isArrivalLetterOpen?.() ||
+      this.callbacks.isPhotoModeOpen?.()
+    ) {
+      return;
+    }
+    if (!this.callbacks.isDialogueOpen?.() && this.callbacks.isPaused?.()) {
+      return;
+    }
+    this.callbacks.onGiftNpc?.();
   }
 
   getMovementVelocity(): { vx: number; vz: number; isStrolling: boolean } {
@@ -95,9 +168,18 @@ export class InputController {
     if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) inputX += 1;
     if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) inputX -= 1;
 
-    const isStrolling = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight');
-    if (inputX === 0 && inputY === 0) {
-      return { vx: 0, vz: 0, isStrolling };
+    const keyboardActive = inputX !== 0 || inputY !== 0;
+    const keyboardStroll = this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight');
+
+    let isStrolling = keyboardStroll;
+    if (!keyboardActive) {
+      const virtualMag = Math.hypot(this.virtualMoveX, this.virtualMoveY);
+      if (virtualMag <= 1e-4) {
+        return { vx: 0, vz: 0, isStrolling };
+      }
+      inputX = this.virtualMoveX;
+      inputY = this.virtualMoveY;
+      isStrolling = this.virtualStrolling ?? virtualMag < 0.55;
     }
 
     const { forward, right } = this.cameraRig.getMovementAxes(true);

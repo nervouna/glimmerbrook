@@ -1,4 +1,5 @@
 import type { Locale } from '../i18n';
+import type { AccessibilitySettings } from '../sim/accessibility';
 import type { NpcExpression, NpcId, Quality, Season, Weather, ZoneId } from '../sim/state';
 import type { SaveSlotId } from './Persistence';
 import type { JournalTabKind } from './store';
@@ -66,6 +67,7 @@ export interface QAHarnessBridge {
   openArrivalLetter(): void;
   exportSaveJson(): string;
   importSaveJson(rawJson: string): Promise<{ ok: boolean; error?: string }>;
+  setAccessibilitySettings(patch: Partial<AccessibilitySettings>): void;
   getTelemetry(): QATelemetry;
 }
 
@@ -107,6 +109,24 @@ export class QAHarness implements QAHarnessBridge {
       return parsed;
     }
 
+    if (parsed.a11y === true) {
+      this.setAccessibilitySettings({
+        fontScale: 'large',
+        highContrast: true,
+        fishingAssist: true,
+      });
+    } else if (parsed.a11y === false) {
+      this.setAccessibilitySettings({
+        fontScale: 'normal',
+        highContrast: false,
+        fishingAssist: false,
+      });
+    }
+    if (parsed.touch === true) {
+      this.setAccessibilitySettings({ touchControlsMode: 'on' });
+    } else if (parsed.touch === false) {
+      this.setAccessibilitySettings({ touchControlsMode: 'off' });
+    }
     if (parsed.preset) {
       this.applyPreset(parsed.preset);
     }
@@ -269,6 +289,10 @@ export class QAHarness implements QAHarnessBridge {
 
   importSaveJson(rawJson: string): Promise<{ ok: boolean; error?: string }> {
     return this.host.importSaveJson(rawJson);
+  }
+
+  setAccessibilitySettings(patch: Partial<AccessibilitySettings>): void {
+    this.host.setAccessibilitySettings(patch);
   }
 
   getTelemetry(): QATelemetry {

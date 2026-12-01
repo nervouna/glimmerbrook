@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
+import { useGameStore } from './game/store';
 import { ConnectedArrivalLetterModal } from './ui/ArrivalLetterModal';
 import { ConnectedBulletinModal } from './ui/BulletinModal';
 import { ConnectedCavernElevatorModal } from './ui/CavernElevatorModal';
@@ -19,11 +20,13 @@ import { ConnectedPhotoModeOverlay } from './ui/PhotoModeOverlay';
 import { ConnectedRestorationModal } from './ui/RestorationModal';
 import { ConnectedShopModal } from './ui/ShopModal';
 import { ConnectedTitleDiorama } from './ui/TitleDiorama';
+import { ConnectedTouchControls } from './ui/TouchControls';
 import { ConnectedWindmillModal } from './ui/WindmillModal';
 import { ConnectedWorldMapModal } from './ui/WorldMapModal';
 
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const accessibility = useGameStore((s) => s.accessibility);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -39,10 +42,14 @@ export function App() {
     <div
       className="glimmer-viewport"
       data-testid="glimmer-app"
+      data-font-scale={accessibility.fontScale}
+      data-high-contrast={accessibility.highContrast ? 'true' : 'false'}
+      data-reduced-motion={accessibility.reducedMotion ? 'true' : 'false'}
       style={{ backgroundColor: PALETTE.nightAmbient }}
     >
       <div ref={mountRef} id="glimmer-canvas-mount" className="glimmer-canvas-mount" />
       <HUD />
+      <ConnectedTouchControls />
       <ConnectedTitleDiorama />
       <ConnectedArrivalLetterModal />
       <ConnectedPhotoModeOverlay />

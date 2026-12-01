@@ -108,6 +108,7 @@ export class CameraRig {
   private shakeDuration = 0;
   private shakeRemaining = 0;
   private shakeAmplitude = 0;
+  private shakeScale = 1;
   private readonly shakeDir = new THREE.Vector3(1, 0, 0);
   private readonly shakeOffset = new THREE.Vector3(0, 0, 0);
 
@@ -319,14 +320,27 @@ export class CameraRig {
     this.applyPose();
   }
 
+  setShakeScale(scale: number): void {
+    this.shakeScale = Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 1;
+    if (this.shakeScale <= 1e-6) {
+      this.shakeRemaining = 0;
+      this.shakeAmplitude = 0;
+      this.shakeOffset.set(0, 0, 0);
+    }
+  }
+
   triggerShake(dirX: number, dirZ: number, amplitude = 0.08, durationSec = 0.14): void {
+    const scaledAmplitude = Math.max(0, amplitude) * this.shakeScale;
+    if (scaledAmplitude <= 1e-6) {
+      return;
+    }
     this.shakeDir.set(dirX, 0, dirZ);
     if (this.shakeDir.lengthSq() < 1e-6) {
       this.shakeDir.set(1, 0, 0);
     } else {
       this.shakeDir.normalize();
     }
-    this.shakeAmplitude = Math.max(0, amplitude);
+    this.shakeAmplitude = scaledAmplitude;
     this.shakeDuration = Math.max(0.01, durationSec);
     this.shakeRemaining = this.shakeDuration;
   }

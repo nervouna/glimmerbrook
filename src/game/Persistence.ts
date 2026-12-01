@@ -1,9 +1,16 @@
+import {
+  type AccessibilitySettings,
+  DEFAULT_ACCESSIBILITY_SETTINGS,
+  deserializeAccessibilitySettings,
+  serializeAccessibilitySettings,
+} from '../sim/accessibility';
 import { SaveValidationError, deserializeSave, serializeSave } from '../sim/save';
 import type { SaveData, Season, WorldState, ZoneId } from '../sim/state';
 import { DAY_START_MINUTE } from '../sim/time';
 
 export const SAVE_DB_NAME = 'glimmerbrook_saves_v1';
 export const SAVE_STORE_NAME = 'slots';
+export const ACCESSIBILITY_STORAGE_KEY = 'glimmerbrook_a11y_v1';
 export const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'] as const;
 export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
 
@@ -326,6 +333,33 @@ export class PersistenceDriver {
     }
 
     return { ok: true, slotId, meta: writeRes.meta, saveData };
+  }
+
+  saveAccessibilitySettings(settings: AccessibilitySettings): boolean {
+    if (!this.fallbackStorage) {
+      return false;
+    }
+    try {
+      this.fallbackStorage.setItem(
+        ACCESSIBILITY_STORAGE_KEY,
+        serializeAccessibilitySettings(settings),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  loadAccessibilitySettings(): AccessibilitySettings {
+    if (!this.fallbackStorage) {
+      return { ...DEFAULT_ACCESSIBILITY_SETTINGS };
+    }
+    try {
+      const raw = this.fallbackStorage.getItem(ACCESSIBILITY_STORAGE_KEY);
+      return deserializeAccessibilitySettings(raw);
+    } catch {
+      return { ...DEFAULT_ACCESSIBILITY_SETTINGS };
+    }
   }
 
   private removeFallbackRecord(slotId: SaveSlotId): void {

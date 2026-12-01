@@ -390,13 +390,38 @@ describe('M8-C UI/UX integrity', () => {
       expect(simShouldConfirmBedSleep).toBe(shouldConfirmBedSleep);
 
       const fs = await loadNodeFs();
-      const gameFiles = ['GameApp.ts', 'store.ts', 'InputController.ts', 'Persistence.ts', 'QAHarness.ts'];
+      const gameFiles = ['GameApp.ts', 'store.ts', 'InputController.ts', 'GamepadController.ts', 'Persistence.ts', 'QAHarness.ts'];
       for (const fileName of gameFiles) {
         const source = fs.readFileSync(new URL(`../game/${fileName}`, import.meta.url), 'utf8');
         expect(source, `${fileName} must not import from ui/`).not.toMatch(
           /from\s+['"][^'"]*\/ui\//,
         );
       }
+    });
+  });
+
+  describe('M11-B Smithy alignment, accessibility CSS & root attributes', () => {
+    it('keeps Smithy header and Valley Commission badges cleanly right-aligned on desktop', async () => {
+      const fs = await loadNodeFs();
+      const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+      expect(extractCssRuleBlock(css, '.glimmer-shop-keeper')).toMatch(/flex:\s*1\b/);
+      expect(extractCssRuleBlock(css, '.glimmer-shop-header-right')).toMatch(/margin-left:\s*auto/);
+      expect(extractCssRuleBlock(css, '.glimmer-shop-header-right')).toMatch(/flex-shrink:\s*0/);
+      expect(extractCssRuleBlock(css, '.glimmer-shop-item-info')).toMatch(/flex:\s*1\b/);
+      expect(extractCssRuleBlock(css, '.glimmer-shop-row-actions')).toMatch(/margin-left:\s*auto/);
+      expect(extractCssRuleBlock(css, '.glimmer-shop-row-actions')).toMatch(/flex-shrink:\s*0/);
+    });
+
+    it('defines --glimmer-font-scale, high-contrast, and reduced-motion rules in index.css', async () => {
+      const fs = await loadNodeFs();
+      const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+      expect(css).toContain('--glimmer-font-scale');
+      expect(css).toContain('[data-font-scale=\'large\']');
+      expect(css).toContain('[data-font-scale=\'xlarge\']');
+      expect(css).toContain('[data-high-contrast=\'true\']');
+      expect(css).toContain('[data-reduced-motion=\'true\']');
     });
   });
 });
