@@ -10,6 +10,7 @@ import {
 } from '../sim/restoration';
 import type { ItemStack, ShrineOfferingsState, ShrinePillarId } from '../sim/state';
 import { ItemIcon } from './ItemIcon';
+import { getRestorationStageBadge } from './uiHelpers';
 
 export interface RestorationModalProps {
   open: boolean;
@@ -49,6 +50,14 @@ export function RestorationModal({
   const isUnlockedNext = restorationStage >= stage - 1;
   const isLocked = !isCompleted && !isUnlockedNext;
   const rewardKey = `restoration.stage${stage}Reward`;
+  const stageBadge = getRestorationStageBadge({
+    stage,
+    restorationStage,
+    gold,
+    inventory,
+    shrineOfferings,
+    lockedLabelKey: 'restoration.lockedBadge',
+  });
 
   const canAffordMaterials =
     stage !== 4 &&
@@ -128,23 +137,8 @@ export function RestorationModal({
                 <h3 className="glimmer-section-heading">{translateKey(locale, req.titleKey)}</h3>
                 <p className="glimmer-shop-item-sub">{translateKey(locale, req.descKey)}</p>
               </div>
-              <span
-                className={
-                  isCompleted
-                    ? 'glimmer-tag-gold'
-                    : isUnlockedNext
-                      ? 'glimmer-tag-active'
-                      : 'glimmer-tag-neutral'
-                }
-              >
-                {t(
-                  locale,
-                  isCompleted
-                    ? 'restoration.doneBadge'
-                    : isUnlockedNext
-                      ? 'restoration.activeBadge'
-                      : 'restoration.lockedBadge',
-                )}
+              <span className={stageBadge.className} data-testid="restoration-stage-badge">
+                {t(locale, stageBadge.labelKey)}
               </span>
             </div>
 

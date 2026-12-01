@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   FESTIVAL_DAY,
   FESTIVAL_END_MINUTE,
@@ -10,7 +10,7 @@ import { getItemDef, isToolItem } from '../content/items';
 import { NPCS } from '../content/npcs';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
-import { MAX_HEARTS, MAX_FRIENDSHIP_POINTS, getNpcHearts } from '../sim/npc';
+import { MAX_HEARTS, MAX_FRIENDSHIP_POINTS, POINTS_PER_HEART, getNpcHearts } from '../sim/npc';
 import type { BulletinRequest, ItemStack, NpcExpression, NpcId } from '../sim/state';
 import { ItemIcon } from './ItemIcon';
 
@@ -36,7 +36,13 @@ export interface DialogueBoxProps {
   onClose: () => void;
 }
 
-function PixelHeart({ filled }: { filled: boolean }) {
+function PixelHeart({ fillRatio }: { fillRatio: number }) {
+  const clipId = useId();
+  const clamped = Math.max(0, Math.min(1, fillRatio));
+  const isFull = clamped >= 1;
+  const isPartial = clamped > 0 && clamped < 1;
+  const clipWidth = Math.max(2, Math.min(14, Math.round(clamped * 16)));
+
   return (
     <svg
       width={16}
@@ -46,15 +52,31 @@ function PixelHeart({ filled }: { filled: boolean }) {
       className="glimmer-pixel-heart"
       aria-hidden="true"
     >
+      {isPartial && (
+        <defs>
+          <clipPath id={clipId}>
+            <rect x={0} y={0} width={clipWidth} height={16} />
+          </clipPath>
+        </defs>
+      )}
       <path
         fill="#4f3222"
         d="M3 2h3v1h1v1h2V3h1V2h3v1h1v1h1v4h-1v2h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V8H1V4h1V3h1V2z"
       />
       <path
-        fill={filled ? '#e25444' : '#d8c3a2'}
+        fill={isFull ? '#e25444' : '#d8c3a2'}
         d="M3 3h3v1h1v1h2V4h1V3h3v1h1v4h-1v2h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3V8H2V4h1V3z"
       />
-      {filled && <path fill="#ffd8e2" d="M3 4h2v1H4v2H3V4z" />}
+      {isPartial && (
+        <g clipPath={`url(#${clipId})`}>
+          <path
+            fill="#e25444"
+            d="M3 3h3v1h1v1h2V4h1V3h3v1h1v4h-1v2h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3V8H2V4h1V3z"
+          />
+          <path fill="#ffd8e2" d="M3 4h2v1H4v2H3V4z" />
+        </g>
+      )}
+      {isFull && <path fill="#ffd8e2" d="M3 4h2v1H4v2H3V4z" />}
     </svg>
   );
 }
@@ -168,12 +190,24 @@ export function DialogueBox({
               <div
                 className="glimmer-dialogue-hearts"
                 data-testid="dialogue-hearts"
-                title={`${t(locale, 'dialogue.heartsLabel')}: ${friendshipPoints} / ${MAX_FRIENDSHIP_POINTS}`}
+                title={`${t(locale, 'dialogue.heartsLabel')}: ${hearts}/${MAX_HEARTS} (${friendshipPoints} / ${MAX_FRIENDSHIP_POINTS})`}
               >
-                {Array.from({ length: MAX_HEARTS }, (_, idx) => (
-                  <PixelHeart key={idx} filled={idx < hearts} />
-                ))}
+                {Array.from({ length: MAX_HEARTS }, (_, idx) => {
+                  const heartPoints = Math.max(
+                    0,
+                    Math.min(POINTS_PER_HEART, friendshipPoints - idx * POINTS_PER_HEART),
+                  );
+                  return <PixelHeart key={idx} fillRatio={heartPoints / POINTS_PER_HEART} />;
+                })}
               </div>
+              <span
+                className="glimmer-tag-neutral"
+                data-testid="dialogue-affection-points"
+                title={`${t(locale, 'dialogue.heartsLabel')}: ${friendshipPoints} / ${MAX_FRIENDSHIP_POINTS}`}
+                style={{ fontVariantNumeric: 'tabular-nums', fontSize: '12px', padding: '1px 6px' }}
+              >
+                {friendshipPoints} / {MAX_FRIENDSHIP_POINTS}
+              </span>
               {giftGainPoints !== null && giftGainPoints > 0 && (
                 <span className="glimmer-tag-gold" data-testid="dialogue-gift-gain">
                   {translateKey(locale, 'dialogue.giftGained', { points: giftGainPoints })}

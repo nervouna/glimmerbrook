@@ -57,4 +57,44 @@ describe('i18n parity', () => {
     expect(t('zh-CN', 'zones.homestead')).toBe('微光农庄');
     expect(t('en', 'zones.homestead')).toBe('Glimmer Homestead');
   });
+
+  it('distinguishes prompts.refillWell from prompts.refillWater and provides all M8-A keys in both locales', () => {
+    expect(t('zh-CN', 'prompts.refillWell')).toBe('水井装水');
+    expect(t('zh-CN', 'prompts.refillWater')).toBe('水边装水');
+    expect(t('en', 'prompts.refillWell')).toBe('Fill at Well');
+    expect(t('en', 'prompts.refillWater')).toBe('Fill from Water');
+    expect(DICTIONARIES['zh-CN'].prompts.refillWell).not.toBe(
+      DICTIONARIES['zh-CN'].prompts.refillWater,
+    );
+    expect(DICTIONARIES.en.prompts.refillWell).not.toBe(DICTIONARIES.en.prompts.refillWater);
+
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].landmarks.signpostNorth.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].landmarks.signpostEast.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.homesteadNorthSign.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.homesteadEastSign.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.lateNightWarn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.lateNightUrgent.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('provides all M8-C UI/UX polish keys in both locales with unambiguous audio copy', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].farmhouse.earlySleepTitle.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepBody.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepConfirm.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepCancel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restoration.inProgressBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restoration.activeBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.audioOnLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.audioMutedLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].title.noSaveTooltip.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].hud.controlsShow.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].hud.controlsHide.trim().length).toBeGreaterThan(0);
+    }
+    expect(DICTIONARIES['zh-CN'].restoration.inProgressBadge).toBe('筹备中');
+    expect(DICTIONARIES['zh-CN'].restoration.activeBadge).toBe('可动工');
+    expect(DICTIONARIES.en.restoration.inProgressBadge).toBe('In Progress');
+    expect(DICTIONARIES.en.restoration.activeBadge).toBe('Ready to Build');
+  });
 });

@@ -8,8 +8,38 @@ export const DAYS_PER_YEAR = DAYS_PER_SEASON * SEASONS_PER_YEAR;
 export const MINUTES_PER_DAY = 1440;
 export const DAY_START_MINUTE = 360;
 export const DAY_END_MINUTE = 1440;
+export const LATE_NIGHT_WARN_MINUTE = 1320;
+export const LATE_NIGHT_URGENT_MINUTE = 1410;
+export const EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE = 1080;
 export const GAME_MINUTES_PER_STEP = 10;
 export const REAL_SECONDS_PER_10_GAME_MINUTES = 6.5;
+
+export function shouldConfirmBedSleep(minuteOfDay: number): boolean {
+  return minuteOfDay < EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE;
+}
+
+export type LateNightWarningLevel = 'warn' | 'urgent';
+
+export function getCrossedLateNightWarning(
+  prevMinuteOfDay: number,
+  nextMinuteOfDay: number,
+): LateNightWarningLevel | null {
+  if (
+    prevMinuteOfDay < LATE_NIGHT_URGENT_MINUTE &&
+    nextMinuteOfDay >= LATE_NIGHT_URGENT_MINUTE &&
+    nextMinuteOfDay < DAY_END_MINUTE
+  ) {
+    return 'urgent';
+  }
+  if (
+    prevMinuteOfDay < LATE_NIGHT_WARN_MINUTE &&
+    nextMinuteOfDay >= LATE_NIGHT_WARN_MINUTE &&
+    nextMinuteOfDay < DAY_END_MINUTE
+  ) {
+    return 'warn';
+  }
+  return null;
+}
 
 export const SEASON_ORDER: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'];
 

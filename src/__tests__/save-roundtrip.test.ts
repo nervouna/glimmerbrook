@@ -3,6 +3,7 @@ import { addToShippingBin, sleepAndAdvanceDay } from '../sim/economy';
 import { plantSeedOnTile } from '../sim/farming';
 import { createInitialWorldState, getTile } from '../sim/grid';
 import { addItemToInventory, selectHotbarSlot } from '../sim/inventory';
+import { talkToNpc } from '../sim/npc';
 import {
   SAVE_SCHEMA_VERSION,
   SaveValidationError,
@@ -98,5 +99,27 @@ describe('save serialization, validation, and round-trips', () => {
     };
     valid.world.player.x = -5;
     expect(() => deserializeSave(JSON.stringify(valid))).toThrow(SaveValidationError);
+  });
+
+  it('round-trips talkCountToday and defaults missing talkCountToday in legacy saves to 0', () => {
+    const world = createInitialWorldState(303);
+    talkToNpc(world, 'mina');
+    talkToNpc(world, 'mina');
+    expect(world.npcs.mina.talkCountToday).toBe(2);
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T13:30:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.npcs.mina.talkCountToday).toBe(2);
+    expect(restored.world).toEqual(world);
+
+    const legacyParsed = JSON.parse(raw) as {
+      world: { npcs: Record<string, Record<string, unknown>> };
+    };
+    for (const npc of Object.values(legacyParsed.world.npcs)) {
+      delete npc.talkCountToday;
+    }
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.npcs.mina.talkCountToday).toBe(0);
+    expect(migrated.world.npcs.bram.talkCountToday).toBe(0);
   });
 });

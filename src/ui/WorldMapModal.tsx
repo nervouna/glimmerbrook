@@ -4,18 +4,11 @@ import { HOMESTEAD_HEIGHT, HOMESTEAD_WIDTH } from '../content/zones/homestead';
 import { QUARRY_HEIGHT, QUARRY_WIDTH } from '../content/zones/quarry';
 import { RIVERBANK_HEIGHT, RIVERBANK_WIDTH } from '../content/zones/riverbank';
 import { SQUARE_HEIGHT, SQUARE_WIDTH } from '../content/zones/square';
-import { useGameStore } from '../game/store';
+import { type MapVillagerPin, useGameStore } from '../game/store';
 import { t, translateKey, type Locale } from '../i18n';
 import type { Season, Weather, ZoneId } from '../sim/state';
 
-export interface MapVillagerPin {
-  id: string;
-  nameKey: string;
-  zone: ZoneId;
-  x: number;
-  y: number;
-  color: string;
-}
+export type { MapVillagerPin };
 
 export interface WorldMapModalProps {
   open: boolean;
@@ -97,9 +90,9 @@ const ZONE_DIMENSIONS: Record<ZoneId, { w: number; h: number }> = {
   quarry: { w: QUARRY_WIDTH, h: QUARRY_HEIGHT },
 };
 
-function clampPinPct(coord: number, span: number): number {
+function clampPinPct(coord: number, span: number, minPct = 12, maxPct = 88): number {
   if (span <= 0) return 50;
-  return Math.max(14, Math.min(86, ((coord + 0.5) / span) * 100));
+  return Math.max(minPct, Math.min(maxPct, ((coord + 0.5) / span) * 100));
 }
 
 function weatherTextKey(season: Season, weather: Weather) {
@@ -276,41 +269,43 @@ export function WorldMapModal({
                   <span className="glimmer-map-node-name">{t(locale, `zones.${node.id}`)}</span>
                 </span>
 
-                {isLocked && (
-                  <span
-                    className="glimmer-map-lock-badge"
-                    data-testid="map-quarry-lock"
-                    title={t(locale, 'map.lockedQuarry')}
-                  >
-                    🔒 Stage 1
-                  </span>
-                )}
+                <span className="glimmer-map-node-stage">
+                  {isLocked && (
+                    <span
+                      className="glimmer-map-lock-badge"
+                      data-testid="map-quarry-lock"
+                      title={t(locale, 'map.lockedQuarry')}
+                    >
+                      🔒 Stage 1
+                    </span>
+                  )}
 
-                {zonePins.map((pin) => (
-                  <span
-                    key={pin.id}
-                    className="glimmer-map-villager-pin"
-                    data-testid={`map-villager-pin-${pin.id}`}
-                    style={{
-                      left: `${clampPinPct(pin.x, dims.w)}%`,
-                      top: `${clampPinPct(pin.y, dims.h)}%`,
-                      backgroundColor: pin.color,
-                    }}
-                    title={translateKey(locale, pin.nameKey)}
-                  />
-                ))}
+                  {zonePins.map((pin) => (
+                    <span
+                      key={pin.id}
+                      className="glimmer-map-villager-pin"
+                      data-testid={`map-villager-pin-${pin.id}`}
+                      style={{
+                        left: `${clampPinPct(pin.x, dims.w, 12, 88)}%`,
+                        top: `${clampPinPct(pin.y, dims.h, 24, 76)}%`,
+                        backgroundColor: pin.color,
+                      }}
+                      title={translateKey(locale, pin.nameKey)}
+                    />
+                  ))}
 
-                {isActive && (
-                  <span
-                    className="glimmer-map-player-pin"
-                    data-testid="map-player-pin"
-                    style={{
-                      left: `${clampPinPct(playerTile.x, dims.w)}%`,
-                      top: `${clampPinPct(playerTile.y, dims.h)}%`,
-                    }}
-                    title={t(locale, 'map.playerHere')}
-                  />
-                )}
+                  {isActive && (
+                    <span
+                      className="glimmer-map-player-pin"
+                      data-testid="map-player-pin"
+                      style={{
+                        left: `${clampPinPct(playerTile.x, dims.w, 12, 88)}%`,
+                        top: `${clampPinPct(playerTile.y, dims.h, 28, 72)}%`,
+                      }}
+                      title={t(locale, 'map.playerHere')}
+                    />
+                  )}
+                </span>
               </button>
             );
           })}

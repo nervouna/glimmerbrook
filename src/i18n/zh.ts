@@ -48,11 +48,14 @@ export interface Dictionary {
     journalBtn: string;
     gift: string;
     photoBtn: string;
+    controlsShow: string;
+    controlsHide: string;
   };
   prompts: {
     harvest: string;
     forage: string;
     shipItem: string;
+    refillWell: string;
     refillWater: string;
     sleep: string;
     checkForecast: string;
@@ -109,6 +112,8 @@ export interface Dictionary {
     glimmerShrine: string;
     waterfall: string;
     signpost: string;
+    signpostNorth: string;
+    signpostEast: string;
   };
   farmhouse: {
     bed: string;
@@ -118,6 +123,10 @@ export interface Dictionary {
     desk: string;
     sleepConfirm: string;
     sleepCancel: string;
+    earlySleepTitle: string;
+    earlySleepBody: string;
+    earlySleepConfirm: string;
+    earlySleepCancel: string;
   };
   crops: {
     turnip: string;
@@ -326,6 +335,7 @@ export interface Dictionary {
     buildBtn: string;
     needPrevStageHint: string;
     activeBadge: string;
+    inProgressBadge: string;
     lockedBadge: string;
     requiredMaterials: string;
     rewardLabel: string;
@@ -466,6 +476,8 @@ export interface Dictionary {
     muteToggle: string;
     mutedOn: string;
     mutedOff: string;
+    audioOnLabel: string;
+    audioMutedLabel: string;
     masterVolume: string;
     musicVolume: string;
     sfxVolume: string;
@@ -519,6 +531,10 @@ export interface Dictionary {
     easelView: string;
     shrineGlow: string;
     riverbankSign: string;
+    homesteadNorthSign: string;
+    homesteadEastSign: string;
+    lateNightWarn: string;
+    lateNightUrgent: string;
     giftEmptyHand: string;
     cannotGiftTool: string;
     alreadyGiftedToday: string;
@@ -615,6 +631,10 @@ export interface Dictionary {
         autumn_2: string;
         winter_1: string;
         winter_2: string;
+        afternoon: string;
+        evening: string;
+        followup_1: string;
+        followup_2: string;
         rainy: string;
         snowfall: string;
         breezy: string;
@@ -634,6 +654,10 @@ export interface Dictionary {
         autumn_2: string;
         winter_1: string;
         winter_2: string;
+        afternoon: string;
+        evening: string;
+        followup_1: string;
+        followup_2: string;
         rainy: string;
         snowfall: string;
         breezy: string;
@@ -653,6 +677,10 @@ export interface Dictionary {
         autumn_2: string;
         winter_1: string;
         winter_2: string;
+        afternoon: string;
+        evening: string;
+        followup_1: string;
+        followup_2: string;
         rainy: string;
         snowfall: string;
         breezy: string;
@@ -672,6 +700,10 @@ export interface Dictionary {
         autumn_2: string;
         winter_1: string;
         winter_2: string;
+        afternoon: string;
+        evening: string;
+        followup_1: string;
+        followup_2: string;
         rainy: string;
         snowfall: string;
         breezy: string;
@@ -778,6 +810,7 @@ export interface Dictionary {
     deleteSlotBtn: string;
     slotDeletedToast: string;
     yearDayMeta: string;
+    noSaveTooltip: string;
   };
   letter: {
     eyebrow: string;
@@ -915,12 +948,15 @@ export const zh: Dictionary = {
     journalBtn: '背包 / 制作',
     gift: '赠礼',
     photoBtn: '拍照',
+    controlsShow: '展开操作提示',
+    controlsHide: '收起操作提示',
   },
   prompts: {
     harvest: '采摘 {item}',
     forage: '拾取 {item}',
     shipItem: '放入出货箱',
-    refillWater: '水井装水',
+    refillWell: '水井装水',
+    refillWater: '水边装水',
     sleep: '上床休息',
     checkForecast: '查看明日天气',
     readDesk: '翻阅来信与天气预报',
@@ -976,6 +1012,8 @@ export const zh: Dictionary = {
     glimmerShrine: '微光灯龛',
     waterfall: '幽林飞瀑',
     signpost: '河畔路牌',
+    signpostNorth: '北行路牌：溪畔广场',
+    signpostEast: '东行路牌：微风河岸',
   },
   farmhouse: {
     bed: '木床',
@@ -985,6 +1023,10 @@ export const zh: Dictionary = {
     desk: '气象年历桌',
     sleepConfirm: '睡到明天清晨',
     sleepCancel: '再待一会儿',
+    earlySleepTitle: '早早入睡',
+    earlySleepBody: '天色尚早，现在就要休息并结束今天吗？',
+    earlySleepConfirm: '立即入睡',
+    earlySleepCancel: '继续劳作',
   },
   crops: {
     turnip: '白萝卜',
@@ -1192,7 +1234,8 @@ export const zh: Dictionary = {
     stageProgress: '溪谷复兴进度：{stage} / 4',
     buildBtn: '投入建材并动工',
     needPrevStageHint: '请先完成第 {stage} 阶段复兴工程',
-    activeBadge: '可建造',
+    activeBadge: '可动工',
+    inProgressBadge: '筹备中',
     lockedBadge: '未解锁',
     requiredMaterials: '所需建材与经费',
     rewardLabel: '完成后解锁',
@@ -1342,9 +1385,11 @@ export const zh: Dictionary = {
     audioSection: '声音设置',
     slotsSection: '存档管理',
     languageSection: '界面语言',
-    muteToggle: '静音开关',
+    muteToggle: '游戏音频',
     mutedOn: '已静音',
-    mutedOff: '开启',
+    mutedOff: '已开启',
+    audioOnLabel: '游戏音频：已开启',
+    audioMutedLabel: '游戏音频：已静音',
     masterVolume: '主音量',
     musicVolume: '音乐音量',
     sfxVolume: '音效音量',
@@ -1398,6 +1443,10 @@ export const zh: Dictionary = {
     easelView: '画架上留着未完成的溪谷水彩写生',
     shrineGlow: '微光灯龛静静散发着古老而柔和的暖光',
     riverbankSign: '路牌指向：西往微光农庄，西北往溪畔广场',
+    homesteadNorthSign: '路牌指向：北往溪畔广场（种子铺、铁匠铺与公告栏）',
+    homesteadEastSign: '路牌指向：东往微风河岸（木质钓台与过河汀步石）',
+    lateNightWarn: '夜色已深（22:00），别忘了早点回农舍歇息',
+    lateNightUrgent: '已经 23:30 了，24:00 未归床将会原地昏睡！',
     giftEmptyHand: '手里空空的，先选中想送给村民的物品',
     cannotGiftTool: '不能把工具当作礼物送人',
     alreadyGiftedToday: '今天已经送过礼物给这位朋友了',
@@ -1510,6 +1559,10 @@ export const zh: Dictionary = {
         autumn_2: '落叶飘进苗圃的时候，我最喜欢把它们堆成软绵绵的腐殖肥。',
         winter_1: '别看外面银装素裹，霜雪萝卜和雪铃草可最偏爱冬日的清冽水气啦。',
         winter_2: '雪铃草泡在温水里会散出淡淡清香，是我冬天最喜欢的花草标本。',
+        afternoon: '午后的阳光暖洋洋地照在种子货架上，正好适合盘点新到的果蔬苗株。',
+        evening: '傍晚的广场亮起路灯后格外温柔，收工了就先去喝口热茶歇歇吧。',
+        followup_1: '对了，如果有需要当季种子或者想卖掉手头的收成，随时和我搭话就好！',
+        followup_2: '广场花箱里的花草也在跟着季节变化呢，路过时不妨多看两眼。',
         rainy: '下雨天我最喜欢在屋檐下翻看植物手绘笔记，听雨滴敲在木棚上沙沙作响。',
         snowfall: '轻雪落下时最安静了，农庄外面的耐寒作物也能安稳吸收融雪的水分。',
         breezy: '微风里总夹着山林的青草香！花瓣落进发梢时，感觉整个溪谷都在微笑。',
@@ -1529,6 +1582,10 @@ export const zh: Dictionary = {
         autumn_2: '我年轻时亲手砌过南边的石桥，那块块花岗岩至今还记得我的锤声。',
         winter_1: '冬天虽然冷，我们铁匠铺倒是最暖和的地方。进来烤烤火再走吧。',
         winter_2: '冬矿石受热脆，下镐的时候稳一点，铜矿金矿都能敲得漂漂亮亮。',
+        afternoon: '午后炉火正旺，农具要是使钝了，尽管拿来让我帮你打磨开锋。',
+        evening: '忙到傍晚该收锤歇脚了，别让自己在田里太晚，小心着凉。',
+        followup_1: '矿石和煤炭在石制熔炉里就能炼成金属锭，攒够了记得来找我升级农具。',
+        followup_2: '干重活讲究顺着纹理落力，节奏稳了比蛮干强得多。',
         rainy: '下雨好，正好在炉边歇口气，听雨水把屋顶的铁灰洗得干干净净。',
         snowfall: '外面飘雪了，铁水冷却得快。手里那把镐子可别忘在雪地里生锈。',
         breezy: '这风吹过广场，连风箱都不用拉得那么费劲，舒坦。',
@@ -1548,6 +1605,10 @@ export const zh: Dictionary = {
         autumn_2: '傍晚河水凉下来后，秋溪鲑游得特别有劲，抛竿要沉住气才行。',
         winter_1: '冬天的雪面其实一点也不白——里面藏着浅蓝、紫灰和一点点暖奶黄呢。',
         winter_2: '冬日河畔安静得能听见雪落水面的声音，正是钓微光鲟的好时候。',
+        afternoon: '午后的水面反光柔和下来了，正好能看清河湾倒影里的树影和云色。',
+        evening: '入夜后整条溪谷都在慢慢沉入靛蓝色，灯火一亮起来就成了最美的底色。',
+        followup_1: '河岸的过河汀步石修稳了，有空可以走去东岸草坡散散步、采点野果。',
+        followup_2: '我最近一直在练习调出微光溪谷黄昏那一抹金橙色，还差一点点火候呢。',
         rainy: '雨天画纸容易洇开，所以我躲到米娜店铺的雨棚下看街景——倒也别有韵味。傍晚再去钓雨滴锦鲤！',
         snowfall: '下雪时整个溪谷像铺了层软绒布，站在屋檐下看雪花打转就很治愈。',
         breezy: '微风正好把水彩纸吹干，只是贝雷帽差点被河风掀进水里两次。',
@@ -1567,6 +1628,10 @@ export const zh: Dictionary = {
         autumn_2: '傍晚点起广场路灯时，看着家家户户窗前亮起暖黄火光，心里就踏实。',
         winter_1: '冬日风寒，记得常回农舍壁炉旁烤烤手，别忘了看看桌上的气象预报。',
         winter_2: '冬夜虽静，可微光溪谷的故事正一页一页被你续写着呢。',
+        afternoon: '午后晒晒太阳最舒服了，干完手头农活不妨来广场喷泉边吹吹风。',
+        evening: '天色晚了可别熬过午夜，二十四点前记得回农舍木床好好睡上一觉。',
+        followup_1: '公告栏每天都会贴出乡邻的委托，有空去瞧瞧还能多赚些酬金和交情。',
+        followup_2: '慢慢来，微光溪谷的一草一木都在记住你用心照料的日子。',
         rainy: '细雨润田，今天不用拎着沉甸甸的洒水壶奔波，正好在廊下喝杯热茶。',
         snowfall: '瑞雪兆丰年呀，今天我在屋檐下翻翻旧日志，你也要注意保暖。',
         breezy: '听这林间风声，风车的旧木轮好像也跟着轻轻叹了口气呢。',
@@ -1705,6 +1770,7 @@ export const zh: Dictionary = {
     deleteSlotBtn: '清空',
     slotDeletedToast: '已清空该存档槽位',
     yearDayMeta: '第 {year} 年 {season} 第 {day} 天',
+    noSaveTooltip: '暂无可用存档',
   },
   letter: {
     eyebrow: '微光溪谷 · 抵达来信',

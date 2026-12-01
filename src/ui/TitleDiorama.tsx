@@ -3,6 +3,7 @@ import type { SaveSlotId, SaveSlotSummary } from '../game/Persistence';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { formatClock } from '../sim/time';
+import { isTitleLoadButtonDisabled } from './uiHelpers';
 
 function SpeakerGlyph({ muted }: { muted: boolean }) {
   return (
@@ -83,6 +84,7 @@ export function ConnectedTitleDiorama() {
   const toggleLocale = useGameStore((s) => s.toggleLocale);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const saveSlots = useGameStore((s) => s.saveSlots);
+  const hasValidSave = useGameStore((s) => s.hasValidSave);
   const toast = useGameStore((s) => s.toast);
   const actions = useGameStore((s) => s.actions);
 
@@ -206,6 +208,8 @@ export function ConnectedTitleDiorama() {
             type="button"
             className="glimmer-secondary-btn glimmer-title-cta"
             data-testid="title-load-slot-btn"
+            disabled={isTitleLoadButtonDisabled(saveSlots, slotsOpen)}
+            title={!hasValidSave ? t(locale, 'title.noSaveTooltip') : undefined}
             aria-expanded={slotsOpen}
             onClick={(e) => {
               e.currentTarget.blur();

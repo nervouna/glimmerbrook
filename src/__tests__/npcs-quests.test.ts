@@ -17,6 +17,7 @@ import {
   getNpcHearts,
   getNpcScheduleWaypoint,
   giftSelectedItemToNpc,
+  resolveNpcDialogue,
   talkToNpc,
   updateNpcsForTime,
 } from '../sim/npc';
@@ -169,6 +170,8 @@ describe('villager definitions, sunny & rainy schedules, talk & explicit gifting
     const talk2 = talkToNpc(world, 'mina');
     expect(world.npcs.mina.friendshipPoints).toBe(DAILY_TALK_FRIENDSHIP);
     expect(talk2.dialogueKey).toBeTruthy();
+    expect(talk2.dialogueKey).not.toBe(talk1.dialogueKey);
+    expect(world.npcs.mina.talkCountToday).toBe(2);
 
     // Context reactivity across weather, season, friendship hearts, and restorationStage
     const keys = new Set<string>();
@@ -242,6 +245,51 @@ describe('villager definitions, sunny & rainy schedules, talk & explicit gifting
     expect(world.npcs.mina.giftedToday).toBe(false);
     expect(world.npcs.oren.talkedToday).toBe(false);
     expect(world.npcs.oren.giftedToday).toBe(false);
+  });
+
+  it('respects time of day, returns distinct same-day follow-ups, and resets talkCountToday on new day', () => {
+    const world = createInitialWorldState(1024);
+    world.weather = 'sunny';
+
+    // Spring Day 1 morning: Mina uses morning greeting
+    world.calendar = createCalendarState(1, 'spring', 1, 480);
+    const morningMina = resolveNpcDialogue(world, 'mina');
+    expect(morningMina.dialogueKey).toBe('npcs.dialogue.mina.spring_1');
+
+    // Spring Day 1 afternoon (13:30): no morning greeting!
+    world.calendar = createCalendarState(1, 'spring', 1, 810);
+    const afternoonMina = resolveNpcDialogue(world, 'mina');
+    expect(afternoonMina.dialogueKey).not.toBe('npcs.dialogue.mina.spring_1');
+    expect(translateKey('zh-CN', afternoonMina.dialogueKey)).not.toContain('早安');
+    expect(translateKey('en', afternoonMina.dialogueKey).toLowerCase()).not.toContain('good morning');
+
+    // Evening (19:00): dedicated evening line
+    world.calendar = createCalendarState(1, 'spring', 1, 1140);
+    const eveningMina = resolveNpcDialogue(world, 'mina');
+    expect(eveningMina.dialogueKey).toBe('npcs.dialogue.mina.evening');
+    expect(eveningMina.dialogueKey).not.toBe(afternoonMina.dialogueKey);
+
+    // Every villager has distinct same-day follow-up lines and valid afternoon/evening lines
+    for (const npcId of NPC_IDS) {
+      world.calendar = createCalendarState(1, 'spring', 1, 810);
+      world.npcs[npcId].talkCountToday = 0;
+      const first = talkToNpc(world, npcId);
+      expect(world.npcs[npcId].talkCountToday).toBe(1);
+
+      const second = talkToNpc(world, npcId);
+      expect(world.npcs[npcId].talkCountToday).toBe(2);
+      expect(second.dialogueKey).not.toBe(first.dialogueKey);
+      expect(translateKey('zh-CN', second.dialogueKey).trim().length).toBeGreaterThan(0);
+      expect(translateKey('en', second.dialogueKey).trim().length).toBeGreaterThan(0);
+
+      const third = talkToNpc(world, npcId);
+      expect(third.dialogueKey).not.toBe(second.dialogueKey);
+    }
+
+    sleepAndAdvanceDay(world, false);
+    for (const npcId of NPC_IDS) {
+      expect(world.npcs[npcId].talkCountToday).toBe(0);
+    }
   });
 });
 
@@ -342,6 +390,8 @@ describe('Community Bulletin Board requests, save round-trip, i18n, 3D rigs & UI
       expect(dialogueHtml).toContain('data-testid="dialogue-box"');
       expect(dialogueHtml).toContain('./assets/portraits/mina_happy.png');
       expect(dialogueHtml).toContain('data-testid="dialogue-hearts"');
+      expect(dialogueHtml).toContain('data-testid="dialogue-affection-points"');
+      expect(dialogueHtml).toContain('240 / 500');
       expect(dialogueHtml).toContain(DICTIONARIES[locale].npcs.names.mina);
 
       const bulletinHtml = renderToStaticMarkup(

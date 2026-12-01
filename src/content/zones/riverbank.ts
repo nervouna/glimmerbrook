@@ -93,7 +93,7 @@ export function buildRiverbankZone(seed = 1024): ZoneDefinition {
   setRect(tiles, 13, 12, 17, 13, 'wood', 0);
 
   // Walkable mossy river stepping stones ford across the southern bend
-  for (let x = 13; x <= 18; x += 1) {
+  for (let x = 11; x <= 20; x += 1) {
     tiles[18 * RIVERBANK_WIDTH + x] = makeTile('bridge', 0);
   }
 
@@ -111,9 +111,9 @@ export function buildRiverbankZone(seed = 1024): ZoneDefinition {
     {
       id: 'riverbank_stepping_stones',
       kind: 'stepping_stones',
-      x: 13,
+      x: 11,
       y: 18,
-      width: 6,
+      width: 10,
       height: 1,
       walkable: true,
       labelKey: 'landmarks.steppingStones',

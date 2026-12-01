@@ -130,6 +130,9 @@ export class QAHarness implements QAHarnessBridge {
     if (parsed.locale !== undefined) {
       this.setLocale(parsed.locale);
     }
+    if (parsed.paused !== undefined) {
+      this.setPaused(parsed.paused);
+    }
     this.stepFrames(1);
     return parsed;
   }

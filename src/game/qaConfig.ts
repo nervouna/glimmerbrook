@@ -391,6 +391,7 @@ export interface ParsedQAQuery {
   hudVisible?: boolean;
   locale?: Locale;
   telemetry?: boolean;
+  paused?: boolean;
 }
 
 const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
@@ -479,6 +480,20 @@ export function parseQAQueryParams(search: string): ParsedQAQuery {
     result.telemetry = true;
   } else if (telemetryRaw === '0' || telemetryRaw === 'false') {
     result.telemetry = false;
+  }
+
+  const playRaw = params.get('play');
+  if (playRaw === '1' || playRaw === 'true') {
+    result.paused = false;
+  } else if (playRaw === '0' || playRaw === 'false') {
+    result.paused = true;
+  }
+
+  const pauseRaw = params.get('pause');
+  if (pauseRaw === '0' || pauseRaw === 'false') {
+    result.paused = false;
+  } else if (pauseRaw === '1' || pauseRaw === 'true') {
+    result.paused = true;
   }
 
   return result;
