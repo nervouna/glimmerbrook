@@ -1,31 +1,78 @@
-# Glimmerbrook (微光溪谷)
+<p align="center">
+  <a href="https://nervouna.github.io/glimmerbrook/">
+    <img src="docs/media/banner.png" alt="Glimmerbrook (微光溪谷): Play Live in Browser" width="100%" />
+  </a>
+</p>
 
-A browser-playable, 45° orthographic 3D pixel-art farming RPG built with TypeScript, Three.js (WebGL2), React 19, Zustand, and Vitest. Everything runs locally in a static frontend bundle with zero external runtime assets or backend dependencies.
+<p align="center">
+  <strong>A browser-playable 45° orthographic 3D pixel-art farming RPG with a 320p WebGL2 renderer, four seasons, townsfolk, procedural Web Audio soundtrack, and zero external runtime assets.</strong>
+</p>
 
-## Highlights
+<p align="center">
+  <a href="https://nervouna.github.io/glimmerbrook/"><img src="https://img.shields.io/badge/Play%20Live-GitHub%20Pages-f2a84b?labelColor=2c243b" alt="Play Live" /></a>
+  <a href="https://github.com/nervouna/glimmerbrook/actions/workflows/ci.yml"><img src="https://github.com/nervouna/glimmerbrook/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/nervouna/glimmerbrook/actions/workflows/deploy-pages.yml"><img src="https://github.com/nervouna/glimmerbrook/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy to GitHub Pages" /></a>
+  <a href="https://github.com/nervouna/glimmerbrook/releases"><img src="https://img.shields.io/github/v/release/nervouna/glimmerbrook" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2a84b" alt="License: MIT" /></a>
+</p>
 
-- **5-Pass 320p WebGL2 Pixel Renderer**: Renders at a logical `320p` height with `2px` overscan padding and texel-snapped orthographic camera motion, `fwidth`-clamped anti-Moire pixel filtering, selective normal/object-ID warm-ink outlines, depth-aware animated pixel water with shoreline foam, stepped cel lighting and shadows, pooled nighttime point lights with half-res emissive glow, 4×4 Bayer player occlusion cutout, and vertex wind sway.
-- **Living Valley & Full Farming RPG Loop**:
-  - **5 Handcrafted Spaces**: Four interconnected outdoor zones (Glimmer Homestead, Brookside Square, Breezy Riverbank, and Whispering Woods & Quarry) plus an enterable firelit Farmhouse interior with Bed, Fireplace, Weathervane Desk, and Valley Trophy Shelf.
-  - **14-Day 4-Season Calendar & Weather**: Spring, Summer, Autumn, and Winter (56 days/year) with Sunny, Breezy, and Rainy/Snowfall forecasts, automatic rain watering, and continuous Dawn-to-Night lighting.
-  - **14 Crops & Fishing**: Multi-stage 3D crops (including Summer→Autumn `Sweet Corn` and `Golden Wheat` carryover, Star `★` 1.5× quality, and Copper `1×3` / Gold `3×3` charged AOE tools) plus a timing-and-tension fishing mini-game with 8 seasonal/weather fish species.
-  - **Townsfolk, Livestock & Crafting**: Four villagers (Mina, Bram, Sora, Elder Oren) with build-time palette-quantized studio pixel portraits (`public/assets/portraits/`, 3 expressions each), schedules, Bulletin Board requests, and gifting; Chicken Coop with sunny outdoor grazing, hay trough, and porch nest box; restored Hilltop Windmill milling Wheat into Artisan Flour and Hay; and 12 craftable machines and homestead placeables.
-  - **4-Stage Valley Restoration & Seasonal Festivals**: Repair the Southern Stone Bridge, build the Homestead Coop, restore the Hilltop Windmill, and relight the Glimmer Lantern Shrine for the Sky-Lantern finale, alongside 4 Day 14 Seasonal Festivals (Blossom Picnic, Firefly Fishing Derby, Autumn Harvest Tasting, and Glimmer Lantern Night).
-- **Procedural Web Audio Soundscape**: Real-time surface-aware Foley synthesis and an adaptive multi-stem Web Audio soundtrack featuring Karplus-Strong plucked acoustic guitar/kalimba, detuned Rhodes chords, breathy flute melody, warm upright bass, and a synthetic stereo convolution reverb IR that smoothly crossfades across seasons, nightfall, rain/snow, interiors, and festivals.
-- **Presentation, Collection & Persistence**: Live 3D Title Diorama with seamless camera swoop into play, 4-category Collection Almanac (51 collectibles with `★` Star Stamps), Photo Mode (`P`) with optional postcard frame and PNG export, 3-slot IndexedDB persistence (`localStorage` fallback) supporting automatic sleep checkpoints, on-demand mid-day Save & Resume, JSON Backup export/import, and instant `zh-CN` / `en` bilingual switching.
+## Screenshots
 
-## Quick Start
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/shot-golden-farming.png" alt="Golden-Hour Homestead farming in Spring" width="100%" />
+      <br />
+      <sub><strong>Golden-Hour Homestead</strong> (Spring): 320p texel-snapped plots, multi-stage 3D crops, and crisp HUD</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/shot-rainy-night.png" alt="Rainy lantern night at Glimmer Homestead" width="100%" />
+      <br />
+      <sub><strong>Rainy Lantern Night</strong>: pooled nighttime point lights, half-res emissive glow, rain streaks, and ripples</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/shot-windmill-autumn.png" alt="Restored Hilltop Windmill and Chicken Coop in Autumn" width="100%" />
+      <br />
+      <sub><strong>Autumn Windmill &amp; Coop</strong>: restored Hilltop Windmill milling grain, grazing hens, and crisp autumn palette</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/shot-winter-festival.png" alt="Glimmer Lantern Night festival in snowy Brookside Square" width="100%" />
+      <br />
+      <sub><strong>Glimmer Lantern Night</strong> (Winter Day 14): festival stalls, townsfolk gathering, snowfall, and wish lanterns</sub>
+    </td>
+  </tr>
+</table>
 
-Requires **Node.js 20+** and **npm**.
+## What's Inside
+
+- **5-Pass 320p WebGL2 Pixel Renderer**: Renders at a logical `320p` height with `2px` overscan padding and texel-snapped 45° orthographic camera motion, `fwidth`-clamped anti-Moire pixel filtering, selective normal/object-ID warm-ink outlines, depth-aware animated pixel water with shoreline foam, stepped cel lighting and shadows, pooled nighttime point lights with half-res emissive glow, 4×4 Bayer player occlusion cutout, and vertex wind sway.
+- **5-Zone Living Valley & Full Farming RPG Loop**: Four interconnected outdoor zones (Glimmer Homestead, Brookside Square, Breezy Riverbank, and Whispering Woods & Quarry) plus an enterable firelit Farmhouse interior; a 14-day 4-season calendar (56 days/year) with Sunny, Breezy, and Rainy/Snowfall forecasts; 14 crops with Star `★` quality, Summer→Autumn carryover (`Sweet Corn`, `Golden Wheat`), and Copper `1×3` / Gold `3×3` charged AOE tools; a timing-and-tension fishing mini-game with 8 seasonal species; 4 townsfolk (Mina, Bram, Sora, Elder Oren) with build-time palette-quantized studio pixel portraits, schedules, Bulletin Board requests, and gifting; Chicken Coop, restored Hilltop Windmill, 12 craftables, 4-stage Valley Restoration arc, and 4 Day 14 Seasonal Festivals.
+- **Procedural Karplus-Strong Web Audio Soundtrack**: Real-time surface-aware Foley synthesis and an adaptive multi-stem Web Audio score featuring Karplus-Strong plucked acoustic guitar and kalimba, detuned Rhodes chords, breathy flute melody, warm upright bass, and synthetic stereo convolution reverb that smoothly crossfades across seasons, nightfall, rain/snow, interiors, and festivals.
+- **Zero External Runtime Assets**: Every 3D mesh, procedural tile texture, palette-quantized portrait (`public/assets/portraits/`), and Web Audio instrument ships inside the self-contained static frontend bundle with no backend or CDN required.
+- **Saves, Collection & Bilingual UI**: Live 3D Title Diorama with seamless camera swoop into play, 4-category Collection Almanac (51 collectibles with `★` Star Stamps), Photo Mode (`P`) with optional postcard framing and PNG export, 3-slot IndexedDB persistence (`localStorage` fallback) supporting automatic sleep checkpoints, mid-day Save & Resume, JSON Backup export/import, and instant `zh-CN` / `en` switching.
+
+## Play Now & Local Development
+
+Play directly in your browser with zero installation:
+
+> **[Play Glimmerbrook Live on GitHub Pages](https://nervouna.github.io/glimmerbrook/)**
+
+Works in any modern desktop WebGL2 browser (Chrome, Safari, Firefox, or Edge).
+
+### Run Locally
+
+Requires **Node.js 20+** (tested on Node 24) and **npm**:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local Vite URL printed in the terminal in a modern desktop browser (Chrome, Safari, Firefox, or Edge).
+Open the local Vite URL printed in the terminal to play.
 
-### Build & Verification Commands
+### Build, Test & Lint Commands
 
 | Command | Description |
 | :--- | :--- |
@@ -35,7 +82,8 @@ Open the local Vite URL printed in the terminal in a modern desktop browser (Chr
 | `npm test` | Run the full Vitest simulation, economy, i18n, audio, render-math, and save test suites |
 | `npm run lint` | Run ESLint across the repository (including pure `src/sim/` import boundary rules) |
 
-## Desktop Controls
+<details>
+<summary><strong>Desktop Controls</strong></summary>
 
 | Input | Action |
 | :--- | :--- |
@@ -52,7 +100,10 @@ Open the local Vite URL printed in the terminal in a modern desktop browser (Chr
 | `N` | Toggle audio mute |
 | `Esc` | Open Pause Menu (Save Now, 3-slot Load, Audio Mixer, `中文`/`EN`, JSON Export/Import) or close active overlay |
 
-## Deterministic QA Harness
+</details>
+
+<details>
+<summary><strong>Deterministic QA Harness (<code>?qa=1</code>)</strong></summary>
 
 Append `?qa=1` to the URL to enable the deterministic inspection bridge (`window.__GLIMMER_QA__`) and jump directly to specific zones, seasons, lighting states, or showcase presets:
 
@@ -76,10 +127,16 @@ Append `?qa=1` to the URL to enable the deterministic inspection bridge (`window
 | `lang` | `zh-CN` (`zh`) or `en` |
 | `telemetry` | `1` or `true` (shows live draw-call, triangle, frame-time, renderer, and state overlay) |
 
+</details>
+
 ## Architecture & Specifications
 
-The codebase enforces a strict one-way dependency boundary (`content/` → `sim/` → `game/` → `render/` | `audio/` | `ui/`), keeping `src/sim/` 100% pure TypeScript with zero Three.js, React, DOM, or Web Audio imports (verified mechanically by ESLint and Vitest).
+The codebase enforces a strict one-way dependency boundary (`content/` → `sim/` → `game/` → `render/` / `audio/` / `ui/`), keeping `src/sim/` 100% pure TypeScript with zero Three.js, React, DOM, or Web Audio imports (verified mechanically by ESLint and Vitest).
 
 - [Product Requirements & Game Design Document](docs/PRD.md)
 - [Technical Architecture & 7-Phase Delivery Plan](docs/ARCHITECTURE.md)
 - [Repository Guide & Engineering Rules](AGENTS.md)
+
+## License
+
+Released under the [MIT License](LICENSE) (`Copyright (c) 2026 Xiaoyu Guan`).
