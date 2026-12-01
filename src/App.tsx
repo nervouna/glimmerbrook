@@ -9,6 +9,7 @@ import { DayEndLedger } from './ui/DayEndLedger';
 import { ConnectedDialogueBox } from './ui/DialogueBox';
 import { ConnectedFestivalModal } from './ui/FestivalModal';
 import { ConnectedFishingOverlay } from './ui/FishingOverlay';
+import { ConnectedHeartEventModal } from './ui/HeartEventModal';
 import { HUD } from './ui/HUD';
 import { ConnectedJournalModal } from './ui/JournalModal';
 import { PauseSaveModal } from './ui/PauseSaveModal';
@@ -45,6 +46,7 @@ export function App() {
       <ConnectedPhotoModeOverlay />
       <ConnectedFishingOverlay />
       <ConnectedDialogueBox />
+      <ConnectedHeartEventModal />
       <ConnectedBulletinModal />
       <ConnectedShopModal />
       <ConnectedJournalModal />

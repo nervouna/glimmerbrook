@@ -426,15 +426,15 @@ function validateShrineOfferingsState(rawOfferings: unknown): ShrineOfferingsSta
   };
 }
 
-function validateParticipatedFestivals(rawFestivals: unknown): string[] {
-  if (rawFestivals === undefined) {
+function validateStringArray(rawValue: unknown, fieldLabel: string): string[] {
+  if (rawValue === undefined) {
     return [];
   }
-  if (!Array.isArray(rawFestivals)) {
-    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.participatedFestivals');
+  if (!Array.isArray(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid world.${fieldLabel}`);
   }
-  return rawFestivals.map((entry, idx) =>
-    assertNonEmptyString(entry, `participatedFestivals[${idx}]`),
+  return rawValue.map((entry, idx) =>
+    assertNonEmptyString(entry, `${fieldLabel}[${idx}]`),
   );
 }
 
@@ -704,7 +704,12 @@ function validateWorldState(raw: unknown): WorldState {
   const coop = validateCoopState(raw.coop);
   const windmill = validateWindmillState(raw.windmill);
   const shrineOfferings = validateShrineOfferingsState(raw.shrineOfferings);
-  const participatedFestivals = validateParticipatedFestivals(raw.participatedFestivals);
+  const participatedFestivals = validateStringArray(
+    raw.participatedFestivals,
+    'participatedFestivals',
+  );
+  const seenHeartEvents = validateStringArray(raw.seenHeartEvents, 'seenHeartEvents');
+  const unlockedRecipes = validateStringArray(raw.unlockedRecipes, 'unlockedRecipes');
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -750,6 +755,8 @@ function validateWorldState(raw: unknown): WorldState {
     windmill,
     shrineOfferings,
     participatedFestivals,
+    seenHeartEvents,
+    unlockedRecipes,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

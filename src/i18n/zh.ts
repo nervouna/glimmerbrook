@@ -317,6 +317,23 @@ export interface Dictionary {
       crafting: string;
       almanac: string;
       restoration: string;
+      villagers: string;
+    };
+    villagers: {
+      subtitle: string;
+      heartsUnit: string;
+      lovedGiftsLabel: string;
+      heartEventsLabel: string;
+      tierBadge: string;
+      statusLocked: string;
+      statusNeedPrev: string;
+      statusReady: string;
+      statusSeen: string;
+      playBtn: string;
+      replayBtn: string;
+      unlockedRecipePrefix: string;
+      talkedTodayBadge: string;
+      giftedTodayBadge: string;
     };
   };
   restoration: {
@@ -584,6 +601,7 @@ export interface Dictionary {
     continueHint: string;
     closeHint: string;
     giftGained: string;
+    heartEventBtn: string;
   };
   bulletin: {
     title: string;
@@ -895,6 +913,51 @@ export interface Dictionary {
     exitBtn: string;
     capturedToast: string;
     postcardStamp: string;
+  };
+  heartEvents: {
+    tierLabel: string;
+    memoryReplayBadge: string;
+    narratorLabel: string;
+    choicePromptLabel: string;
+    continueHint: string;
+    revealHint: string;
+    finishHint: string;
+    closeBtn: string;
+    completedTitle: string;
+    replayCompletedTitle: string;
+    friendshipGained: string;
+    keepsakeReceived: string;
+    recipeUnlocked: string;
+    replayNoDuplicateNote: string;
+    completedToast: string;
+    recipes: {
+      sunlit_berry_tart: string;
+      blossom_nectar_tea: string;
+      hearth_pumpkin_stew: string;
+      golden_forge_feast: string;
+      river_trout_medley: string;
+      twilight_koi_sashimi: string;
+      windmill_honey_loaf: string;
+      starlight_solstice_cake: string;
+    };
+    events: Record<
+      'mina_2' | 'mina_4' | 'bram_2' | 'bram_4' | 'sora_2' | 'sora_4' | 'oren_2' | 'oren_4',
+      {
+        title: string;
+        location: string;
+        summary: string;
+        beat1: string;
+        beat2: string;
+        beat3: string;
+        beat4?: string;
+        choicePrompt: string;
+        choice0Label: string;
+        choice0Response: string;
+        choice1Label: string;
+        choice1Response: string;
+        closing: string;
+      }
+    >;
   };
 }
 
@@ -1217,6 +1280,23 @@ export const zh: Dictionary = {
       crafting: '手作制作',
       almanac: '溪谷图鉴',
       restoration: '溪谷复兴',
+      villagers: '乡邻情谊',
+    },
+    villagers: {
+      subtitle: '与溪谷邻里结下深厚情谊，解锁心之事件、专属料理配方与往日回忆。',
+      heartsUnit: '♥ {hearts}/5',
+      lovedGiftsLabel: '挚爱赠礼',
+      heartEventsLabel: '心之事件',
+      tierBadge: '{hearts}♥ 事件',
+      statusLocked: '需 {hearts} 颗心',
+      statusNeedPrev: '先见证 2♥',
+      statusReady: '可触发！',
+      statusSeen: '已见证',
+      playBtn: '进入剧情',
+      replayBtn: '重温回忆',
+      unlockedRecipePrefix: '解锁配方',
+      talkedTodayBadge: '今日已交谈',
+      giftedTodayBadge: '今日已赠礼',
     },
   },
   restoration: {
@@ -1496,6 +1576,7 @@ export const zh: Dictionary = {
     continueHint: '点击或按空格继续',
     closeHint: '关闭',
     giftGained: '+{points} 好感',
+    heartEventBtn: '心之事件：{title}',
   },
   bulletin: {
     title: '溪谷社区公告栏',
@@ -1857,5 +1938,152 @@ export const zh: Dictionary = {
     exitBtn: '退出',
     capturedToast: '已保存溪谷明信片 PNG！',
     postcardStamp: '微光溪谷 · {season} 第 {day} 天',
+  },
+  heartEvents: {
+    tierLabel: '{hearts} 心事件',
+    memoryReplayBadge: '往日回忆重温',
+    narratorLabel: '溪谷纪事',
+    choicePromptLabel: '你的回应',
+    continueHint: '点击或按空格继续',
+    revealHint: '点击或按空格显示全文',
+    finishHint: '点击或按空格查看纪念',
+    closeBtn: '收好回忆',
+    completedTitle: '心之事件完成',
+    replayCompletedTitle: '回忆重温完毕',
+    friendshipGained: '好感度提升',
+    keepsakeReceived: '获赠纪念礼物',
+    recipeUnlocked: '领悟料理配方',
+    replayNoDuplicateNote: '本次为回忆重温，配方与纪念礼物已在此前珍藏。',
+    completedToast: '心意相通！领悟料理配方「{recipe}」',
+    recipes: {
+      sunlit_berry_tart: '暖阳浆果挞',
+      blossom_nectar_tea: '花露蜜茶',
+      hearth_pumpkin_stew: '炉火金瓜浓汤',
+      golden_forge_feast: '金炉炙烤盛宴',
+      river_trout_medley: '溪畔鳟鱼杂烩',
+      twilight_koi_sashimi: '暮光锦鲤刺身',
+      windmill_honey_loaf: '风车蜜香面包',
+      starlight_solstice_cake: '星光冬至蛋糕',
+    },
+    events: {
+      mina_2: {
+        title: '种子箱里的春信',
+        location: '溪畔广场 · 米娜的杂货铺',
+        summary: '与米娜一同整理发芽的郁金香球根，倾听她守护乡间种子库的烦恼与期待。',
+        beat1: '黄昏将近，杂货铺檐下的铜铃还随着晚风轻轻作响，柜台后却堆满了贴着褪色纸签的木盒。',
+        beat2: '「哎呀，吓我一跳！抱歉让你看到柜台这么乱……我正在清点奶奶留下的老品种郁金香球根。」',
+        beat3: '「这几年很少有人专门种花，有些纸袋连墨水都淡了。真怕这么娇气的球根，在抽屉里睡过头。」',
+        beat4: '「幸好你把农庄重新唤醒了！每次看见你捧回饱满的收成，我都觉得土地又开始呼吸啦。」',
+        choicePrompt: '看着米娜略显局促却满怀热忱的眼神，你想对她说些什么？',
+        choice0Label: '「只要你想试种，我的农田随时为你留出一块向阳地。」',
+        choice0Response: '「真的吗？那太好啦！在真正的阳光和微风里长大，花朵一定比画册上更明亮。」',
+        choice1Label: '「把名字写进新的木牌吧，我会把每一种花都认真栽下来。」',
+        choice1Response: '「哇，主意真棒！一株株亲手做记号的话，整座溪谷都会变成一本活植物志呢。」',
+        closing: '「这两包郁金香种子送给你当纪念，烤点心时我也总爱配暖阳浆果挞，配方一起记下吧！」',
+      },
+      mina_4: {
+        title: '压花手账与蜜香午茶',
+        location: '溪畔广场 · 暖阳花圃',
+        summary: '米娜翻开珍藏的溪谷植物压花手账，邀你共饮她祖母传下的花露蜜茶。',
+        beat1: '午后的喷泉水声清脆，米娜在花圃石凳上摊开一本亚麻布面的厚手账，纸页间飘出淡淡苺果香。',
+        beat2: '「等你很久啦！今天风正好，我想给你看看我从十岁开始收集的『溪谷第一朵春花』标本。」',
+        beat3: '「你看这一页，是今年才重新夹进去的，就在你修好田垄那天采的。以前我总觉得自己在守着空荡荡的花园……」',
+        beat4: '「现在不一样了。每一季的果酱、茶香和泥土气息，都因为有你一起照料而变得热热闹闹的。」',
+        choicePrompt: '阳光落在米娜微红的脸颊与散发花香的茶杯上，你决定如何回应？',
+        choice0Label: '「能和你一起看遍溪谷四季的花开，也是我最期待的事。」',
+        choice0Response: '「嘿嘿，那往后每个季节的第一朵花，我们都要一起写进手账里哦！」',
+        choice1Label: '「因为有你一直细心守着这些种子，溪谷才留住了春天呀。」',
+        choice1Response: '「听你这么说，以前一个人熬夜分装种子的疲惫一下子全都飞走啦……谢谢你。」',
+        closing: '「这罐星级草莓酱是我清晨刚熬好的，花露蜜茶的泡法也交给你啦，累了就来广场歇歇脚吧！」',
+      },
+      bram_2: {
+        title: '炉火余温与金瓜汤',
+        location: '溪畔广场 · 布拉姆铁匠铺',
+        summary: '夜色降临后，布拉姆在逐渐冷却的铁砧旁为你盛上一碗带着炉火香气的浓汤。',
+        beat1: '锻造炉的火光暗成温柔的橘红色，铁砧上还留着几道新打磨的犁铧痕，空气里却意外飘着烤南瓜的甜香。',
+        beat2: '「嗯？这么晚还没回农舍啊。别站门口吹风，锅里刚好炖着热汤，拿木勺自己盛一碗。」',
+        beat3: '「别笑话大老粗会煮东西！当年南边石桥塌了以后，我总在夜里把碎裂的铆钉拿出来一遍遍重敲，顺手就在炭火边吊锅汤暖胃。」',
+        choicePrompt: '炉火映着布拉姆粗糙却稳重的手掌，你接过温热的陶碗后怎么说？',
+        choice0Label: '「这碗汤和你的手艺一样踏实，有你在，农具和石桥都让人安心。」',
+        choice0Response: '「哈哈！算你有眼光！好铁得经得住千锤百炼，好邻里也是一样，往后工具卷刃尽管找我。」',
+        choice1Label: '「以后别一个人熬夜敲铁啦，收工后来农庄搭伙吃饭吧。」',
+        choice1Response: '「……哼，行啊。你小子种出来的家伙那么水灵，我倒真想尝尝新收成煮出来的汤。」',
+        closing: '「这几块耐烧的好炭你拿去添熔炉，顺便把炉火金瓜浓汤的做法也学去，夜里干活暖和！」',
+      },
+      bram_4: {
+        title: '桥畔铸金与安宁之锤',
+        location: '微光农庄 · 南侧石桥畔',
+        summary: '布拉姆站在夕阳下的桥边，向你展示那块凝结心血的金锭与属于和平岁月的盛宴手艺。',
+        beat1: '夕阳把溪水染成熔金，布拉姆靠在桥栏边，手里反复摩挲着一块刚冷锻定型的纯金锭。',
+        beat2: '「以前年轻的时候，我总以为铁匠的本事就是打造最硬的镐头、凿穿最厚的岩层。」',
+        beat3: '「可每次站在桥头看见你家烟囱冒起白烟、鸡舍那边传来嘎嘎的叫声，我才琢磨明白——」',
+        beat4: '「原来锤子敲得越响，其实越是为了守住大伙儿安安稳稳围坐吃饭的那点烟火气啊。」',
+        choicePrompt: '晚风吹过桥灯的暖光，你想对这位老练的匠师说些什么？',
+        choice0Label: '「每一盏桥灯、每一把金农具里，都藏着你的这份心意。」',
+        choice0Response: '「哈哈，被你看穿了！既然这样，往后这山谷里所有风光的大工程，咱们都一起扛下来！」',
+        choice1Label: '「等下一场庆典，换我掌勺，用你的铁锅做一顿真正的炉火盛宴！」',
+        choice1Response: '「说定了！我把压箱底的金炉炙烤盛宴秘方写给你，到时候可不准偷工减料！」',
+        closing: '「这块金锭留给你当镇宅礼，拿去做件趁手的宝贝吧，农夫！」',
+      },
+      sora_2: {
+        title: '未干的水彩与河畔蓝莓',
+        location: '微风河岸 · 写生画架旁',
+        summary: '索拉在河雾中为你调出天空的蓝，讲述停下流浪脚步、重新拾起画笔的原因。',
+        beat1: '微风河岸的薄雾还没散尽，画架旁的玻璃罐里浸着几支细毛笔，水面倒映着淡青色的天光。',
+        beat2: '「嘘……先别走太近，那道涟漪再过三秒就会把岸边柳影揉开。……好，定格在心里了。」',
+        beat3: '「说来好笑，我背着画箱走过七八座海港和山城，却整整两年没画完过一张整幅油彩，总觉得风景留不住。」',
+        beat4: '「直到有天看见你在田里挥着水壶、鱼儿从我浮漂下晃过去，我突然明白，慢慢等一季花开也是画画呀。」',
+        choicePrompt: '索拉摘下一小把洗净的蓝莓递给你，你会怎么回答？',
+        choice0Label: '「溪谷的四季一直都在，你的画布随时可以慢慢填满。」',
+        choice0Response: '「……嗯，你说话总是这么让人松一口气。有你在附近忙活，连空白画纸都不觉得刺眼了。」',
+        choice1Label: '「下一幅画能不能把我的农庄和溪流也画进角落里？」',
+        choice1Response: '「哈，我早就在草稿纸边上偷画过好几笔啦！不过下次要请你正经当一次前景主角。」',
+        closing: '「这两颗甜蓝莓分你尝尝，顺便记住溪畔鳟鱼杂烩的炖法——画累了喝一口，比松节油提神多了！」',
+      },
+      sora_4: {
+        title: '暮色栈桥与雨滴锦鲤',
+        location: '微风河岸 · 木栈钓鱼台',
+        summary: '暮色四合之际，一条珍稀的雨滴锦鲤跃出水面，见证索拉完成珍藏多年的画卷。',
+        beat1: '暮紫色的晚霞铺满河湾，木栈道尽头只立着两根鱼竿，水面静得能听见苇草摩挲的沙沙声。',
+        beat2: '「你来得正好。你看那圈波纹——我等这条『雨滴锦鲤』现身，已经守了整整三个季节。」',
+        beat3: '「以前我总以为漂泊才能看到世上最美的色彩，可现在站在同一座木桥上，每天的波光却从不重样。」',
+        beat4: '「哗啦——！快看！银蓝色的背鳍闪过晚霞了！……天哪，真被我等到了，还被我画进了最后一笔！」',
+        choicePrompt: '看着索拉眼底映出的水光与难掩的惊喜，你轻轻开口：',
+        choice0Label: '「这幅画完成的时候，真想第一个裱起来挂在农舍墙上。」',
+        choice0Response: '「哈哈，那就这么说定了！等颜料彻底干透，我亲手给你送过去当镇屋之画。」',
+        choice1Label: '「最亮的色彩其实一直就在你愿意停下来看的地方。」',
+        choice1Response: '「……是啊。谢谢你陪我等到这一刻，让微风河岸变成了我真正想留下的『家』。」',
+        closing: '「这条星级雨滴锦鲤和暮光锦鲤刺身的手艺都送给你！只有真正懂水声的人，才配尝到这份鲜甜。」',
+      },
+      oren_2: {
+        title: '旧图纸与风车麦香',
+        location: '微光农庄 · 山顶风车坡',
+        summary: '奥伦爷爷展开泛黄的风车齿轮图纸，回忆溪谷麦香四溢的往昔，并传授蜂蜜烤面包秘方。',
+        beat1: '山坡上的风比院子里清亮许多，奥伦爷爷坐在石头旁，用镇纸压平一卷边角卷起的羊皮纸图纸。',
+        beat2: '「哈哈，小家伙也来坡上吹风啦？来看看这几张我年轻时画的磨盘齿轮图，线条还算利落吧？」',
+        beat3: '「那时候只要风车帆叶转起来，整条山谷都能闻见新磨金麦面粉混着野花蜜烤面包的暖香呢。」',
+        choicePrompt: '奥伦爷爷笑着拍了拍身边空出的草坡，你坐下来后对他说：',
+        choice0Label: '「总有一天，会让您的风车重新转响，飘满整座溪谷的麦香。」',
+        choice0Response: '「好孩子，有你这句话，老头子这双老腿感觉还能再爬三趟钟楼！咱们一步一步慢慢来。」',
+        choice1Label: '「爷爷，您能不能也教教我当年烤蜜香面包的诀窍？」',
+        choice1Response: '「哎呀，那可问对人了！面团发酵时得听着风声揉，等会儿我就一笔一画写给你！」',
+        closing: '「这两袋细磨手工面粉先拿去用，风车蜜香面包的配方我也一并交给你啦！」',
+      },
+      oren_4: {
+        title: '檀木匣里的四季守望',
+        location: '溪畔广场 · 暖光喷泉旁',
+        summary: '奥伦爷爷打开世代相传的檀木纪念匣，把溪谷的灯火记忆与冬至盛宴配方托付给你。',
+        beat1: '夜风温和地拂过广场喷泉，奥伦爷爷腿上放着一只磨得发亮的深色檀木匣，铜扣在灯光下泛着柔光。',
+        beat2: '「孩子，这只匣子里收着历代农庄主人寄回来的节日灯签——春天的花瓣、秋收的麦穗，全都整整齐齐码在里头。」',
+        beat3: '「刚给你写迎新信那晚，我其实悄悄担心过，这么安静的一座老山谷，留不留得住年轻人的心。」',
+        beat4: '「可如今看着你与米娜、布拉姆、索拉相处得像一家人，连古老的风声和灯火都又热闹起来……我真是老怀安慰啊。」',
+        choicePrompt: '接过老人递来的旧灯签，你郑重地对奥伦爷爷说：',
+        choice0Label: '「微光溪谷早就不只是农庄，更是我最舍不得离开的家。」',
+        choice0Response: '「呵呵……听你叫这里一声『家』，比什么金银奖章都让老头子开心啊！」',
+        choice1Label: '「请放心交给我吧，我会带着大家的故事把下一代灯火传下去。」',
+        choice1Response: '「真是可靠又温柔的好孩子啊。历代溪谷守望者的名字里，往后也有你浓墨重彩的一笔了。」',
+        closing: '「这枚星级金鸡蛋和星光冬至蛋糕的秘方都托付给你了，愿你在这里岁岁长暖、四时丰登。」',
+      },
+    },
   },
 };

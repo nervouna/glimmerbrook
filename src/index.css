@@ -3894,3 +3894,458 @@ body,
   gap: 8px;
   margin-left: auto;
 }
+
+/* --- M9-A: Heart Events Story Theater & Journal Villagers Tab --- */
+.glimmer-heart-dialogue-btn {
+  border-color: #a84058;
+  background: linear-gradient(180deg, #ffdfe6 0%, #ffb84d 100%);
+  color: #4f1d28;
+  box-shadow:
+    inset 0 1px 0 #fff7f9,
+    0 2px 0 #6e442c,
+    0 0 10px rgba(226, 84, 68, 0.25);
+}
+
+.glimmer-heart-dialogue-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffeaef 0%, #ffd078 100%);
+}
+
+.glimmer-heart-theater-backdrop {
+  z-index: 34;
+}
+
+.glimmer-heart-theater-card {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+  animation: glimmer-pop-in 160ms ease-out;
+}
+
+.glimmer-heart-theater-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid rgba(168, 106, 61, 0.35);
+}
+
+.glimmer-heart-theater-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.glimmer-heart-theater-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-heart-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #c94e5a;
+  background: linear-gradient(180deg, #ffe6ea 0%, #ffd0d7 100%);
+  color: #7c222e;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.glimmer-heart-tier-pill.is-compact {
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+
+.glimmer-heart-location-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #a86a3d;
+  background-color: #fff6de;
+  color: #6e442c;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.glimmer-heart-theater-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #4f3222;
+  line-height: 1.25;
+}
+
+.glimmer-heart-stage {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 2px solid #a86a3d;
+  background: linear-gradient(180deg, #fffdf8 0%, #f8eed9 100%);
+  box-shadow: inset 0 0 0 1px #fffaf0;
+}
+
+.glimmer-heart-stage.is-clickable {
+  cursor: pointer;
+}
+
+.glimmer-heart-portrait-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.glimmer-heart-portrait-frame {
+  padding: 5px;
+  border-radius: 10px;
+  border: 3px solid #6e442c;
+  background-color: #efe4cf;
+  box-shadow:
+    inset 0 0 0 2px #fffaf0,
+    0 3px 0 rgba(110, 68, 44, 0.45);
+}
+
+.glimmer-heart-portrait {
+  width: 128px;
+  height: 128px;
+  display: block;
+  border-radius: 5px;
+  background-color: #efe4cf;
+  image-rendering: pixelated;
+}
+
+.glimmer-heart-portrait.is-summary {
+  width: 96px;
+  height: 96px;
+}
+
+.glimmer-heart-portrait-caption {
+  font-size: 12px;
+  font-weight: 900;
+  color: #4f3222;
+}
+
+.glimmer-heart-dialogue-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.glimmer-heart-speaker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-heart-speaker-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #4f3222;
+}
+
+.glimmer-heart-step-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 800;
+  color: #8a5b3b;
+  font-variant-numeric: tabular-nums;
+}
+
+.glimmer-heart-story-text {
+  margin: 0;
+  min-height: 76px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.65;
+  color: #2c221c;
+}
+
+.glimmer-heart-story-text.is-narrator {
+  color: #5b4334;
+  font-style: italic;
+}
+
+.glimmer-heart-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(168, 106, 61, 0.35);
+}
+
+.glimmer-heart-choice-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6e442c;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.glimmer-heart-choice-btn {
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background: linear-gradient(180deg, #fffdf7 0%, #f5e6ca 100%);
+  color: #2c221c;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(110, 68, 44, 0.35);
+  transition: transform 90ms ease, border-color 90ms ease, background 90ms ease;
+}
+
+.glimmer-heart-choice-btn:hover {
+  transform: translateY(-1px);
+  border-color: #c94e5a;
+  background: linear-gradient(180deg, #fff8fa 0%, #ffe6b8 100%);
+}
+
+.glimmer-heart-stage-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.glimmer-heart-advance-hint {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8a5b3b;
+}
+
+.glimmer-heart-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.glimmer-heart-summary-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+}
+
+.glimmer-heart-summary-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.glimmer-heart-summary-heading {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  color: #4f3222;
+}
+
+.glimmer-heart-reward-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.glimmer-heart-reward-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #c99d6e;
+  background-color: #fffdf8;
+}
+
+.glimmer-heart-reward-card.is-recipe {
+  border-color: #d49633;
+  background: linear-gradient(180deg, #fff9e2 0%, #ffefc2 100%);
+}
+
+.glimmer-heart-reward-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6e442c;
+}
+
+.glimmer-heart-reward-value,
+.glimmer-heart-recipe-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #2c221c;
+}
+
+.glimmer-heart-reward-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #2c221c;
+}
+
+.glimmer-heart-replay-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: #efe4cf;
+  color: #6e442c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.glimmer-heart-summary-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.glimmer-villagers-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-villagers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.glimmer-villager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background-color: #fffaf0;
+  box-shadow: inset 0 0 0 1px #fffdf8;
+}
+
+.glimmer-villager-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.glimmer-villager-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.glimmer-villager-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.glimmer-villager-hearts-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-villager-heart-unit {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6e442c;
+}
+
+.glimmer-villager-gifts-row,
+.glimmer-villager-events-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.glimmer-villager-section-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6e442c;
+}
+
+.glimmer-villager-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.glimmer-villager-event-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1.5px solid #d7bfa1;
+  background-color: #f9f0df;
+}
+
+.glimmer-villager-event-row.is-ready {
+  border-color: #c94e5a;
+  background: linear-gradient(180deg, #fff5f7 0%, #ffeec9 100%);
+}
+
+.glimmer-villager-event-row.is-seen {
+  border-color: #b88a44;
+  background-color: #fffdf6;
+}
+
+.glimmer-villager-event-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.glimmer-villager-event-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #2c221c;
+}
+
+.glimmer-villager-event-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .glimmer-heart-stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .glimmer-heart-reward-grid,
+  .glimmer-villagers-grid {
+    grid-template-columns: 1fr;
+  }
+}
