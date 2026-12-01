@@ -109,6 +109,7 @@ export interface WeatherFXUpdateParams {
   playerX: number;
   playerZ: number;
   chimneyOrigins: readonly THREE.Vector3[];
+  activeFestivalId?: string | null;
 }
 
 export type MicroFaunaSpecies = 'butterflies' | 'dragonflies' | 'rabbits' | 'songbirds';
@@ -380,7 +381,18 @@ export class WeatherFX {
   }
 
   update(params: WeatherFXUpdateParams): void {
-    const { zone, season, weather, nightFactor, elapsedSeconds, dt, playerX, playerZ, chimneyOrigins } = params;
+    const {
+      zone,
+      season,
+      weather,
+      nightFactor,
+      elapsedSeconds,
+      dt,
+      playerX,
+      playerZ,
+      chimneyOrigins,
+      activeFestivalId = null,
+    } = params;
     const safeDt = Math.max(0, dt);
 
     if (this.activeZoneKey !== zone.id) {
@@ -425,15 +437,17 @@ export class WeatherFX {
 
     // 2. Seasonal drift particles
     const showSummerMotes = season === 'summer' && !isRain && nightFactor < 0.45;
+    const isBlossomPicnic = activeFestivalId === 'blossom_picnic' && !isRain;
     const showDrift =
       isWinter ||
       weather === 'breezy' ||
+      isBlossomPicnic ||
       (!isRain && (season === 'spring' || season === 'autumn' || showSummerMotes));
     const activeDriftCount = isWinter
       ? weather === 'rainy'
         ? SEASON_PARTICLE_COUNT
         : 48
-      : weather === 'breezy'
+      : weather === 'breezy' || isBlossomPicnic
         ? 68
         : 28;
     this.driftMesh.visible = showDrift;
@@ -522,17 +536,19 @@ export class WeatherFX {
       this.rippleMesh.count = 0;
     }
 
-    // 5. Dusk/Night Fireflies
-    const showFireflies = nightFactor >= 0.45 && !isWinter && !isRain;
+    // 5. Dusk/Night Fireflies (also active at Summer Firefly Fishing Derby)
+    const isDerbyFireflies = activeFestivalId === 'firefly_derby' && !isRain;
+    const showFireflies = (nightFactor >= 0.45 || isDerbyFireflies) && !isWinter && !isRain;
     this.fireflyMesh.visible = showFireflies;
     if (showFireflies) {
+      const fireflyStrength = isDerbyFireflies ? Math.max(0.62, nightFactor) : nightFactor;
       for (let i = 0; i < FIREFLY_COUNT; i += 1) {
         const ff = this.fireflyParticles[i]!;
         const t = elapsedSeconds * ff.speed + ff.phase;
         const px = ff.baseX + Math.sin(t) * 0.55;
         const py = ff.baseY + Math.sin(t * 1.7 + 0.8) * 0.24;
         const pz = ff.baseZ + Math.cos(t * 0.9) * 0.55;
-        const blink = Math.max(0.15, (Math.sin(t * 2.8) * 0.5 + 0.5) * nightFactor);
+        const blink = Math.max(0.15, (Math.sin(t * 2.8) * 0.5 + 0.5) * fireflyStrength);
         this.tmpPos.set(px, py, pz);
         this.tmpQuat.identity();
         this.tmpScale.setScalar(blink);

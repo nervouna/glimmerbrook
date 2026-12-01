@@ -269,6 +269,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     coop: createInitialCoopState(),
     windmill: createInitialWindmillState(),
     shrineOfferings: createInitialShrineOfferingsState(),
+    participatedFestivals: [],
   };
 
   regenerateZoneForage(world, world.zones.homestead);

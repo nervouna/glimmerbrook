@@ -6,9 +6,11 @@ import {
   getNpcScheduleForWeather,
 } from '../content/npcs';
 import type { SimActionResult, SimEvent } from './events';
+import { getActiveFestival, getFestivalNpcWaypoint } from './festivals';
 import { ensureZone } from './grid';
 import { consumeSelectedItem, getSelectedItem } from './inventory';
 import type {
+  CalendarState,
   Direction,
   NpcExpression,
   NpcId,
@@ -59,7 +61,14 @@ export function getNpcScheduleWaypoint(
   npcId: NpcId,
   minuteOfDay: number,
   weather: Weather,
+  calendar?: Pick<CalendarState, 'season' | 'day'>,
 ): NpcScheduleWaypoint {
+  if (calendar) {
+    const festivalWp = getFestivalNpcWaypoint(npcId, calendar, minuteOfDay);
+    if (festivalWp) {
+      return festivalWp;
+    }
+  }
   const schedule = getNpcScheduleForWeather(npcId, weather);
   for (const wp of schedule) {
     if (minuteOfDay >= wp.startMinute && minuteOfDay < wp.endMinute) {
@@ -75,10 +84,11 @@ export function getNpcScheduleWaypoint(
 export function createInitialNpcStates(
   weather: Weather = 'sunny',
   minuteOfDay = DAY_START_MINUTE + 30,
+  calendar?: Pick<CalendarState, 'season' | 'day'>,
 ): Record<NpcId, NpcRuntimeState> {
   const record = {} as Record<NpcId, NpcRuntimeState>;
   for (const id of NPC_IDS) {
-    const wp = getNpcScheduleWaypoint(id, minuteOfDay, weather);
+    const wp = getNpcScheduleWaypoint(id, minuteOfDay, weather, calendar);
     record[id] = {
       id,
       zone: wp.zone,
@@ -99,7 +109,7 @@ export function createInitialNpcStates(
 export function syncNpcsToScheduleImmediate(world: WorldState): void {
   for (const id of NPC_IDS) {
     const npc = world.npcs[id];
-    const wp = getNpcScheduleWaypoint(id, world.calendar.minuteOfDay, world.weather);
+    const wp = getNpcScheduleWaypoint(id, world.calendar.minuteOfDay, world.weather, world.calendar);
     npc.zone = wp.zone;
     npc.x = wp.x;
     npc.y = wp.y;
@@ -148,7 +158,7 @@ export function updateNpcsForTime(world: WorldState, dt: number): void {
 
   for (const id of NPC_IDS) {
     const npc = world.npcs[id];
-    const wp = getNpcScheduleWaypoint(id, world.calendar.minuteOfDay, world.weather);
+    const wp = getNpcScheduleWaypoint(id, world.calendar.minuteOfDay, world.weather, world.calendar);
     npc.activity = wp.activity;
 
     if (safeDt <= 0) {
@@ -225,6 +235,14 @@ export function resolveNpcDialogue(
   world: WorldState,
   npcId: NpcId,
 ): { dialogueKey: string; expression: NpcExpression } {
+  const activeFestival = getActiveFestival(world);
+  if (activeFestival) {
+    return {
+      dialogueKey: `festivals.dialogue.${activeFestival.id}.${npcId}`,
+      expression: activeFestival.id === 'lantern_night' && npcId === 'sora' ? 'surprised' : 'happy',
+    };
+  }
+
   const npc = world.npcs[npcId];
   const hearts = getNpcHearts(npc.friendshipPoints);
   const { season, day } = world.calendar;

@@ -75,6 +75,10 @@ export interface Dictionary {
     restoreWindmill: string;
     useWindmill: string;
     offerShrine: string;
+    festivalPicnic: string;
+    festivalDerby: string;
+    festivalHarvest: string;
+    festivalLantern: string;
   };
   landmarks: {
     farmhouse: string;
@@ -666,6 +670,89 @@ export interface Dictionary {
       };
     };
   };
+  festivals: {
+    hudUpcoming: string;
+    hudActive: string;
+    hudDone: string;
+    morningInviteToast: string;
+    headToVenueToast: string;
+    startsAtTenToast: string;
+    notActiveNow: string;
+    alreadyParticipated: string;
+    invalidFishEntry: string;
+    invalidHarvestEntry: string;
+    yearDayLabel: string;
+    hostBadge: string;
+    gatheredTitle: string;
+    alreadyDoneBanner: string;
+    closeBtn: string;
+    staminaFullReward: string;
+    friendshipAllReward: string;
+    goldReward: string;
+    scoreLabel: string;
+    noFishHint: string;
+    noHarvestHint: string;
+    submitBtn: string;
+    tiers: {
+      gold: string;
+      silver: string;
+      bronze: string;
+      special: string;
+    };
+    wishes: {
+      abundant_harvest: { title: string; desc: string; blessing: string };
+      warm_friendships: { title: string; desc: string; blessing: string };
+      peaceful_skies: { title: string; desc: string; blessing: string };
+    };
+    blossom_picnic: {
+      name: string;
+      subtitle: string;
+      desc: string;
+      hostQuote: string;
+      activityTitle: string;
+      activityDesc: string;
+      openBtn: string;
+      actionBtn: string;
+      completedToast: string;
+    };
+    firefly_derby: {
+      name: string;
+      subtitle: string;
+      desc: string;
+      hostQuote: string;
+      activityTitle: string;
+      activityDesc: string;
+      openBtn: string;
+      completedToast: string;
+    };
+    harvest_tasting: {
+      name: string;
+      subtitle: string;
+      desc: string;
+      hostQuote: string;
+      activityTitle: string;
+      activityDesc: string;
+      openBtn: string;
+      completedToast: string;
+    };
+    lantern_night: {
+      name: string;
+      subtitle: string;
+      desc: string;
+      hostQuote: string;
+      activityTitle: string;
+      activityDesc: string;
+      openBtn: string;
+      actionBtn: string;
+      completedToast: string;
+    };
+    dialogue: {
+      blossom_picnic: { mina: string; bram: string; sora: string; oren: string };
+      firefly_derby: { mina: string; bram: string; sora: string; oren: string };
+      harvest_tasting: { mina: string; bram: string; sora: string; oren: string };
+      lantern_night: { mina: string; bram: string; sora: string; oren: string };
+    };
+  };
 }
 
 export const zh: Dictionary = {
@@ -745,6 +832,10 @@ export const zh: Dictionary = {
     restoreWindmill: '修复山顶风车',
     useWindmill: '使用山顶风车磨坊',
     offerShrine: '献礼微光灯龛',
+    festivalPicnic: '分享樱花野餐篮',
+    festivalDerby: '提交萤火垂钓大赛鱼获',
+    festivalHarvest: '参加秋收品鉴会展台',
+    festivalLantern: '放飞微光祈愿天灯',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -1361,6 +1452,121 @@ export const zh: Dictionary = {
         restoration_2: '听见西坡传来的鸡鸣声，农庄总算又有了生机勃勃的烟火气啦！',
         restoration_3: '山顶风车重新迎风转起来啦！快试试把金麦放进去磨一袋麦香扑鼻的好面粉！',
         restoration_4: '微光灯龛重燃、天灯升空那一刻，我和整座溪谷一样，仿佛又回到了最明亮的岁月。',
+      },
+    },
+  },
+  festivals: {
+    hudUpcoming: '{festival} 今日 10:00 至 18:00 ({venue})',
+    hudActive: '{festival} 进行中 ({venue})',
+    hudDone: '{festival} 已同庆',
+    morningInviteToast: '今天是「{festival}」！请在 10:00 至 18:00 前往{venue}与乡邻欢聚。',
+    headToVenueToast: '「{festival}」正在{venue}举行（10:00 至 18:00），快去现场参加吧！',
+    startsAtTenToast: '「{festival}」将于 10:00 在{venue}开场，敬请期待。',
+    notActiveNow: '当前不在庆典举办时段（每月 14 日 10:00 至 18:00）',
+    alreadyParticipated: '今年已经参与过这场季节庆典啦',
+    invalidFishEntry: '请从背包中选择一条鱼获提交评比',
+    invalidHarvestEntry: '请从背包中选择一件农作物或加工品参赛',
+    yearDayLabel: '第 {year} 年 {season} 14 日 10:00-18:00',
+    hostBadge: '主持',
+    gatheredTitle: '齐聚庆典的溪谷乡邻',
+    alreadyDoneBanner: '你今年已经共赴这场佳节，祝你在溪谷拥有愉快的每一天！',
+    closeBtn: '关闭',
+    staminaFullReward: '体力完全恢复 (100%)',
+    friendshipAllReward: '全员好感 +{points}',
+    goldReward: '+{gold} 金币',
+    scoreLabel: '评分 {score}',
+    noFishHint: '背包里还没有鱼获，去旁边装饰一新的栈桥抛竿试试手气吧！',
+    noHarvestHint: '背包里还没有农作物或加工品，带上一份田园佳品再来展台品鉴吧。',
+    submitBtn: '提交参赛',
+    tiers: {
+      gold: '金奖桂冠',
+      silver: '银奖佳作',
+      bronze: '暖心参与奖',
+      special: '佳节欢聚礼',
+    },
+    wishes: {
+      abundant_harvest: {
+        title: '五谷丰登之愿',
+        desc: '祈愿来年雨水匀调，每一季田垄都收获满满金黄与星级果蔬。',
+        blessing: '天灯载着丰收之愿升入冬夜晴空，微风里仿佛已经飘起麦香。',
+      },
+      warm_friendships: {
+        title: '温情常伴之愿',
+        desc: '祈愿溪畔广场永远充满笑声，乡邻与小动物都平安喜乐。',
+        blessing: '暖橙色的灯影映在每位乡邻脸上，这份羁绊比炉火还要长久。',
+      },
+      peaceful_skies: {
+        title: '澄明安宁之愿',
+        desc: '祈愿四季流转温润平和，河水清澈、林风轻柔守护整座山谷。',
+        blessing: '星点般的祈愿灯顺着夜风缓缓攀高，与漫天冬雪温柔相拥。',
+      },
+    },
+    blossom_picnic: {
+      name: '樱花野餐会',
+      subtitle: '溪畔广场春日下午茶',
+      desc: '喷泉旁铺开粉白格纹野餐垫，花枝穿过木拱门，乡邻们带着刚出炉的面包与果茶聚在春风里。',
+      hostQuote: '「春天就是要把美味摆在阳光底下一起分享！来尝尝刚烤好的蜂蜜小面包吧。」',
+      activityTitle: '分享樱花野餐篮',
+      activityDesc: '与米娜、布拉姆、索拉和奥伦爷爷一同享用野餐茶点，立刻恢复 100% 体力，获得 2 份蜂蜜小面包、150 金币与全员 +40 好感。',
+      openBtn: '共赴樱花野餐',
+      actionBtn: '分享樱花野餐篮',
+      completedToast: '樱花野餐会真惬意！体力恢复满格并收下了暖心茶点！',
+    },
+    firefly_derby: {
+      name: '萤火垂钓大赛',
+      subtitle: '微风河岸栈桥垂钓盛会',
+      desc: '木质钓桥挂满暖琥珀河灯，红金大赛旗帜迎风招展，早期出没的萤火虫伴着河风在暮色水面上闪烁。',
+      hostQuote: '「鱼获不问大小先看成色！哪怕现场在栈桥新钓上来一条，我也立刻给你称重打分。」',
+      activityTitle: '索拉的河畔称重台',
+      activityDesc: '提交背包中的任意鱼获（180 分及以上获金奖 500 金币，90 分及以上获银奖 250 金币，参与即可获 100 金币与全员好感）。',
+      openBtn: '提交垂钓成绩',
+      completedToast: '萤火垂钓大赛成绩揭晓，全场响起了热烈欢呼！',
+    },
+    harvest_tasting: {
+      name: '秋收品鉴会',
+      subtitle: '溪畔广场金秋丰收展',
+      desc: '赭金与枫红摊位堆满金南瓜与麦捆，秋日花环垂挂广场四周，乡邻们正等着品尝各家最得意的耕作硕果。',
+      hostQuote: '「从整颗金南瓜到发酵桶酿出的果酱，只要用心耕耘过，每一口都值得举杯称赞。」',
+      activityTitle: '丰收展台品鉴打分',
+      activityDesc: '放上一份农作物或手工加工品参与评鉴（240 分及以上金绶带 600 金币，110 分及以上银绶带 300 金币，其余获温馨鼓励奖 120 金币）。',
+      openBtn: '摆上丰收展品',
+      completedToast: '秋收品鉴会圆满落幕，收获了乡邻们真诚的赞赏！',
+    },
+    lantern_night: {
+      name: '微光天灯夜',
+      subtitle: '冬日溪畔广场祈愿盛典',
+      desc: '四座石砌火盆燃起融融暖焰，覆雪木摊点亮红灯笼，一盏盏纸天灯正待从飘雪的暮色广场缓缓升空。',
+      hostQuote: '「立下你的新年心愿吧，让这盏手糊微光天灯带着全谷人的祝福飞向繁星。」',
+      activityTitle: '择愿放飞祈愿天灯',
+      activityDesc: '从三份心愿中择一写入灯面并与乡邻共同放飞，触发满城升空天灯盛景，获赠全员 +60 好感、1 瓶星光秘酿果酱与 300 金币！',
+      openBtn: '放飞祈愿天灯',
+      actionBtn: '点燃并放飞祈愿天灯',
+      completedToast: '祈愿天灯带着整座山谷的温暖升入冬夜雪空！',
+    },
+    dialogue: {
+      blossom_picnic: {
+        mina: '花瓣落在野餐布上的样子像画一样！快去中间的野餐桌一起喝杯春茶吧。',
+        bram: '平时净闻煤烟和铁锈味，今天能在樱花树下啃两口甜面包，心里倒也松快。',
+        sora: '格纹布配落花，光是坐在这里调色盘就已经沾满春天的颜色了。',
+        oren: '看大伙儿笑得这么开心，连广场喷泉的水花都听着比往常更有劲儿哩！',
+      },
+      firefly_derby: {
+        mina: '琥珀河灯一亮，河面上那些小萤火虫好像也凑过来凑热闹呢。',
+        bram: '听说有人在深潭里见过大鱼影子，待会儿你抛竿时可千万把杆握稳咯！',
+        sora: '河岸钓桥已经准备好秤砣和旗帜了！拿一条你最得意的鱼获到裁判桌来称称看？',
+        oren: '傍晚的河风多清爽，无论钓起大鱼还是小鱼，大伙儿围在栈桥边才最热闹！',
+      },
+      harvest_tasting: {
+        mina: '这摊位上的南瓜和麦捆把整座广场照得金灿灿的，真想把每家收成都记进笔记！',
+        bram: '看这堆得像小山一样的金南瓜！若你带着星级果实或果酱来参展，准保摘下金绶带！',
+        sora: '秋天的红枫、麦浪和熟果果酱摆在一起，简直是全年最饱和的暖色调盛宴。',
+        oren: '孩子，快把你最得意的一件作物或手工佳品摆上展示桌，让老伙计们一起品鉴品鉴！',
+      },
+      lantern_night: {
+        mina: '火盆把飘雪烤得暖洋洋的，看着天灯一盏盏飞起来，心底也跟着亮起来了。',
+        bram: '我把四座大火盆的铁架打磨得亮锃锃的，风雪再大也吹不灭这股暖意！',
+        sora: '漫天雪花加上暖橙色天灯的倒影……今天就算用光整盒金色颜料也值得啊！',
+        oren: '冬日第 14 夜总是微光溪谷最珍贵的时刻。到祈愿桌选一句心愿，放飞你的天灯吧。',
       },
     },
   },

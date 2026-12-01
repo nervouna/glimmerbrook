@@ -1,7 +1,14 @@
+import {
+  FESTIVAL_DAY,
+  FESTIVAL_END_MINUTE,
+  FESTIVAL_START_MINUTE,
+  getFestivalForSeason,
+} from '../content/festivals';
 import { getItemDef, type ToolKind } from '../content/items';
 import type { QATelemetry } from '../game/QAHarness';
 import { useGameStore } from '../game/store';
-import { t, translateKey } from '../i18n';
+import { type Locale, t, translateKey } from '../i18n';
+import { getFestivalParticipationKey } from '../sim/festivals';
 import type { Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
@@ -151,10 +158,65 @@ function getObjectiveKey(step: number) {
   return 'objectives.completed' as const;
 }
 
+export interface FestivalHudBadgeProps {
+  locale: Locale;
+  year: number;
+  season: Season;
+  day: number;
+  minuteOfDay: number;
+  participatedFestivals: readonly string[];
+  onClick?: () => void;
+}
+
+export function FestivalHudBadge({
+  locale,
+  year,
+  season,
+  day,
+  minuteOfDay,
+  participatedFestivals,
+  onClick,
+}: FestivalHudBadgeProps) {
+  if (day !== FESTIVAL_DAY || minuteOfDay > FESTIVAL_END_MINUTE) {
+    return null;
+  }
+
+  const dayFestival = getFestivalForSeason(season);
+  const festivalIsLive =
+    minuteOfDay >= FESTIVAL_START_MINUTE && minuteOfDay <= FESTIVAL_END_MINUTE;
+  const festivalDone = participatedFestivals.includes(getFestivalParticipationKey(year, season));
+  const festivalPillKey = festivalDone
+    ? 'festivals.hudDone'
+    : festivalIsLive
+      ? 'festivals.hudActive'
+      : 'festivals.hudUpcoming';
+
+  return (
+    <button
+      type="button"
+      className={`glimmer-festival-pill${festivalIsLive ? ' is-live' : ''}${festivalDone ? ' is-done' : ''}`}
+      data-testid="hud-festival-pill"
+      onClick={(e) => {
+        e.currentTarget.blur();
+        onClick?.();
+      }}
+    >
+      <span className="glimmer-festival-pill-dot" aria-hidden="true" />
+      <span>
+        {translateKey(locale, festivalPillKey, {
+          festival: translateKey(locale, dayFestival.nameKey),
+          venue: translateKey(locale, `zones.${dayFestival.venue}`),
+        })}
+      </span>
+    </button>
+  );
+}
+
 export function HUD() {
   const locale = useGameStore((s) => s.locale);
   const hudVisible = useGameStore((s) => s.hudVisible);
   const paused = useGameStore((s) => s.paused);
+  const year = useGameStore((s) => s.year);
   const season = useGameStore((s) => s.season);
   const day = useGameStore((s) => s.day);
   const minuteOfDay = useGameStore((s) => s.minuteOfDay);
@@ -182,6 +244,8 @@ export function HUD() {
   const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
   const windmillOpen = useGameStore((s) => s.windmillModalOpen);
   const celebrationOpen = useGameStore((s) => s.celebrationOpen);
+  const festivalModalOpen = useGameStore((s) => s.festivalModalOpen);
+  const participatedFestivals = useGameStore((s) => s.participatedFestivals);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
@@ -217,6 +281,7 @@ export function HUD() {
     restorationOpen ||
     windmillOpen ||
     celebrationOpen ||
+    festivalModalOpen ||
     dialogueOpen;
 
   return (
@@ -394,6 +459,16 @@ export function HUD() {
                 </button>
               </div>
             </div>
+
+            <FestivalHudBadge
+              locale={locale}
+              year={year}
+              season={season}
+              day={day}
+              minuteOfDay={minuteOfDay}
+              participatedFestivals={participatedFestivals}
+              onClick={() => actions?.openFestivalModal()}
+            />
           </aside>
 
           {/* Bottom-Left Compact Controls Hint */}

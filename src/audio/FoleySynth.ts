@@ -185,6 +185,10 @@ export class FoleySynth {
           this.playRestorationFanfare(ev.stage);
           break;
 
+        case 'FESTIVAL_COMPLETED':
+          this.playFestivalFanfare(ev.tier);
+          break;
+
         default:
           break;
       }
@@ -582,6 +586,27 @@ export class FoleySynth {
       const start = now + idx * 0.09;
       this.triggerTone(ctx, dest, start, 0.34, 'triangle', freq, freq, 0.14);
       this.triggerTone(ctx, dest, start + 0.02, 0.28, 'sine', freq * 2, freq * 2, 0.055);
+    });
+  }
+
+  playFestivalFanfare(tier: 'gold' | 'silver' | 'bronze' | 'special' = 'special'): void {
+    this.lastPlayedSound = `festival_fanfare_${tier}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes =
+      tier === 'gold' || tier === 'special'
+        ? [523.25, 659.25, 783.99, 987.77, 1174.66]
+        : tier === 'silver'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : [440, 554.37, 659.25];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.08;
+      this.triggerTone(ctx, dest, start, 0.32, 'triangle', freq, freq, 0.13);
+      this.triggerTone(ctx, dest, start + 0.015, 0.26, 'sine', freq * 2, freq * 2, 0.05);
     });
   }
 

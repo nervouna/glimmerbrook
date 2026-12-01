@@ -81,6 +81,13 @@ export type SimEvent =
   | { type: 'RESTORATION_STAGE_COMPLETE'; stage: number }
   | { type: 'TOOL_UPGRADED'; tool: UpgradeableTool; targetTier: ToolTier }
   | { type: 'FESTIVAL_STARTED'; season: Season; festivalId: string }
+  | {
+      type: 'FESTIVAL_COMPLETED';
+      season: Season;
+      festivalId: string;
+      tier: 'gold' | 'silver' | 'bronze' | 'special';
+      goldEarned: number;
+    }
   | { type: 'DAY_ENDED'; totalDay: number; goldEarned: number }
   | { type: 'ZONE_CHANGED'; fromZone: ZoneId; toZone: ZoneId; x: number; y: number }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };

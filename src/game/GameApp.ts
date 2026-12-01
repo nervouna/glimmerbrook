@@ -1,4 +1,10 @@
 import { getCropDef } from '../content/crops';
+import {
+  FESTIVAL_DAY,
+  FESTIVAL_START_MINUTE,
+  type FestivalId,
+  getFestivalForSeason,
+} from '../content/festivals';
 import { getItemDef, isEdibleItem } from '../content/items';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
@@ -36,6 +42,15 @@ import {
 } from '../sim/economy';
 import type { SimActionResult, SimEvent } from '../sim/events';
 import { harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
+import {
+  type FestivalParticipationResult,
+  getActiveFestival,
+  getActiveFestivalInZone,
+  participateBlossomPicnic,
+  releaseWinterWishLantern,
+  submitFireflyDerbyFish,
+  submitHarvestTastingEntry,
+} from '../sim/festivals';
 import {
   BASIC_CATCH_BAR_HEIGHT,
   type FishingSessionState,
@@ -138,6 +153,7 @@ import {
 
 type ContextualTarget =
   | { kind: 'npc'; npcId: NpcId }
+  | { kind: 'festival_stand'; festivalId: FestivalId; promptKey: string }
   | { kind: 'chicken'; chickenId: string; name: string }
   | { kind: 'coop_nest' }
   | { kind: 'coop_trough' }
@@ -241,10 +257,12 @@ export class GameApp {
   private restorationModalStage: 1 | 2 | 3 | 4 | null = null;
   private windmillModalOpen = false;
   private celebrationOpen = false;
+  private festivalModalOpen = false;
   private activeDialogue: DialogueSnapshot | null = null;
   private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
   private pendingWakeUpgrade: { tool: UpgradeableTool; targetTier: ToolTier } | null = null;
+  private pendingWakeFestival: { season: Season; festivalId: string } | null = null;
   private toolChargeState: {
     active: boolean;
     elapsed: number;
@@ -323,6 +341,7 @@ export class GameApp {
       setRestorationStage: (stage) => this.setRestorationStage(stage),
       openWindmill: () => this.openWindmillModal(),
       openShrine: () => this.openRestorationModal(4),
+      openFestivalModal: () => this.openFestivalModal(),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -363,6 +382,7 @@ export class GameApp {
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
       this.celebrationOpen ||
+      this.festivalModalOpen ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
@@ -584,6 +604,33 @@ export class GameApp {
       addItemToInventory(this.world.player.inventory, 'copper_bar', 6, 0);
       addItemToInventory(this.world.player.inventory, 'turnip', 4, 1);
       addItemToInventory(this.world.player.inventory, 'strawberry_jam', 2, 0);
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'festival_spring') {
+      this.world.participatedFestivals = [];
+      this.world.player.inventory = createStarterInventory();
+      this.world.player.stamina = 62;
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'festival_summer') {
+      this.world.participatedFestivals = [];
+      this.world.player.inventory = createStarterInventory();
+      addItemToInventory(this.world.player.inventory, 'sun_perch', 1, 1);
+      addItemToInventory(this.world.player.inventory, 'raindrop_koi', 1, 0);
+      addItemToInventory(this.world.player.inventory, 'brook_minnow', 1, 0);
+      this.world.player.facing = 'east';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('east'));
+    } else if (name === 'festival_autumn') {
+      this.world.participatedFestivals = [];
+      this.world.player.inventory = createStarterInventory();
+      addItemToInventory(this.world.player.inventory, 'golden_pumpkin', 1, 1);
+      addItemToInventory(this.world.player.inventory, 'artisan_jam', 1, 0);
+      addItemToInventory(this.world.player.inventory, 'sweet_yam', 1, 0);
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'festival_winter') {
+      this.world.participatedFestivals = [];
+      this.world.player.inventory = createStarterInventory();
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     } else if (name === 'journal_crafting_preview') {
@@ -901,6 +948,32 @@ export class GameApp {
         this.openCelebration(true);
       },
       closeCelebration: () => this.closeCelebration(),
+      openFestivalModal: () => this.openFestivalModal(),
+      openFestivalFromDialogue: () => {
+        this.closeDialogue(false);
+        this.openFestivalModal();
+      },
+      closeFestivalModal: () => this.closeFestivalModal(),
+      participateFestivalPicnic: () => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = participateBlossomPicnic(this.world);
+        this.handleFestivalActionResult(res);
+      },
+      submitFestivalDerbyFish: (slotIndex) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = submitFireflyDerbyFish(this.world, slotIndex);
+        this.handleFestivalActionResult(res);
+      },
+      submitFestivalHarvestEntry: (slotIndex) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = submitHarvestTastingEntry(this.world, slotIndex);
+        this.handleFestivalActionResult(res);
+      },
+      releaseFestivalWishLantern: (wishId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = releaseWinterWishLantern(this.world, wishId);
+        this.handleFestivalActionResult(res);
+      },
       toggleMute: () => this.toggleMute(),
       setMasterVolume: (value) => {
         this.sceneManager.audioEngine.setMasterVolume(value);
@@ -1346,6 +1419,7 @@ export class GameApp {
     this.restorationModalStage = null;
     this.windmillModalOpen = false;
     this.celebrationOpen = false;
+    this.festivalModalOpen = false;
     this.sceneManager.setCelebrationActive(false);
     gameStore.getState().setDialogue(null);
     gameStore.getState().setBulletinOpen(false);
@@ -1355,6 +1429,7 @@ export class GameApp {
     gameStore.getState().setRestorationModalStage(null);
     gameStore.getState().setWindmillModalOpen(false);
     gameStore.getState().setCelebrationOpen(false);
+    gameStore.getState().setFestivalModal(false, null);
   }
 
   private syncPlayerPositionToWorld(): void {
@@ -1429,6 +1504,10 @@ export class GameApp {
       this.applySimResult(res);
       return;
     }
+    if (this.festivalModalOpen) {
+      this.closeFestivalModal();
+      return;
+    }
     if (this.celebrationOpen) {
       this.closeCelebration();
       return;
@@ -1495,6 +1574,7 @@ export class GameApp {
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
       this.celebrationOpen ||
+      this.festivalModalOpen ||
       this.activeDialogue
     ) {
       return;
@@ -1590,6 +1670,7 @@ export class GameApp {
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
       this.celebrationOpen ||
+      this.festivalModalOpen ||
       this.activeDialogue
     ) {
       return;
@@ -1714,6 +1795,60 @@ export class GameApp {
     gameStore.getState().setCelebrationOpen(false);
     this.syncStore(null);
     this.syncQATelemetry(true);
+  }
+
+  openFestivalModal(): void {
+    const activeFest = getActiveFestivalInZone(this.world);
+    if (!activeFest) {
+      this.sceneManager.foleySynth.playUiClick();
+      const locale = gameStore.getState().locale;
+      const dayFest = getActiveFestival(this.world);
+      if (dayFest) {
+        this.showToast('festivals.headToVenueToast', {
+          festival: translateKey(locale, dayFest.nameKey),
+          venue: translateKey(locale, `zones.${dayFest.venue}`),
+        });
+      } else if (
+        this.world.calendar.day === FESTIVAL_DAY &&
+        this.world.calendar.minuteOfDay < FESTIVAL_START_MINUTE
+      ) {
+        const todayFest = getFestivalForSeason(this.world.calendar.season);
+        this.showToast('festivals.startsAtTenToast', {
+          festival: translateKey(locale, todayFest.nameKey),
+          venue: translateKey(locale, `zones.${todayFest.venue}`),
+        });
+      } else {
+        this.showToast('festivals.notActiveNow');
+      }
+      return;
+    }
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.festivalModalOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setFestivalModal(true, null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeFestivalModal(playClick = true): void {
+    if (!this.festivalModalOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.festivalModalOpen = false;
+    gameStore.getState().setFestivalModal(false, null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private handleFestivalActionResult(res: FestivalParticipationResult): void {
+    if (res.changed) {
+      gameStore.getState().setFestivalModal(true, res);
+    }
+    this.applySimResult(res);
   }
 
   private swapInventorySlots(fromIndex: number, toIndex: number): void {
@@ -1962,6 +2097,11 @@ export class GameApp {
 
     if (target.kind === 'npc') {
       this.talkToNpcAndOpenDialogue(target.npcId);
+      return;
+    }
+
+    if (target.kind === 'festival_stand') {
+      this.openFestivalModal();
       return;
     }
 
@@ -2251,8 +2391,26 @@ export class GameApp {
       }
     }
 
-    // Priority 2a: Direct hovered interactive portal/prop/placeable/water in reach
+    // Priority 2a: Direct hovered interactive portal/prop/placeable/water/festival stand in reach
+    const activeFestival = getActiveFestivalInZone(this.world);
     if (hovered && hovered.inRange) {
+      if (activeFestival) {
+        const stand = activeFestival.stand;
+        if (
+          hovered.x >= stand.x &&
+          hovered.x < stand.x + stand.width &&
+          hovered.y >= stand.y &&
+          hovered.y < stand.y + stand.height &&
+          computeHoverTileInRange(this.playerX, this.playerZ, hovered.x, hovered.y)
+        ) {
+          return {
+            kind: 'festival_stand',
+            festivalId: activeFestival.id,
+            promptKey: stand.promptKey,
+          };
+        }
+      }
+
       const hoveredTile = getTile(zone, hovered.x, hovered.y);
       if (
         hoveredTile?.placeable &&
@@ -2398,6 +2556,25 @@ export class GameApp {
       }
     }
 
+    if (activeFestival) {
+      const stand = activeFestival.stand;
+      const dist = distanceToBox(
+        this.playerX,
+        this.playerZ,
+        stand.x,
+        stand.y,
+        stand.width,
+        stand.height,
+      );
+      if (dist <= 1.4 && dist < bestDist) {
+        bestTarget = {
+          kind: 'festival_stand',
+          festivalId: activeFestival.id,
+          promptKey: stand.promptKey,
+        };
+      }
+    }
+
     return bestTarget;
   }
 
@@ -2415,6 +2592,7 @@ export class GameApp {
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
       this.celebrationOpen ||
+      this.festivalModalOpen ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen
     ) {
@@ -2423,6 +2601,12 @@ export class GameApp {
     const target = this.findContextualTarget(zone, hovered);
     if (!target) {
       return null;
+    }
+
+    if (target.kind === 'festival_stand') {
+      return {
+        actionKey: target.promptKey,
+      };
     }
 
     if (target.kind === 'npc') {
@@ -2796,6 +2980,11 @@ export class GameApp {
       upgradeEv && upgradeEv.type === 'TOOL_UPGRADED'
         ? { tool: upgradeEv.tool, targetTier: upgradeEv.targetTier }
         : null;
+    const festivalEv = events.find((ev) => ev.type === 'FESTIVAL_STARTED');
+    this.pendingWakeFestival =
+      festivalEv && festivalEv.type === 'FESTIVAL_STARTED'
+        ? { season: festivalEv.season, festivalId: festivalEv.festivalId }
+        : null;
     this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
     this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
@@ -2844,6 +3033,17 @@ export class GameApp {
       this.showToast('toasts.bramUpgradeReady', {
         tool: translateKey(locale, toolKey),
         tier: translateKey(locale, tierKey),
+      });
+    }
+
+    if (this.pendingWakeFestival) {
+      const wakeFest = this.pendingWakeFestival;
+      this.pendingWakeFestival = null;
+      const locale = gameStore.getState().locale;
+      const fest = getFestivalForSeason(wakeFest.season);
+      this.showToast('festivals.morningInviteToast', {
+        festival: translateKey(locale, fest.nameKey),
+        venue: translateKey(locale, `zones.${fest.venue}`),
       });
     }
 
