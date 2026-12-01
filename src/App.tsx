@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
+import { DayEndLedger } from './ui/DayEndLedger';
 import { HUD } from './ui/HUD';
+import { PauseSaveModal } from './ui/PauseSaveModal';
 
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -24,6 +26,8 @@ export function App() {
     >
       <div ref={mountRef} id="glimmer-canvas-mount" className="glimmer-canvas-mount" />
       <HUD />
+      <DayEndLedger />
+      <PauseSaveModal />
     </div>
   );
 }

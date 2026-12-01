@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { ITEM_LIST } from '../content/items';
 import {
   PLAYER_COLLISION_RADIUS,
   canOccupyPosition,
@@ -13,6 +14,7 @@ import { QA_PRESETS, type QAPresetName, parseQAQueryParams } from '../game/qaCon
 import { createGameStore } from '../game/store';
 import { t } from '../i18n';
 import { HUD, QATelemetryBadge } from '../ui/HUD';
+import { ItemIcon, hasDedicatedItemIcon } from '../ui/ItemIcon';
 import { CharacterRig } from '../render/CharacterRig';
 import { LightingController } from '../render/LightingController';
 import { buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
@@ -68,7 +70,7 @@ describe('homestead collision & locomotion bounds', () => {
 });
 
 describe('QA query param and preset parsing', () => {
-  it('defines all 7 required visual QA presets with valid parameters', () => {
+  it('defines all visual QA presets with valid parameters', () => {
     const expectedPresets: QAPresetName[] = [
       'dawn',
       'noon',
@@ -77,11 +79,17 @@ describe('QA query param and preset parsing', () => {
       'lantern_night',
       'winter_snow',
       'occlusion_test',
+      'farming_showcase',
+      'farmhouse_interior',
+      'ledger_preview',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);
     expect(QA_PRESETS.winter_snow.season).toBe('winter');
     expect(QA_PRESETS.winter_snow.weather).toBe('rainy');
+    expect(QA_PRESETS.farming_showcase.minuteOfDay).toBe(570);
+    expect(QA_PRESETS.farmhouse_interior.activeZone).toBe('farmhouse');
+    expect(QA_PRESETS.ledger_preview.activeZone).toBe('farmhouse');
   });
 
   it('parses ?qa=1 URL parameters and ignores overrides when qa flag is absent', () => {
@@ -163,6 +171,10 @@ describe('game store seasonal and i18n updates', () => {
       minuteOfDay: 390,
       season: 'spring',
       weather: 'sunny',
+      activeZone: 'homestead',
+      gold: 150,
+      stamina: 100,
+      selectedSlot: 0,
       lowResWidth: 569,
       lowResHeight: 320,
     });
@@ -376,6 +388,10 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
           minuteOfDay: 720,
           season: 'spring',
           weather: 'sunny',
+          activeZone: 'homestead',
+          gold: 150,
+          stamina: 100,
+          selectedSlot: 0,
           lowResWidth: 569,
           lowResHeight: 320,
         },
@@ -390,5 +406,36 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('yaw: 1');
     expect(telHtml).toContain('tile: 17,1');
     expect(telHtml).toContain('lowRes: 569x320');
+  });
+
+  it('provides dedicated 16x16 pixel icons for all 43 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(43);
+    for (const item of ITEM_LIST) {
+      expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
+      const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));
+      expect(svg).toContain('shape-rendering="crispEdges"');
+    }
+
+    const hudHtml = renderToStaticMarkup(createElement(HUD));
+    expect(hudHtml).toContain('data-testid="hotbar"');
+    expect(hudHtml).toContain('data-testid="stamina-bar"');
+    expect(hudHtml).toContain('data-testid="objective-pill"');
+
+    const store = createGameStore();
+    store.getState().setDayEndLedger(
+      true,
+      {
+        totalDay: 4,
+        items: [{ itemId: 'tulip', quality: 1, count: 2, unitPrice: 143, totalPrice: 286 }],
+        totalGold: 286,
+      },
+      true,
+    );
+    expect(store.getState().dayEndLedgerOpen).toBe(true);
+    expect(store.getState().dayEndPassedOut).toBe(true);
+    expect(store.getState().dayEndSummary?.totalGold).toBe(286);
+
+    store.getState().setPauseModalOpen(true);
+    expect(store.getState().pauseModalOpen).toBe(true);
   });
 });
