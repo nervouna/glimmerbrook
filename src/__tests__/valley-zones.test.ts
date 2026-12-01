@@ -31,7 +31,13 @@ import {
 import { createInitialWorldState, ensureZone, getTile, isInBounds, isWalkable, usePortal } from '../sim/grid';
 import { deserializeSave, serializeSave } from '../sim/save';
 import type { ObstacleKind, Season, ZoneId } from '../sim/state';
-import { createCalendarState } from '../sim/time';
+import {
+  LATE_NIGHT_URGENT_MINUTE,
+  LATE_NIGHT_WARN_MINUTE,
+  createCalendarState,
+  getCrossedLateNightWarning,
+} from '../sim/time';
+import { refillWateringCan } from '../sim/tools';
 import { hasDedicatedItemIcon } from '../ui/ItemIcon';
 import { WorldMapModal } from '../ui/WorldMapModal';
 
@@ -392,5 +398,146 @@ describe('3D ZoneBuilders, WeatherFX micro-fauna, Valley Map & Phase 3 QA preset
       expect(decoded).toContain(DICTIONARIES[locale].zones.riverbank);
       expect(decoded).toContain(DICTIONARIES[locale].zones.quarry);
     }
+  });
+});
+
+describe('M8-A world navigation, directional signposts, plaza ring, QA unpause & late-night warnings', () => {
+  it('provides a continuous walkable Riverbank stepping stones path across x = 10..21 at y = 18', () => {
+    const world = createInitialWorldState(1024);
+    const riverbank = ensureZone(world, 'riverbank');
+
+    for (let x = 10; x <= 21; x += 1) {
+      const tile = getTile(riverbank, x, 18);
+      expect(tile, `missing tile (${x}, 18)`).toBeDefined();
+      expect(tile!.ground, `water gap at (${x}, 18)`).not.toBe('water');
+      expect(isWalkable(riverbank, x, 18), `tile (${x}, 18) should be walkable`).toBe(true);
+    }
+
+    for (let x = 11; x <= 20; x += 1) {
+      expect(getTile(riverbank, x, 18)?.ground).toBe('bridge');
+    }
+
+    const stonesProp = riverbank.props.find((p) => p.id === 'riverbank_stepping_stones');
+    expect(stonesProp).toMatchObject({
+      x: 11,
+      y: 18,
+      width: 10,
+      height: 1,
+      walkable: true,
+    });
+  });
+
+  it('places Homestead north & east signposts clear of portals/paths and gives Square a 2-tile fountain ring', () => {
+    const world = createInitialWorldState(1024);
+    const homestead = world.zones.homestead;
+
+    const northSign = homestead.props.find((p) => p.id === 'homestead_signpost_north');
+    const eastSign = homestead.props.find((p) => p.id === 'homestead_signpost_east');
+    expect(northSign).toMatchObject({
+      id: 'homestead_signpost_north',
+      kind: 'signpost',
+      x: 22,
+      y: 3,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.signpostNorth',
+    });
+    expect(eastSign).toMatchObject({
+      id: 'homestead_signpost_east',
+      kind: 'signpost',
+      x: 32,
+      y: 12,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.signpostEast',
+    });
+
+    for (const sign of [northSign!, eastSign!]) {
+      const tile = getTile(homestead, sign.x, sign.y);
+      expect(tile).toBeDefined();
+      expect(tile?.ground).not.toBe('water');
+      expect(tile?.ground).not.toBe('dirt');
+      expect(tile?.obstacle).toBeUndefined();
+      const overlapsPortal = homestead.portals.some(
+        (portal) =>
+          sign.x >= portal.x &&
+          sign.x < portal.x + portal.width &&
+          sign.y >= portal.y &&
+          sign.y < portal.y + portal.height,
+      );
+      expect(overlapsPortal).toBe(false);
+    }
+
+    // North road (x=23..24, y=0..8) and East road (x=24..35, y=13..14) remain walkable
+    for (let y = 0; y <= 8; y += 1) {
+      expect(isWalkable(homestead, 23, y)).toBe(true);
+      expect(isWalkable(homestead, 24, y)).toBe(true);
+    }
+    for (let x = 24; x <= 35; x += 1) {
+      expect(isWalkable(homestead, x, 13)).toBe(true);
+      expect(isWalkable(homestead, x, 14)).toBe(true);
+    }
+
+    // Stone well (25, 16) is walkable around all 8 adjacent tiles and refills reliably
+    const well = homestead.props.find((p) => p.id === 'homestead_stone_well')!;
+    expect(well).toMatchObject({ x: 25, y: 16, width: 1, height: 1 });
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const ax = well.x + dx;
+        const ay = well.y + dy;
+        expect(isWalkable(homestead, ax, ay), `well adjacent (${ax},${ay}) not walkable`).toBe(true);
+        world.player.x = ax;
+        world.player.y = ay;
+        world.player.subX = ax + 0.5;
+        world.player.subY = ay + 0.5;
+        world.player.wateringCanWater = 0;
+        const refillRes = refillWateringCan(world, well.x, well.y);
+        expect(refillRes.changed, `well refill failed from (${ax},${ay})`).toBe(true);
+        expect(world.player.wateringCanWater).toBe(world.player.wateringCanMax);
+      }
+    }
+
+    const square = ensureZone(world, 'square');
+    expect(square.props.find((p) => p.id === 'sq_lantern_nw')).toMatchObject({ x: 12, y: 10 });
+    expect(square.props.find((p) => p.id === 'sq_lantern_ne')).toMatchObject({ x: 19, y: 10 });
+    expect(square.props.find((p) => p.id === 'sq_lantern_sw')).toMatchObject({ x: 12, y: 17 });
+    expect(square.props.find((p) => p.id === 'sq_lantern_se')).toMatchObject({ x: 19, y: 17 });
+
+    expect(square.props.find((p) => p.id === 'sq_planter_nw')).toMatchObject({ x: 9, y: 9 });
+    expect(square.props.find((p) => p.id === 'sq_planter_ne')).toMatchObject({ x: 22, y: 9 });
+    expect(square.props.find((p) => p.id === 'sq_planter_sw')).toMatchObject({ x: 9, y: 18 });
+    expect(square.props.find((p) => p.id === 'sq_planter_se')).toMatchObject({ x: 22, y: 18 });
+
+    const cornerLanterns = new Set(['12,10', '19,10', '12,17', '19,17']);
+    for (let y = 10; y <= 17; y += 1) {
+      for (let x = 12; x <= 19; x += 1) {
+        const inFountain = x >= 14 && x <= 17 && y >= 12 && y <= 15;
+        if (inFountain || cornerLanterns.has(`${x},${y}`)) continue;
+        expect(isWalkable(square, x, y), `Square walking ring tile (${x},${y}) blocked`).toBe(true);
+      }
+    }
+  });
+
+  it('parses ?qa=1 play=1 and pause=0 without breaking default QA preset pause behavior', () => {
+    expect(parseQAQueryParams('?qa=1&preset=dawn').paused).toBeUndefined();
+    expect(QA_PRESETS.dawn.paused).toBe(true);
+    expect(parseQAQueryParams('?qa=1&preset=dawn&play=1').paused).toBe(false);
+    expect(parseQAQueryParams('?qa=1&preset=dawn&pause=0').paused).toBe(false);
+    expect(parseQAQueryParams('?qa=1&preset=townsfolk_dialogue&pause=1').paused).toBe(true);
+    expect(parseQAQueryParams('?qa=1&preset=townsfolk_dialogue&play=0').paused).toBe(true);
+  });
+
+  it('triggers late-night warning thresholds at 22:00 (1320) and 23:30 (1410)', () => {
+    expect(LATE_NIGHT_WARN_MINUTE).toBe(1320);
+    expect(LATE_NIGHT_URGENT_MINUTE).toBe(1410);
+    expect(getCrossedLateNightWarning(1310, 1319)).toBeNull();
+    expect(getCrossedLateNightWarning(1319.5, 1320)).toBe('warn');
+    expect(getCrossedLateNightWarning(1320, 1325)).toBeNull();
+    expect(getCrossedLateNightWarning(1409.5, 1410)).toBe('urgent');
+    expect(getCrossedLateNightWarning(1410, 1420)).toBeNull();
+    expect(getCrossedLateNightWarning(1435, 1440)).toBeNull();
   });
 });

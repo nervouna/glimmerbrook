@@ -99,6 +99,7 @@ export function createInitialNpcStates(
       facing: wp.facing,
       friendshipPoints: 0,
       talkedToday: false,
+      talkCountToday: 0,
       giftedToday: false,
       activity: wp.activity,
     };
@@ -124,6 +125,7 @@ export function resetNpcsForNewDay(world: WorldState): void {
   for (const id of NPC_IDS) {
     const npc = world.npcs[id];
     npc.talkedToday = false;
+    npc.talkCountToday = 0;
     npc.giftedToday = false;
   }
   syncNpcsToScheduleImmediate(world);
@@ -244,8 +246,17 @@ export function resolveNpcDialogue(
   }
 
   const npc = world.npcs[npcId];
+  const talkCountToday = npc.talkCountToday ?? 0;
+  if (talkCountToday >= 1) {
+    const followupVariant = talkCountToday % 2 === 1 ? 1 : 2;
+    return {
+      dialogueKey: `npcs.dialogue.${npcId}.followup_${followupVariant}`,
+      expression: followupVariant === 1 && npcId !== 'sora' ? 'happy' : 'neutral',
+    };
+  }
+
   const hearts = getNpcHearts(npc.friendshipPoints);
-  const { season, day } = world.calendar;
+  const { season, day, minuteOfDay } = world.calendar;
   const { weather, restorationStage } = world;
 
   if (weather === 'rainy') {
@@ -288,6 +299,20 @@ export function resolveNpcDialogue(
     };
   }
 
+  if (minuteOfDay >= 1080) {
+    return {
+      dialogueKey: `npcs.dialogue.${npcId}.evening`,
+      expression: npcId === 'sora' ? 'neutral' : 'happy',
+    };
+  }
+
+  if (minuteOfDay >= 720 && day % 2 === 1) {
+    return {
+      dialogueKey: `npcs.dialogue.${npcId}.afternoon`,
+      expression: npcId === 'sora' ? 'neutral' : 'happy',
+    };
+  }
+
   const variant = day % 2 === 0 ? 2 : 1;
   return {
     dialogueKey: `npcs.dialogue.${npcId}.${season}_${variant}`,
@@ -308,6 +333,7 @@ export function talkToNpc(world: WorldState, npcId: NpcId): NpcTalkResult {
   }
 
   const { dialogueKey, expression } = resolveNpcDialogue(world, npcId);
+  npc.talkCountToday = (npc.talkCountToday ?? 0) + 1;
   return {
     changed: true,
     events: [],

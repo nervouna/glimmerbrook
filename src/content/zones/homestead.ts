@@ -250,6 +250,26 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
     { id: 'flowers_yard_east', kind: 'flower_cluster', x: 22, y: 7, width: 1, height: 1, walkable: true },
     { id: 'flowers_pond_north', kind: 'flower_cluster', x: 27, y: 16, width: 2, height: 1, walkable: true },
     { id: 'flowers_coop_south', kind: 'flower_cluster', x: 4, y: 15, width: 2, height: 1, walkable: true },
+    {
+      id: 'homestead_signpost_north',
+      kind: 'signpost',
+      x: 22,
+      y: 3,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.signpostNorth',
+    },
+    {
+      id: 'homestead_signpost_east',
+      kind: 'signpost',
+      x: 32,
+      y: 12,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.signpostEast',
+    },
   ];
 
   const portals: ZonePortal[] = [

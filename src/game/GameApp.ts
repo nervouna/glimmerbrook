@@ -47,6 +47,7 @@ import {
   type FestivalParticipationResult,
   getActiveFestival,
   getActiveFestivalInZone,
+  hasParticipatedInFestival,
   participateBlossomPicnic,
   releaseWinterWishLantern,
   submitFireflyDerbyFish,
@@ -128,9 +129,12 @@ import {
 } from '../sim/state';
 import {
   DAYS_PER_SEASON,
+  LATE_NIGHT_URGENT_MINUTE,
+  LATE_NIGHT_WARN_MINUTE,
   MINUTES_PER_DAY,
   advanceClock,
   createCalendarState,
+  getCrossedLateNightWarning,
 } from '../sim/time';
 import {
   getToolFootprint,
@@ -286,6 +290,7 @@ export class GameApp {
   private toastSeq = 0;
   private fishingState: FishingSessionState = createFishingState();
   private reelTickTimer = 0;
+  private lateNightWarnState = { totalDay: 0, warned: false, urgent: false };
   private disposed = false;
 
   constructor(container: HTMLElement, seed = 1024) {
@@ -382,6 +387,7 @@ export class GameApp {
       void this.bootNormalTitlePersistence();
     }
 
+    this.resetLateNightWarnState();
     this.renderSingleFrame(0);
     this.startLoop();
   }
@@ -420,6 +426,7 @@ export class GameApp {
       this.world.calendar.day,
       clamped,
     );
+    this.resetLateNightWarnState();
     syncNpcsToScheduleImmediate(this.world);
     this.renderSingleFrame(0);
   }
@@ -625,6 +632,7 @@ export class GameApp {
     syncNpcsToScheduleImmediate(this.world);
     this.syncBrokenBridgeWalkability();
     this.paused = preset.paused;
+    this.resetLateNightWarnState();
     gameStore.getState().setPaused(preset.paused);
 
     if (name === 'farming_showcase') {
@@ -1490,6 +1498,7 @@ export class GameApp {
     this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
     this.world = loaded;
+    this.resetLateNightWarnState();
     this.clearOverlayModals();
     this.syncBrokenBridgeWalkability();
     ensureZone(this.world, this.world.activeZone);
@@ -2353,6 +2362,29 @@ export class GameApp {
     }
   }
 
+  private resetLateNightWarnState(): void {
+    this.lateNightWarnState = {
+      totalDay: this.world.calendar.totalDay,
+      warned: this.world.calendar.minuteOfDay >= LATE_NIGHT_WARN_MINUTE,
+      urgent: this.world.calendar.minuteOfDay >= LATE_NIGHT_URGENT_MINUTE,
+    };
+  }
+
+  private checkLateNightWarning(prevMinute: number, nextMinute: number): void {
+    if (this.lateNightWarnState.totalDay !== this.world.calendar.totalDay) {
+      this.resetLateNightWarnState();
+    }
+    const level = getCrossedLateNightWarning(prevMinute, nextMinute);
+    if (level === 'urgent' && !this.lateNightWarnState.urgent) {
+      this.lateNightWarnState.urgent = true;
+      this.lateNightWarnState.warned = true;
+      this.showToast('toasts.lateNightUrgent');
+    } else if (level === 'warn' && !this.lateNightWarnState.warned) {
+      this.lateNightWarnState.warned = true;
+      this.showToast('toasts.lateNightWarn');
+    }
+  }
+
   private showToast(
     messageKey: string,
     params?: Record<string, string | number>,
@@ -2471,48 +2503,68 @@ export class GameApp {
 
     if (itemDef.category === 'tool') {
       const toolKind = itemDef.toolKind;
+      let effectiveTarget = target;
+      let effectiveTile = getTile(zone, effectiveTarget.x, effectiveTarget.y);
+      let isWellTile = zone.props.some(
+        (p) =>
+          p.kind === 'stone_well' &&
+          effectiveTarget.x >= p.x &&
+          effectiveTarget.x < p.x + p.width &&
+          effectiveTarget.y >= p.y &&
+          effectiveTarget.y < p.y + p.height,
+      );
+
+      if (
+        toolKind === 'watering_can' &&
+        effectiveTile?.ground !== 'water' &&
+        !isWellTile &&
+        !(effectiveTile?.tilled && !effectiveTile.watered)
+      ) {
+        const nearbyWell = zone.props.find(
+          (p) =>
+            p.kind === 'stone_well' &&
+            distanceToBox(this.playerX, this.playerZ, p.x, p.y, p.width, p.height) <= 1.55,
+        );
+        if (nearbyWell) {
+          effectiveTarget = { x: nearbyWell.x, y: nearbyWell.y };
+          effectiveTile = getTile(zone, effectiveTarget.x, effectiveTarget.y);
+          isWellTile = true;
+        }
+      }
+
+      const isRefillTarget =
+        toolKind === 'watering_can' && (effectiveTile?.ground === 'water' || isWellTile);
+
       if (toolKind === 'hoe' || toolKind === 'watering_can') {
         const tier =
           toolKind === 'hoe'
             ? this.world.player.toolTiers.hoe
             : this.world.player.toolTiers.wateringCan;
-        const tile = getTile(zone, target.x, target.y);
-        const isRefillTarget =
-          toolKind === 'watering_can' &&
-          (tile?.ground === 'water' ||
-            zone.props.some(
-              (p) =>
-                p.kind === 'stone_well' &&
-                target.x >= p.x &&
-                target.x < p.x + p.width &&
-                target.y >= p.y &&
-                target.y < p.y + p.height,
-            ));
 
         if (
           tier >= 1 &&
           !isRefillTarget &&
           zone.id !== 'farmhouse' &&
-          isWithinToolReach(this.world.player, target.x, target.y)
+          isWithinToolReach(this.world.player, effectiveTarget.x, effectiveTarget.y)
         ) {
           this.toolChargeState = {
             active: true,
             elapsed: 0,
             toolKind,
             tier,
-            targetX: target.x,
-            targetY: target.y,
+            targetX: effectiveTarget.x,
+            targetY: effectiveTarget.y,
           };
           return;
         }
       }
 
-      const res = useToolOnFootprint(this.world, target.x, target.y, 0);
+      const res = useToolOnFootprint(this.world, effectiveTarget.x, effectiveTarget.y, 0);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
           itemDef.id,
-          target.x + 0.5,
-          target.y + 0.5,
+          effectiveTarget.x + 0.5,
+          effectiveTarget.y + 0.5,
           0,
         );
         if (itemDef.toolKind === 'sickle') {
@@ -2521,6 +2573,9 @@ export class GameApp {
         return;
       }
       this.applySimResult(res);
+      if (isRefillTarget && res.changed) {
+        this.showToast('toasts.wateringCanRefilled');
+      }
     }
   }
 
@@ -2729,7 +2784,13 @@ export class GameApp {
         break;
       case 'signpost':
         this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.riverbankSign');
+        if (prop.id === 'homestead_signpost_north') {
+          this.showToast('toasts.homesteadNorthSign');
+        } else if (prop.id === 'homestead_signpost_east') {
+          this.showToast('toasts.homesteadEastSign');
+        } else {
+          this.showToast('toasts.riverbankSign');
+        }
         break;
       default:
         break;
@@ -2862,8 +2923,10 @@ export class GameApp {
 
     // Priority 2a: Direct hovered interactive portal/prop/placeable/water/festival stand in reach
     const activeFestival = getActiveFestivalInZone(this.world);
+    const festivalStandInteractive =
+      activeFestival !== null && !hasParticipatedInFestival(this.world);
     if (hovered && hovered.inRange) {
-      if (activeFestival) {
+      if (festivalStandInteractive) {
         const stand = activeFestival.stand;
         if (
           hovered.x >= stand.x &&
@@ -3019,13 +3082,14 @@ export class GameApp {
         continue;
       }
       const dist = distanceToBox(this.playerX, this.playerZ, prop.x, prop.y, prop.width, prop.height);
-      if (dist <= 1.25 && dist < bestDist) {
+      const maxPropDist = prop.kind === 'stone_well' ? 1.55 : 1.25;
+      if (dist <= maxPropDist && dist < bestDist) {
         bestDist = dist;
         bestTarget = { kind: 'prop', prop };
       }
     }
 
-    if (activeFestival) {
+    if (festivalStandInteractive) {
       const stand = activeFestival.stand;
       const dist = distanceToBox(
         this.playerX,
@@ -3170,7 +3234,7 @@ export class GameApp {
       case 'shipping_bin':
         return { actionKey: 'prompts.shipItem' };
       case 'stone_well':
-        return { actionKey: 'prompts.refillWater' };
+        return { actionKey: 'prompts.refillWell' };
       case 'farmhouse_bed':
         return { actionKey: 'prompts.sleep' };
       case 'farmhouse_desk':
@@ -3203,7 +3267,7 @@ export class GameApp {
       case 'glimmer_shrine':
         return { actionKey: 'prompts.offerShrine' };
       case 'signpost':
-        return { actionKey: 'landmarks.signpost' };
+        return { actionKey: target.prop.labelKey ?? 'landmarks.signpost' };
       default:
         return null;
     }
@@ -3565,6 +3629,7 @@ export class GameApp {
     const clockPaused = this.isClockPaused();
 
     if (!clockPaused) {
+      const prevMinute = this.world.calendar.minuteOfDay;
       const clockStep = advanceClock(this.world.calendar, dt, false);
       this.world.calendar = clockStep.calendar;
       updateNpcsForTime(this.world, dt);
@@ -3573,6 +3638,8 @@ export class GameApp {
         if (res.changed) {
           this.openDayEndFromEvents(res.events, true);
         }
+      } else {
+        this.checkLateNightWarning(prevMinute, clockStep.calendar.minuteOfDay);
       }
     }
 
