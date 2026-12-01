@@ -4,6 +4,23 @@ import { t, translateKey } from '../i18n';
 import type { SaveSlotId } from '../game/Persistence';
 import { useGameStore } from '../game/store';
 import { formatClock } from '../sim/time';
+import { getPauseAudioLabelKey } from './uiHelpers';
+
+function SpeakerGlyph({ muted }: { muted: boolean }) {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M2 6h3l4-3v10L5 10H2V6z" />
+      {muted ? (
+        <path
+          fill="#b84a39"
+          d="M11 5h1v1h1v1h1v2h-1v1h-1v1h-1V9h1V7h-1V5zm2 0h1v1h-1V5zm0 5h1v1h-1v-1z"
+        />
+      ) : (
+        <path fill="#629c44" d="M11 6h1v4h-1V6zm2-2h1v8h-1V4z" />
+      )}
+    </svg>
+  );
+}
 
 function formatSavedTime(savedAtIso: string, locale: Locale): string {
   const date = new Date(savedAtIso);
@@ -310,12 +327,15 @@ export function PauseSaveModal() {
                 <button
                   type="button"
                   className={`glimmer-pill-toggle${audioMuted ? ' is-muted' : ''}`}
+                  data-testid="pause-mute-toggle"
+                  aria-pressed={audioMuted}
                   onClick={(e) => {
                     e.currentTarget.blur();
                     actions?.toggleMute();
                   }}
                 >
-                  {t(locale, 'pause.muteToggle')} ({t(locale, audioMuted ? 'pause.mutedOn' : 'pause.mutedOff')})
+                  <SpeakerGlyph muted={audioMuted} />
+                  <span>{t(locale, getPauseAudioLabelKey(audioMuted))}</span>
                 </button>
               </div>
 

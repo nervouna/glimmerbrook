@@ -1,0 +1,338 @@
+import { describe, expect, it } from 'vitest';
+import type { SaveSlotSummary } from '../game/Persistence';
+import { createGameStore } from '../game/store';
+import { DICTIONARIES, t } from '../i18n';
+import { createStarterInventory } from '../sim/inventory';
+import { createInitialShrineOfferingsState } from '../sim/state';
+import {
+  getPauseAudioLabelKey,
+  getRestorationStageBadge,
+  hasAnyValidSave,
+  isTitleLoadButtonDisabled,
+  shouldConfirmBedSleep,
+  shouldShowOnboardingPill,
+} from '../ui/uiHelpers';
+
+describe('M8-C UI/UX integrity', () => {
+  describe('daytime bed sleep confirmation', () => {
+    it('requests confirmation before 18:00 (minuteOfDay < 1080) and sleeps directly at or after 18:00', () => {
+      expect(shouldConfirmBedSleep(360)).toBe(true);
+      expect(shouldConfirmBedSleep(769)).toBe(true);
+      expect(shouldConfirmBedSleep(1079)).toBe(true);
+
+      expect(shouldConfirmBedSleep(1080)).toBe(false);
+      expect(shouldConfirmBedSleep(1140)).toBe(false);
+      expect(shouldConfirmBedSleep(1439)).toBe(false);
+    });
+
+    it('initializes sleepConfirmOpen as false and toggles via store setter', () => {
+      const store = createGameStore();
+      expect(store.getState().sleepConfirmOpen).toBe(false);
+      store.getState().setSleepConfirmOpen(true);
+      expect(store.getState().sleepConfirmOpen).toBe(true);
+      store.getState().setSleepConfirmOpen(false);
+      expect(store.getState().sleepConfirmOpen).toBe(false);
+    });
+  });
+
+  describe('restoration badge logic', () => {
+    it('returns neutral in_progress for active Stages 1-3 when materials or gold are missing', () => {
+      const emptyInv = createStarterInventory();
+      const offerings = createInitialShrineOfferingsState();
+
+      const stage1Unmet = getRestorationStageBadge({
+        stage: 1,
+        restorationStage: 0,
+        gold: 150,
+        inventory: emptyInv,
+        shrineOfferings: offerings,
+      });
+      expect(stage1Unmet).toEqual({
+        status: 'in_progress',
+        className: 'glimmer-tag-neutral',
+        labelKey: 'restoration.inProgressBadge',
+      });
+
+      const stage2Unmet = getRestorationStageBadge({
+        stage: 2,
+        restorationStage: 1,
+        gold: 0,
+        inventory: emptyInv,
+        shrineOfferings: offerings,
+      });
+      expect(stage2Unmet.status).toBe('in_progress');
+      expect(stage2Unmet.className).toBe('glimmer-tag-neutral');
+
+      const stage3Unmet = getRestorationStageBadge({
+        stage: 3,
+        restorationStage: 2,
+        gold: 200,
+        inventory: emptyInv,
+        shrineOfferings: offerings,
+      });
+      expect(stage3Unmet.status).toBe('in_progress');
+      expect(stage3Unmet.className).toBe('glimmer-tag-neutral');
+    });
+
+    it('returns green ready_to_build for active Stages 1-3 only when all materials and gold are met', () => {
+      const offerings = createInitialShrineOfferingsState();
+      const inv1 = createStarterInventory();
+      inv1[10] = { itemId: 'wood', count: 35, quality: 0 };
+      inv1[11] = { itemId: 'stone', count: 25, quality: 0 };
+
+      const stage1Ready = getRestorationStageBadge({
+        stage: 1,
+        restorationStage: 0,
+        gold: 400,
+        inventory: inv1,
+        shrineOfferings: offerings,
+      });
+      expect(stage1Ready).toEqual({
+        status: 'ready_to_build',
+        className: 'glimmer-tag-active',
+        labelKey: 'restoration.activeBadge',
+      });
+
+      const inv2 = createStarterInventory();
+      inv2[10] = { itemId: 'wood', count: 50, quality: 0 };
+      inv2[11] = { itemId: 'stone', count: 25, quality: 0 };
+      inv2[12] = { itemId: 'copper_bar', count: 5, quality: 0 };
+
+      const stage2Ready = getRestorationStageBadge({
+        stage: 2,
+        restorationStage: 1,
+        gold: 800,
+        inventory: inv2,
+        shrineOfferings: offerings,
+      });
+      expect(stage2Ready.status).toBe('ready_to_build');
+      expect(stage2Ready.className).toBe('glimmer-tag-active');
+
+      const inv3 = createStarterInventory();
+      inv3[10] = { itemId: 'wood', count: 60, quality: 0 };
+      inv3[11] = { itemId: 'stone', count: 30, quality: 0 };
+      inv3[12] = { itemId: 'copper_bar', count: 6, quality: 0 };
+      inv3[13] = { itemId: 'gold_bar', count: 4, quality: 0 };
+
+      const stage3Ready = getRestorationStageBadge({
+        stage: 3,
+        restorationStage: 2,
+        gold: 1500,
+        inventory: inv3,
+        shrineOfferings: offerings,
+      });
+      expect(stage3Ready.status).toBe('ready_to_build');
+      expect(stage3Ready.className).toBe('glimmer-tag-active');
+    });
+
+    it('distinguishes Stage 4 shrine offerings: partial pillars = in_progress, all 4 lit = ready_to_build', () => {
+      const inv = createStarterInventory();
+
+      const unlitStage4 = getRestorationStageBadge({
+        stage: 4,
+        restorationStage: 3,
+        gold: 0,
+        inventory: inv,
+        shrineOfferings: { artisan: true, fish: false, hearth: true, harvest: false },
+      });
+      expect(unlitStage4).toEqual({
+        status: 'in_progress',
+        className: 'glimmer-tag-neutral',
+        labelKey: 'restoration.inProgressBadge',
+      });
+
+      const allLitStage4 = getRestorationStageBadge({
+        stage: 4,
+        restorationStage: 3,
+        gold: 0,
+        inventory: inv,
+        shrineOfferings: { artisan: true, fish: true, hearth: true, harvest: true },
+      });
+      expect(allLitStage4).toEqual({
+        status: 'ready_to_build',
+        className: 'glimmer-tag-active',
+        labelKey: 'restoration.activeBadge',
+      });
+
+      const completedStage4 = getRestorationStageBadge({
+        stage: 4,
+        restorationStage: 4,
+        gold: 0,
+        inventory: inv,
+        shrineOfferings: { artisan: true, fish: true, hearth: true, harvest: true },
+      });
+      expect(completedStage4).toEqual({
+        status: 'completed',
+        className: 'glimmer-tag-gold',
+        labelKey: 'restoration.doneBadge',
+      });
+    });
+
+    it('marks future stages as locked with neutral badge', () => {
+      const inv = createStarterInventory();
+      const offerings = createInitialShrineOfferingsState();
+      const locked = getRestorationStageBadge({
+        stage: 3,
+        restorationStage: 0,
+        gold: 5000,
+        inventory: inv,
+        shrineOfferings: offerings,
+      });
+      expect(locked).toEqual({
+        status: 'locked',
+        className: 'glimmer-tag-neutral',
+        labelKey: 'restoration.lockedBadge',
+      });
+    });
+  });
+
+  describe('onboarding pill visibility', () => {
+    it('shows on Spring Day 1 Homestead when not dismissed', () => {
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 0,
+          year: 1,
+          season: 'spring',
+          day: 1,
+          zone: 'homestead',
+        }),
+      ).toBe(true);
+    });
+
+    it('hides completed Day 2+ and non-Day-1 / QA showcase states', () => {
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 4,
+          year: 1,
+          season: 'spring',
+          day: 2,
+          zone: 'homestead',
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 0,
+          year: 1,
+          season: 'spring',
+          day: 2,
+          zone: 'homestead',
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 0,
+          year: 1,
+          season: 'winter',
+          day: 14,
+          zone: 'square',
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 2,
+          year: 1,
+          season: 'spring',
+          day: 1,
+          zone: 'square',
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: false,
+          objectiveStep: 1,
+          year: 2,
+          season: 'spring',
+          day: 1,
+          zone: 'homestead',
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowOnboardingPill({
+          objectiveDismissed: true,
+          objectiveStep: 0,
+          year: 1,
+          season: 'spring',
+          day: 1,
+          zone: 'homestead',
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe('pause audio label copy', () => {
+    it('maps unmuted and muted states to unambiguous labels in both zh-CN and en', () => {
+      expect(getPauseAudioLabelKey(false)).toBe('pause.audioOnLabel');
+      expect(getPauseAudioLabelKey(true)).toBe('pause.audioMutedLabel');
+
+      expect(t('zh-CN', 'pause.audioOnLabel')).toContain('已开启');
+      expect(t('zh-CN', 'pause.audioOnLabel')).not.toContain('静音开关');
+      expect(t('zh-CN', 'pause.audioMutedLabel')).toContain('已静音');
+
+      expect(t('en', 'pause.audioOnLabel')).toBe('Audio: On');
+      expect(t('en', 'pause.audioMutedLabel')).toBe('Audio: Muted');
+      expect(DICTIONARIES['zh-CN'].pause.audioOnLabel).not.toBe(
+        DICTIONARIES['zh-CN'].pause.audioMutedLabel,
+      );
+    });
+  });
+
+  describe('title load button state', () => {
+    it('disables Load Save when all 3 slots are empty or corrupt and enables when any valid save exists', () => {
+      const emptySlots: SaveSlotSummary[] = [
+        { slotId: 'slot-1', status: 'empty', meta: null },
+        { slotId: 'slot-2', status: 'empty', meta: null },
+        { slotId: 'slot-3', status: 'empty', meta: null },
+      ];
+      expect(hasAnyValidSave(emptySlots)).toBe(false);
+      expect(isTitleLoadButtonDisabled(emptySlots)).toBe(true);
+
+      const corruptOnlySlots: SaveSlotSummary[] = [
+        { slotId: 'slot-1', status: 'corrupt', error: 'corrupt', meta: null },
+        { slotId: 'slot-2', status: 'empty', meta: null },
+        { slotId: 'slot-3', status: 'empty', meta: null },
+      ];
+      expect(hasAnyValidSave(corruptOnlySlots)).toBe(false);
+      expect(isTitleLoadButtonDisabled(corruptOnlySlots)).toBe(true);
+
+      const populatedSlots: SaveSlotSummary[] = [
+        { slotId: 'slot-1', status: 'empty', meta: null },
+        {
+          slotId: 'slot-2',
+          status: 'valid',
+          meta: {
+            slotId: 'slot-2',
+            slotName: 'slot-2',
+            savedAtIso: '2026-12-01T10:00:00.000Z',
+            year: 1,
+            season: 'spring',
+            day: 3,
+            minuteOfDay: 420,
+            gold: 210,
+            activeZone: 'homestead',
+            isMidDay: false,
+          },
+        },
+        { slotId: 'slot-3', status: 'empty', meta: null },
+      ];
+      expect(hasAnyValidSave(populatedSlots)).toBe(true);
+      expect(isTitleLoadButtonDisabled(populatedSlots)).toBe(false);
+
+      const store = createGameStore();
+      expect(store.getState().hasValidSave).toBe(false);
+      store.getState().setSaveSlots(populatedSlots, 'slot-2');
+      expect(store.getState().hasValidSave).toBe(true);
+      store.getState().setSaveSlots(emptySlots);
+      expect(store.getState().hasValidSave).toBe(false);
+    });
+  });
+});

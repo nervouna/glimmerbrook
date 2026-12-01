@@ -14,6 +14,7 @@ import { countTotalItem } from '../sim/crafting';
 import { SHRINE_PILLARS } from '../sim/restoration';
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
+import { getRestorationStageBadge } from './uiHelpers';
 
 function formatSeasonList(locale: Locale, entry: AlmanacEntry): string {
   if (!entry.seasons || entry.seasons.length === 0 || entry.seasons.length === 4) {
@@ -589,7 +590,14 @@ export function ConnectedJournalModal() {
 
               {RESTORATION_REQUIREMENTS.map((stage) => {
                 const done = restorationStage >= stage.stage;
-                const isNext = restorationStage === stage.stage - 1;
+                const stageBadge = getRestorationStageBadge({
+                  stage: stage.stage,
+                  restorationStage,
+                  gold,
+                  inventory,
+                  shrineOfferings,
+                  lockedLabelKey: 'restoration.pendingBadge',
+                });
                 return (
                   <article
                     key={stage.stage}
@@ -648,22 +656,10 @@ export function ConnectedJournalModal() {
                       </div>
                     )}
                     <span
-                      className={
-                        done
-                          ? 'glimmer-tag-gold'
-                          : isNext
-                            ? 'glimmer-tag-active'
-                            : 'glimmer-tag-neutral'
-                      }
+                      className={stageBadge.className}
+                      data-testid={`journal-restoration-badge-${stage.stage}`}
                     >
-                      {t(
-                        locale,
-                        done
-                          ? 'restoration.doneBadge'
-                          : isNext
-                            ? 'restoration.activeBadge'
-                            : 'restoration.pendingBadge',
-                      )}
+                      {t(locale, stageBadge.labelKey)}
                     </span>
                   </article>
                 );

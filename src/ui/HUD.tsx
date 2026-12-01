@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   FESTIVAL_DAY,
   FESTIVAL_END_MINUTE,
@@ -12,10 +13,20 @@ import { getFestivalParticipationKey } from '../sim/festivals';
 import type { Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
+import { shouldShowOnboardingPill } from './uiHelpers';
 
-export function QATelemetryBadge({ telemetry }: { telemetry: QATelemetry }) {
+export function QATelemetryBadge({
+  telemetry,
+  belowObjective = false,
+}: {
+  telemetry: QATelemetry;
+  belowObjective?: boolean;
+}) {
   return (
-    <aside className="glimmer-qa-telemetry" data-testid="qa-telemetry">
+    <aside
+      className={`glimmer-qa-telemetry${belowObjective ? ' is-below-objective' : ''}`}
+      data-testid="qa-telemetry"
+    >
       <div>drawCalls: {telemetry.drawCalls}</div>
       <div>triangles: {telemetry.triangles}</div>
       <div>jsFrameMs: {telemetry.jsFrameMs.toFixed(2)}</div>
@@ -263,17 +274,30 @@ export function HUD() {
   const participatedFestivals = useGameStore((s) => s.participatedFestivals);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
+  const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
+  const [controlsExpanded, setControlsExpanded] = useState(true);
 
   const showGameplayHud = hudVisible && !titleScreenOpen && !photoModeOpen;
   const showTelemetryBadge = qaTelemetryEnabled && qaTelemetry !== null;
-  if (!showGameplayHud && !showTelemetryBadge) {
+  if (!showGameplayHud && !showTelemetryBadge && !sleepConfirmOpen) {
     return null;
   }
+
+  const showObjectivePill =
+    showGameplayHud &&
+    shouldShowOnboardingPill({
+      objectiveDismissed,
+      objectiveStep,
+      year,
+      season,
+      day,
+      zone,
+    });
 
   const weatherKey =
     season === 'winter' && weather === 'rainy'
@@ -299,14 +323,15 @@ export function HUD() {
     windmillOpen ||
     celebrationOpen ||
     festivalModalOpen ||
-    dialogueOpen;
+    dialogueOpen ||
+    sleepConfirmOpen;
 
   return (
     <div className="glimmer-ui-overlay">
       {showGameplayHud && (
         <>
           {/* Top-Left Dismissible Day 1 Objective Pill */}
-          {!objectiveDismissed && (
+          {showObjectivePill && (
             <aside className="glimmer-hud-top-left" data-testid="objective-pill">
               <div className="glimmer-objective-pill">
                 <div className="glimmer-objective-header">
@@ -377,7 +402,7 @@ export function HUD() {
           </div>
 
           {/* Top-Right Cozy Pastoral Dial */}
-          <aside className="glimmer-hud-top-right" aria-label={t(locale, 'zones.homestead')}>
+          <aside className="glimmer-hud-top-right" aria-label={t(locale, `zones.${zone}`)}>
             <div className="glimmer-hud-pill">
               <div className="glimmer-hud-row">
                 <span className="glimmer-zone-badge" data-testid="hud-zone">
@@ -440,7 +465,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.openJournal('inventory');
                   }}
-                  title={`${t(locale, 'hud.journalBtn')} (Tab / C)`}
+                  title={`${t(locale, 'hud.journalBtn')} (Tab / I / C)`}
                   aria-label={t(locale, 'hud.journalBtn')}
                   data-testid="hud-journal-btn"
                 >
@@ -504,32 +529,71 @@ export function HUD() {
 
           {/* Bottom-Left Compact Controls Hint */}
           <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
-            <div className="glimmer-controls-pill">
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">WASD</kbd>
-                <span>{t(locale, 'hud.move')}</span>
-              </span>
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">Q / E</kbd>
-                <span>{t(locale, 'hud.rotate')}</span>
-              </span>
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">Space</kbd>
-                <span>{t(locale, 'hud.action')}</span>
-              </span>
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">F</kbd>
-                <span>{t(locale, 'hud.interact')}</span>
-              </span>
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">G</kbd>
-                <span>{t(locale, 'hud.gift')}</span>
-              </span>
-              <span className="glimmer-control-item">
-                <kbd className="glimmer-kbd">Tab / C</kbd>
-                <span>{t(locale, 'hud.journalBtn')}</span>
-              </span>
-            </div>
+            {controlsExpanded ? (
+              <div className="glimmer-controls-pill" data-testid="controls-legend">
+                <div className="glimmer-controls-grid">
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">WASD</kbd>
+                    <span>{t(locale, 'hud.move')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">Shift</kbd>
+                    <span>{t(locale, 'hud.stroll')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">Q / E</kbd>
+                    <span>{t(locale, 'hud.rotate')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">L-Click / Space</kbd>
+                    <span>{t(locale, 'hud.action')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">F / R-Click</kbd>
+                    <span>{t(locale, 'hud.interact')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">G</kbd>
+                    <span>{t(locale, 'hud.gift')}</span>
+                  </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">Tab / I / C</kbd>
+                    <span>{t(locale, 'hud.journalBtn')}</span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="glimmer-controls-toggle-btn"
+                  data-testid="controls-legend-toggle"
+                  aria-expanded={true}
+                  aria-label={t(locale, 'hud.controlsHide')}
+                  title={t(locale, 'hud.controlsHide')}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.playUiClick();
+                    setControlsExpanded(false);
+                  }}
+                >
+                  ?
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="glimmer-controls-toggle-btn is-collapsed"
+                data-testid="controls-legend-toggle"
+                aria-expanded={false}
+                aria-label={t(locale, 'hud.controlsShow')}
+                title={t(locale, 'hud.controlsShow')}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.playUiClick();
+                  setControlsExpanded(true);
+                }}
+              >
+                ?
+              </button>
+            )}
           </div>
 
           {/* Bottom-Center Prompt + Tooltip + 9-Slot Hotbar */}
@@ -654,7 +718,55 @@ export function HUD() {
         </>
       )}
 
-      {showTelemetryBadge && <QATelemetryBadge telemetry={qaTelemetry} />}
+      {sleepConfirmOpen && (
+        <div
+          className="glimmer-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="glimmer-sleep-confirm-title"
+          data-testid="sleep-confirm-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              actions?.cancelSleep();
+            }
+          }}
+        >
+          <div className="glimmer-wood-frame glimmer-sleep-confirm-card">
+            <h2 id="glimmer-sleep-confirm-title" className="glimmer-pause-title">
+              {t(locale, 'farmhouse.earlySleepTitle')}
+            </h2>
+            <p className="glimmer-sleep-confirm-body">{t(locale, 'farmhouse.earlySleepBody')}</p>
+            <div className="glimmer-sleep-confirm-actions">
+              <button
+                type="button"
+                className="glimmer-secondary-btn glimmer-btn-compact"
+                data-testid="sleep-confirm-cancel"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.cancelSleep();
+                }}
+              >
+                {t(locale, 'farmhouse.earlySleepCancel')} (Esc)
+              </button>
+              <button
+                type="button"
+                className="glimmer-primary-btn glimmer-btn-compact"
+                data-testid="sleep-confirm-accept"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.confirmSleep();
+                }}
+              >
+                {t(locale, 'farmhouse.earlySleepConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showTelemetryBadge && (
+        <QATelemetryBadge telemetry={qaTelemetry} belowObjective={showObjectivePill} />
+      )}
     </div>
   );
 }
