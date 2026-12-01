@@ -2,6 +2,7 @@ import { getItemDef, getItemSellPrice } from '../content/items';
 import { FARMHOUSE_BED_WAKE_X, FARMHOUSE_BED_WAKE_Y } from '../content/zones/farmhouse';
 import type { SimActionResult, SimEvent } from './events';
 import { advanceCropsForNewDay } from './farming';
+import { regenerateDailyWorldResources } from './foraging';
 import { ensureZone } from './grid';
 import { removeItemFromInventory } from './inventory';
 import type { ItemStack, ShippingLineItem, ShippingSummary, WorldState } from './state';
@@ -118,6 +119,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   );
 
   const cropEvents = advanceCropsForNewDay(world, nextCalendar.season, world.weather);
+  regenerateDailyWorldResources(world, true);
 
   ensureZone(world, 'farmhouse');
   world.activeZone = 'farmhouse';

@@ -1,7 +1,7 @@
 import type { Quality } from '../sim/state';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
 
-export type ItemCategory = 'tool' | 'seed' | 'crop' | 'resource';
+export type ItemCategory = 'tool' | 'seed' | 'crop' | 'resource' | 'forage';
 export type ToolKind = 'hoe' | 'watering_can' | 'axe' | 'pickaxe' | 'sickle' | 'fishing_rod';
 
 export interface ItemDefinition {
@@ -187,11 +187,93 @@ const CROP_ITEMS: readonly ItemDefinition[] = CROP_LIST.map((crop) => ({
   ...(crop.edibleStamina !== undefined ? { edibleStamina: crop.edibleStamina } : {}),
 }));
 
+const FORAGE_ITEMS: readonly ItemDefinition[] = [
+  {
+    id: 'wild_daffodil',
+    nameKey: 'forage.wild_daffodil',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 30,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
+    id: 'spring_berry',
+    nameKey: 'forage.spring_berry',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 25,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 15,
+  },
+  {
+    id: 'sweet_mint',
+    nameKey: 'forage.sweet_mint',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 35,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 18,
+  },
+  {
+    id: 'sun_berry',
+    nameKey: 'forage.sun_berry',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 32,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 20,
+  },
+  {
+    id: 'chanterelle',
+    nameKey: 'forage.chanterelle',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 55,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 24,
+  },
+  {
+    id: 'wild_chestnut',
+    nameKey: 'forage.wild_chestnut',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 40,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 20,
+  },
+  {
+    id: 'frost_truffle',
+    nameKey: 'forage.frost_truffle',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 85,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 30,
+  },
+  {
+    id: 'winter_holly',
+    nameKey: 'forage.winter_holly',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 45,
+    stackable: true,
+    maxStack: 99,
+  },
+];
+
 export const ITEM_LIST: readonly ItemDefinition[] = [
   ...TOOL_ITEMS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...RESOURCE_ITEMS,
+  ...FORAGE_ITEMS,
 ];
 
 export const ITEMS: Record<string, ItemDefinition> = Object.fromEntries(

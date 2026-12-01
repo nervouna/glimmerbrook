@@ -21,6 +21,7 @@ export interface InputCallbacks {
   onCycleSlot?: (delta: number) => void;
   onToggleMute?: () => void;
   onTogglePause?: () => void;
+  onToggleWorldMap?: () => void;
 }
 
 export class InputController {
@@ -200,6 +201,12 @@ export class InputController {
 
     if (event.code === 'KeyN' && !event.repeat) {
       this.callbacks.onToggleMute?.();
+      return;
+    }
+
+    if (event.code === 'KeyM' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onToggleWorldMap?.();
       return;
     }
 

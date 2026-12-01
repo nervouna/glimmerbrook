@@ -63,7 +63,7 @@ export function plantSeedOnTile(
   }
 
   const tile = getTile(zone, targetX, targetY);
-  if (!tile || !tile.tilled || tile.crop || tile.obstacle || tile.placeable) {
+  if (!tile || !tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) {
     return { changed: false, events: [], toastKey: 'toasts.needTilledSoil' };
   }
 

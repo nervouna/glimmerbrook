@@ -88,6 +88,22 @@ function resolveDropColor(itemId: string): string {
       return PALETTE.stone;
     case 'coal':
       return PALETTE.darkStone;
+    case 'wild_daffodil':
+      return PALETTE.sunflowerGold;
+    case 'spring_berry':
+      return PALETTE.blossomPink;
+    case 'sweet_mint':
+      return PALETTE.springGrassLight;
+    case 'sun_berry':
+      return PALETTE.warmLantern;
+    case 'chanterelle':
+      return PALETTE.autumnOchre;
+    case 'wild_chestnut':
+      return PALETTE.warmCedar;
+    case 'frost_truffle':
+      return PALETTE.snowHighlight;
+    case 'winter_holly':
+      return PALETTE.mapleCrimson;
     default:
       return itemId.startsWith('seed_') ? PALETTE.sand : PALETTE.springGrassLight;
   }

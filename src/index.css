@@ -1181,3 +1181,194 @@ body,
     transform: translateY(0);
   }
 }
+
+/* --- Interactive Valley World Map Modal --- */
+.glimmer-map-card {
+  width: min(760px, 100%);
+  max-height: min(92vh, 690px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px;
+}
+
+.glimmer-map-parchment {
+  position: relative;
+  width: 100%;
+  height: clamp(290px, 48vh, 390px);
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background:
+    radial-gradient(circle at 50% 48%, #f8edd4 0%, #ead6b3 72%, #dfc395 100%);
+  box-shadow: inset 0 0 24px rgba(110, 68, 44, 0.18);
+  overflow: hidden;
+}
+
+.glimmer-map-links-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.glimmer-map-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 132px;
+  max-width: 168px;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 2px solid #6e442c;
+  color: #2c221c;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.65),
+    0 3px 0 rgba(110, 68, 44, 0.55);
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+.glimmer-map-node:hover {
+  transform: translate(-50%, -52%);
+}
+
+.glimmer-map-node.is-selected {
+  box-shadow:
+    0 0 0 2px #ffb84d,
+    inset 0 1px 0 rgba(255, 250, 240, 0.8),
+    0 4px 10px rgba(44, 34, 28, 0.28);
+}
+
+.glimmer-map-node.is-active {
+  border-color: #2c221c;
+}
+
+.glimmer-map-node.is-locked {
+  filter: saturate(0.75);
+}
+
+.glimmer-map-node-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.glimmer-map-node-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid #2c221c;
+  flex-shrink: 0;
+}
+
+.glimmer-map-node-name {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.glimmer-map-lock-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: rgba(184, 74, 57, 0.9);
+  color: #fffaf0;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.glimmer-map-player-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid #fffaf0;
+  background-color: #ff7b3b;
+  box-shadow:
+    0 0 0 3px rgba(255, 184, 77, 0.72),
+    0 2px 6px rgba(44, 34, 28, 0.55);
+  animation: glimmer-pin-pulse 1.3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.glimmer-map-villager-pin {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  border: 1.5px solid #2c221c;
+  pointer-events: none;
+}
+
+.glimmer-map-footer {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.glimmer-map-inspector,
+.glimmer-map-forecast {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+}
+
+.glimmer-map-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.glimmer-map-inspector-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #4f3222;
+}
+
+.glimmer-map-inspector-desc {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #4f3222;
+}
+
+.glimmer-map-forecast {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.glimmer-map-forecast-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+@keyframes glimmer-pin-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}

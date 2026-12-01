@@ -51,6 +51,11 @@ export interface PlaceableState {
   inventory?: ItemStack[];
 }
 
+export interface ForageState {
+  itemId: string;
+  quality: Quality;
+}
+
 export interface TileState {
   ground: TileGround;
   elevation: number;
@@ -60,6 +65,7 @@ export interface TileState {
   crop?: CropState;
   obstacle?: ObstacleState;
   placeable?: PlaceableState;
+  forage?: ForageState;
 }
 
 export type ZoneLayoutPropKind =
@@ -78,7 +84,19 @@ export type ZoneLayoutPropKind =
   | 'farmhouse_fireplace'
   | 'farmhouse_trophy_shelf'
   | 'farmhouse_desk'
-  | 'interior_wall';
+  | 'interior_wall'
+  | 'stone_fountain'
+  | 'mina_store'
+  | 'bram_smithy'
+  | 'bulletin_board'
+  | 'villager_cottage'
+  | 'fishing_pier'
+  | 'sora_easel'
+  | 'glimmer_shrine'
+  | 'waterfall'
+  | 'stepping_stones'
+  | 'flower_planter'
+  | 'signpost';
 
 export interface ZoneLayoutProp {
   id: string;

@@ -572,27 +572,24 @@ function buildArchAtlas(season: Season): THREE.Texture {
       const shift = (row % 2) * 4;
       for (let x = 0; x < 32; x += 1) {
         const rx = (x + shift) % 8;
-        const shingleCol = Math.floor(((x + shift) % 32) / 8);
         const isBottomCurve = ry === 7 || (ry === 6 && (rx === 0 || rx === 7));
 
-        let isSnow = false;
-        let isSnowLip = false;
+        let isFrostHighlight = false;
+        let isFrostShadow = false;
         if (season === 'winter') {
           const ax = (x / 32) * Math.PI * 2;
           const ay = (y / 32) * Math.PI * 2;
-          const driftWave =
-            Math.sin(ax + 0.6) * 0.42 +
-            Math.cos(ax * 2.0 - ay) * 0.28 +
-            Math.sin(ay + Math.cos(ax)) * 0.34;
-          const shingleSeed = ((row * 13 + shingleCol * 7) % 11) / 11;
-          const snowThreshold = 0.08 + (shingleSeed - 0.5) * 0.28;
-          const snowDepth = driftWave - snowThreshold;
-          isSnow = snowDepth > 0;
-          isSnowLip = isSnow && snowDepth < 0.14;
+          const powderBand = Math.sin(ax + 0.5) * 0.45 + Math.cos(ay * 2.0 + ax) * 0.35;
+          const onUpperShingleLip = ry <= 1 && (rx >= 2 && rx <= 5);
+          const onFleck = rng.next() < 0.24 && powderBand > -0.15;
+          isFrostHighlight = ry === 0 || (onUpperShingleLip && powderBand > 0.05) || onFleck;
+          isFrostShadow = !isFrostHighlight && ry === 2 && powderBand > 0.12 && rx % 2 === 0;
         }
 
-        if (isSnow) {
-          set(x, y, isSnowLip || ry === 7 ? C.snowShadow : C.snowLight);
+        if (isFrostHighlight) {
+          set(x, y, C.snowLight);
+        } else if (isFrostShadow) {
+          set(x, y, C.snowShadow);
         } else if (isBottomCurve || rx === 0) {
           set(x, y, tileDeep);
         } else if (ry <= 1) {

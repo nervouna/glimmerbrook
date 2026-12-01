@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { type LightingState, PALETTE } from '../content/palette';
-import { ELEVATION_HEIGHT, PORCH_HEIGHT, isStairTile } from '../game/collision';
+import { ELEVATION_HEIGHT, PORCH_HEIGHT, findStairRunAt } from '../game/collision';
 import { computeAutoTileMask, getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
-import type { TileGround, ZoneState } from '../sim/state';
+import type { TileGround, ZoneId, ZoneState } from '../sim/state';
 import type { PointLightSource, SharedLightingUniforms } from './LightingController';
 import {
   ARCH_ATLAS_SPEC,
@@ -31,17 +31,17 @@ import {
   assignRenderLayers,
 } from './layers';
 
-interface Vec3Tuple {
+export interface Vec3Tuple {
   x: number;
   y: number;
   z: number;
 }
 
-function v3(x: number, y: number, z: number): Vec3Tuple {
+export function v3(x: number, y: number, z: number): Vec3Tuple {
   return { x, y, z };
 }
 
-class GeometryBuilder {
+export class GeometryBuilder {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly uvs: number[] = [];
@@ -562,7 +562,7 @@ class GeometryBuilder {
   }
 }
 
-function groundSlotFor(ground: TileGround): AtlasSlot {
+export function groundSlotFor(ground: TileGround): AtlasSlot {
   switch (ground) {
     case 'dirt':
       return TERRAIN_SLOTS.dirt;
@@ -584,8 +584,8 @@ export const VALLEY_SKIRT_MARGIN = 20;
 const POND_CENTER_X = 29.0;
 const POND_CENTER_Z = 20.0;
 const POND_RADIUS = 2.95;
-const BASIN_SHALLOW_Y = -0.19;
-const BASIN_DEEP_Y = -1.15;
+export const BASIN_SHALLOW_Y = -0.19;
+export const BASIN_DEEP_Y = -1.15;
 
 interface TerrainCellSpec {
   ground: TileGround;
@@ -593,16 +593,16 @@ interface TerrainCellSpec {
   waterDepth?: number;
 }
 
-function clamp01(v: number): number {
+export function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
+export function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
   return t * t * (3 - 2 * t);
 }
 
-function lerpRgbHex(t: number): number {
+export function lerpRgbHex(t: number): number {
   const k = clamp01(t);
   const r = Math.round(255 + (196 - 255) * k);
   const g = Math.round(255 + (206 - 255) * k);
@@ -728,7 +728,8 @@ function sampleCreekBasinY(wx: number, wz: number): number {
   return BASIN_SHALLOW_Y + (BASIN_DEEP_Y - BASIN_SHALLOW_Y) * bowl + ripple;
 }
 
-export interface HomesteadSceneObjects {
+export interface OutdoorZoneSceneObjects {
+  readonly zoneId: ZoneId;
   readonly group: THREE.Group;
   readonly terrainMaterial: PixelToonMaterial;
   readonly archMaterials: readonly PixelToonMaterial[];
@@ -737,15 +738,20 @@ export interface HomesteadSceneObjects {
   readonly hoverReticle: THREE.Group;
   readonly hoverReticleMaterial: THREE.MeshBasicMaterial;
   readonly chimneyOrigin: THREE.Vector3;
+  readonly chimneyOrigins: readonly THREE.Vector3[];
   readonly waterMeshes: readonly THREE.Mesh[];
   applySeasonBundle(bundle: SeasonalTextureBundle): void;
   syncObstacles(zone: ZoneState): boolean;
+  syncForage(zone: ZoneState): void;
   triggerTreeHit(tx: number, ty: number, hitFromX?: number, hitFromZ?: number): void;
   triggerTreeFell(tx: number, ty: number, fallFromX?: number, fallFromZ?: number): void;
+  update(dt: number, elapsedSeconds: number): void;
   updateObstacles(dt: number): void;
   updateHoverReticle(zone: ZoneState, hovered: { x: number; y: number; inRange: boolean } | null, time: number): void;
   dispose(): void;
 }
+
+export type HomesteadSceneObjects = OutdoorZoneSceneObjects;
 
 export interface FarmhouseSceneObjects {
   readonly group: THREE.Group;
@@ -760,9 +766,9 @@ export interface FarmhouseSceneObjects {
   dispose(): void;
 }
 
-function makeToonMaterial(
+export function makeToonMaterial(
   sharedUniforms: SharedLightingUniforms,
-  map: THREE.Texture,
+  map: THREE.Texture | null,
   spec: AtlasSpec,
   options: Partial<ConstructorParameters<typeof PixelToonMaterial>[0]> = {},
 ): PixelToonMaterial {
@@ -775,7 +781,7 @@ function makeToonMaterial(
   });
 }
 
-function createHoverReticle(): { group: THREE.Group; material: THREE.MeshBasicMaterial } {
+export function createHoverReticle(): { group: THREE.Group; material: THREE.MeshBasicMaterial } {
   const group = new THREE.Group();
   const builder = new GeometryBuilder();
   const arm = 0.25;
@@ -832,6 +838,252 @@ function createHoverReticle(): { group: THREE.Group; material: THREE.MeshBasicMa
   group.add(mesh);
   group.visible = false;
   return { group, material };
+}
+
+function resolveForageTintHex(itemId: string): string {
+  switch (itemId) {
+    case 'wild_daffodil':
+      return PALETTE.sunflowerGold;
+    case 'spring_berry':
+      return PALETTE.blossomPink;
+    case 'sweet_mint':
+      return PALETTE.springGrassLight;
+    case 'sun_berry':
+      return PALETTE.warmLantern;
+    case 'chanterelle':
+      return PALETTE.autumnOchre;
+    case 'wild_chestnut':
+      return PALETTE.warmCedar;
+    case 'frost_truffle':
+      return PALETTE.snowHighlight;
+    case 'winter_holly':
+      return PALETTE.mapleCrimson;
+    default:
+      return PALETTE.blossomLight;
+  }
+}
+
+export interface ForageClusterRenderer {
+  readonly mesh: THREE.InstancedMesh;
+  sync(zone: ZoneState): void;
+  dispose(): void;
+}
+
+export function buildForageClusterRenderer(
+  sharedUniforms: SharedLightingUniforms,
+  maxInstances = 24,
+): ForageClusterRenderer {
+  const b = new GeometryBuilder();
+  const baseGreen = '#4a7a36';
+  const baseLeaf = '#629c44';
+  // Leafy stem base
+  b.addTiledBox(0, 0.05, 0, 0.44, 0.08, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, baseGreen);
+  b.addTiledBox(-0.12, 0.1, 0.06, 0.18, 0.07, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, baseLeaf);
+  b.addTiledBox(0.12, 0.1, -0.06, 0.18, 0.07, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, baseLeaf);
+  // 3 colorful cluster buds / berries / caps tinted via instanceColor
+  b.addTiledBox(0, 0.22, 0, 0.24, 0.2, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, 0xffffff);
+  b.addTiledBox(-0.14, 0.17, 0.1, 0.14, 0.14, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, 0xf2f2f2);
+  b.addTiledBox(0.13, 0.18, -0.1, 0.14, 0.15, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, 0xf8f8f8);
+
+  const geom = b.build();
+  const mat = makeToonMaterial(sharedUniforms, null, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 222,
+    instanceIdStride: 1,
+    windAmp: 0.025,
+    windFreq: 2.3,
+    windBaseY: 0,
+  });
+  const mesh = new THREE.InstancedMesh(geom, mat, maxInstances);
+  mesh.name = 'clutter_forage';
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.visible = false;
+  assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+
+  const sync = (zone: ZoneState) => {
+    let idx = 0;
+    for (let ty = 0; ty < zone.height && idx < maxInstances; ty += 1) {
+      for (let tx = 0; tx < zone.width && idx < maxInstances; tx += 1) {
+        const tile = getTile(zone, tx, ty);
+        if (!tile?.forage) continue;
+        const elevY =
+          tile.ground === 'wood' && tile.elevation === 0
+            ? PORCH_HEIGHT
+            : tile.elevation * ELEVATION_HEIGHT;
+        const jitterX = (((tx * 19 + ty * 31) % 7) - 3) * 0.03;
+        const jitterZ = (((tx * 13 + ty * 23) % 7) - 3) * 0.03;
+        dummy.position.set(tx + 0.5 + jitterX, elevY, ty + 0.5 + jitterZ);
+        dummy.rotation.set(0, ((tx * 7 + ty * 11) % 8) * (Math.PI / 4), 0);
+        const s = tile.forage.quality === 1 ? 1.14 : 1.0;
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+        tint.set(resolveForageTintHex(tile.forage.itemId));
+        mesh.setColorAt(idx, tint);
+        idx += 1;
+      }
+    }
+    mesh.count = idx;
+    mesh.visible = idx > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  };
+
+  return {
+    mesh,
+    sync,
+    dispose() {
+      geom.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+export function buildZoneStairGeometry(
+  builder: GeometryBuilder,
+  zone: ZoneState,
+  tx: number,
+  ty: number,
+): boolean {
+  const stairRun = findStairRunAt(zone, tx, ty);
+  if (!stairRun) return false;
+
+  const stepCount = 4;
+  const stepDepth = 1 / stepCount;
+  const stepHeight = ELEVATION_HEIGHT / stepCount;
+  for (let s = 0; s < stepCount; s += 1) {
+    const sy = (s + 1) * stepHeight;
+    const zBack = ty + 1 - (s + 1) * stepDepth;
+    const zFront = ty + 1 - s * stepDepth;
+    const treadUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.stairs, 0, s * 8, 16, 4);
+    builder.addQuad(
+      v3(tx, sy, zBack),
+      v3(tx + 1, sy, zBack),
+      v3(tx + 1, sy, zFront),
+      v3(tx, sy, zFront),
+      v3(0, 1, 0),
+      treadUv.u0,
+      treadUv.v0,
+      treadUv.u1,
+      treadUv.v1,
+    );
+    const riserUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.stone, 0, 0, 16, 4);
+    builder.addQuad(
+      v3(tx, sy, zFront),
+      v3(tx + 1, sy, zFront),
+      v3(tx + 1, sy - stepHeight, zFront),
+      v3(tx, sy - stepHeight, zFront),
+      v3(0, 0, 1),
+      riserUv.u0,
+      riserUv.v0,
+      riserUv.u1,
+      riserUv.v1,
+    );
+  }
+  if (tx === stairRun.xMin) {
+    builder.addTiledBox(
+      tx + 0.0625,
+      ELEVATION_HEIGHT * 0.5 + 0.0625,
+      ty + 0.5,
+      0.125,
+      ELEVATION_HEIGHT + 0.125,
+      1.0,
+      TERRAIN_ATLAS_SPEC,
+      TERRAIN_SLOTS.stone,
+    );
+  } else if (tx === stairRun.xMax) {
+    builder.addTiledBox(
+      tx + 0.9375,
+      ELEVATION_HEIGHT * 0.5 + 0.0625,
+      ty + 0.5,
+      0.125,
+      ELEVATION_HEIGHT + 0.125,
+      1.0,
+      TERRAIN_ATLAS_SPEC,
+      TERRAIN_SLOTS.stone,
+    );
+  }
+  return true;
+}
+
+export function addRoofRidgeSnowCap(
+  snowBuilder: GeometryBuilder,
+  cx: number,
+  ridgeY: number,
+  cz: number,
+  widthX: number,
+  eaveLowY: number,
+  zNorth: number,
+  zSouth: number,
+): void {
+  // Continuous winter snow blanket capping the roof ridge & overhanging eaves
+  const halfX = (widthX + 0.14) * 0.5;
+  const shoulderZ = (zSouth - cz) * 0.42;
+  const shoulderY = ridgeY - (ridgeY - eaveLowY) * 0.42;
+  const ridgeZ = 0.24;
+
+  snowBuilder.addQuad(
+    v3(cx - halfX, shoulderY + 0.12, cz - shoulderZ),
+    v3(cx + halfX, shoulderY + 0.12, cz - shoulderZ),
+    v3(cx + halfX, ridgeY + 0.14, cz - ridgeZ),
+    v3(cx - halfX, ridgeY + 0.14, cz - ridgeZ),
+    v3(0, 0.85, -0.52),
+    0,
+    0,
+    1,
+    1,
+    PALETTE.snowHighlight,
+  );
+  snowBuilder.addQuad(
+    v3(cx - halfX, ridgeY + 0.14, cz + ridgeZ),
+    v3(cx + halfX, ridgeY + 0.14, cz + ridgeZ),
+    v3(cx + halfX, shoulderY + 0.12, cz + shoulderZ),
+    v3(cx - halfX, shoulderY + 0.12, cz + shoulderZ),
+    v3(0, 0.85, 0.52),
+    0,
+    0,
+    1,
+    1,
+    PALETTE.snowShadow,
+  );
+  snowBuilder.addTiledBox(
+    cx,
+    ridgeY + 0.12,
+    cz,
+    widthX + 0.14,
+    0.18,
+    0.58,
+    ARCH_ATLAS_SPEC,
+    ARCH_SLOTS.plasterTimber,
+    PALETTE.snowHighlight,
+  );
+  snowBuilder.addTiledBox(
+    cx,
+    eaveLowY + 0.08,
+    zNorth + 0.14,
+    widthX + 0.16,
+    0.15,
+    0.42,
+    ARCH_ATLAS_SPEC,
+    ARCH_SLOTS.plasterTimber,
+    PALETTE.snowHighlight,
+  );
+  snowBuilder.addTiledBox(
+    cx,
+    eaveLowY + 0.08,
+    zSouth - 0.14,
+    widthX + 0.16,
+    0.15,
+    0.42,
+    ARCH_ATLAS_SPEC,
+    ARCH_SLOTS.plasterTimber,
+    PALETTE.snowShadow,
+  );
 }
 
 export function buildHomesteadScene(
@@ -932,63 +1184,7 @@ export function buildHomesteadScene(
         continue;
       }
 
-      if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height && isStairTile(zone, tx, ty)) {
-        const stepCount = 4;
-        const stepDepth = 1 / stepCount;
-        const stepHeight = ELEVATION_HEIGHT / stepCount;
-        for (let s = 0; s < stepCount; s += 1) {
-          const sy = (s + 1) * stepHeight;
-          const zBack = ty + 1 - (s + 1) * stepDepth;
-          const zFront = ty + 1 - s * stepDepth;
-          const treadUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.stairs, 0, s * 8, 16, 4);
-          terrainBuilder.addQuad(
-            v3(tx, sy, zBack),
-            v3(tx + 1, sy, zBack),
-            v3(tx + 1, sy, zFront),
-            v3(tx, sy, zFront),
-            v3(0, 1, 0),
-            treadUv.u0,
-            treadUv.v0,
-            treadUv.u1,
-            treadUv.v1,
-          );
-          const riserUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.stone, 0, 0, 16, 4);
-          terrainBuilder.addQuad(
-            v3(tx, sy, zFront),
-            v3(tx + 1, sy, zFront),
-            v3(tx + 1, sy - stepHeight, zFront),
-            v3(tx, sy - stepHeight, zFront),
-            v3(0, 0, 1),
-            riserUv.u0,
-            riserUv.v0,
-            riserUv.u1,
-            riserUv.v1,
-          );
-        }
-        // Stone cheek curbs on west/east outer edges of the 2-tile staircase
-        if (tx === 7) {
-          terrainBuilder.addTiledBox(
-            tx + 0.0625,
-            ELEVATION_HEIGHT * 0.5 + 0.0625,
-            ty + 0.5,
-            0.125,
-            ELEVATION_HEIGHT + 0.125,
-            1.0,
-            TERRAIN_ATLAS_SPEC,
-            TERRAIN_SLOTS.stone,
-          );
-        } else if (tx === 8) {
-          terrainBuilder.addTiledBox(
-            tx + 0.9375,
-            ELEVATION_HEIGHT * 0.5 + 0.0625,
-            ty + 0.5,
-            0.125,
-            ELEVATION_HEIGHT + 0.125,
-            1.0,
-            TERRAIN_ATLAS_SPEC,
-            TERRAIN_SLOTS.stone,
-          );
-        }
+      if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height && buildZoneStairGeometry(terrainBuilder, zone, tx, ty)) {
         continue;
       }
 
@@ -1053,9 +1249,8 @@ export function buildHomesteadScene(
           nx < zone.width &&
           ny >= 0 &&
           ny < zone.height &&
-          isStairTile(zone, nx, ny) &&
-          side.dy === 1 &&
-          (tx === 7 || tx === 8)
+          findStairRunAt(zone, nx, ny) !== undefined &&
+          side.dy === 1
         ) {
           continue;
         }
@@ -2329,6 +2524,32 @@ export function buildHomesteadScene(
   ];
   if (trunkMat) archMaterials.push(trunkMat);
 
+  // Cozy 3D Winter Snow-Cap Trim along Farmhouse roof ridge, eaves, porch canopy & well roof
+  const snowBuilder = new GeometryBuilder();
+  addRoofRidgeSnowCap(snowBuilder, 18.0, 4.14, 4.0, 7.05, 1.98, 1.56, 7.06);
+  snowBuilder.addTiledBox(18.0, 2.49, 6.5, 2.58, 0.12, 1.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+  snowBuilder.addTiledBox(15.75, 4.66, 3.125, 1.06, 0.1, 1.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+  snowBuilder.addTiledBox(25.5, 2.04, 16.5, 1.18, 0.12, 1.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+  const snowGeom = snowBuilder.build();
+  geometries.push(snowGeom);
+  const snowMat = makeToonMaterial(sharedUniforms, null, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 11,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
+  });
+  materials.push(snowMat);
+  const winterSnowMesh = new THREE.Mesh(snowGeom, snowMat);
+  winterSnowMesh.castShadow = false;
+  winterSnowMesh.receiveShadow = true;
+  winterSnowMesh.visible = bundle.season === 'winter';
+  assignRenderLayers(winterSnowMesh, [LAYER_OPAQUE]);
+  group.add(winterSnowMesh);
+
+  const forageRenderer = buildForageClusterRenderer(sharedUniforms, 12);
+  forageRenderer.sync(zone);
+  group.add(forageRenderer.mesh);
+
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
   group.traverse((obj) => {
@@ -2474,6 +2695,7 @@ export function buildHomesteadScene(
   };
 
   return {
+    zoneId: 'homestead',
     group,
     terrainMaterial: terrainMat,
     archMaterials,
@@ -2482,6 +2704,7 @@ export function buildHomesteadScene(
     hoverReticle,
     hoverReticleMaterial,
     chimneyOrigin: chimneyPos,
+    chimneyOrigins: [chimneyPos],
     waterMeshes,
     applySeasonBundle(nextBundle: SeasonalTextureBundle) {
       terrainMat.setMap(nextBundle.terrainAtlas, [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height]);
@@ -2491,6 +2714,7 @@ export function buildHomesteadScene(
       for (const m of foliageMaterials) {
         m.setMap(nextBundle.foliageAtlas, [FOLIAGE_ATLAS_SPEC.width, FOLIAGE_ATLAS_SPEC.height]);
       }
+      winterSnowMesh.visible = nextBundle.season === 'winter';
     },
     syncObstacles(targetZone: ZoneState): boolean {
       if (targetZone.id !== zone.id) {
@@ -2543,6 +2767,11 @@ export function buildHomesteadScene(
 
       return changed;
     },
+    syncForage(targetZone: ZoneState) {
+      if (targetZone.id === zone.id) {
+        forageRenderer.sync(targetZone);
+      }
+    },
     triggerTreeHit(tx: number, ty: number, hitFromX?: number, hitFromZ?: number) {
       const tr = trackedTrees.get(`${tx},${ty}`);
       if (!tr || tr.hidden || tr.animMode === 'falling') return;
@@ -2575,6 +2804,7 @@ export function buildHomesteadScene(
       tr.animAge = 0;
       tr.animDuration = 0.56;
     },
+    update() {},
     updateObstacles(dt: number) {
       const safeDt = Math.max(0, dt);
       for (const tr of trackedTrees.values()) {
@@ -2631,6 +2861,7 @@ export function buildHomesteadScene(
       hoverReticleMaterial.opacity = hovered.inRange ? 0.92 : 0.45;
     },
     dispose() {
+      forageRenderer.dispose();
       for (const geom of geometries) {
         geom.dispose();
       }

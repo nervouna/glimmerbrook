@@ -4,6 +4,7 @@ import { GameApp } from './game/GameApp';
 import { DayEndLedger } from './ui/DayEndLedger';
 import { HUD } from './ui/HUD';
 import { PauseSaveModal } from './ui/PauseSaveModal';
+import { ConnectedWorldMapModal } from './ui/WorldMapModal';
 
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -28,6 +29,7 @@ export function App() {
       <HUD />
       <DayEndLedger />
       <PauseSaveModal />
+      <ConnectedWorldMapModal />
     </div>
   );
 }
