@@ -81,18 +81,23 @@ import {
   submitHarvestTastingPlatter,
 } from '../sim/festivals';
 import {
-  BASIC_CATCH_BAR_HEIGHT,
   type FishingSessionState,
   beginFishingCharge,
   cancelFishing,
   completeFishingCatchNow,
   createFishingState,
   dismissFishingResult,
+  getFishingCatchBarHeight,
   hookBitingFish,
   releaseFishingCast,
   setFishingReelInput,
   stepFishing,
 } from '../sim/fishing';
+import {
+  type AccessibilitySettings,
+  DEFAULT_ACCESSIBILITY_SETTINGS,
+  normalizeAccessibilitySettings,
+} from '../sim/accessibility';
 import { pickupForageOnTile } from '../sim/foraging';
 import {
   createInitialWorldState,
@@ -177,6 +182,7 @@ import {
   refillWateringCan,
   useToolOnFootprint,
 } from '../sim/tools';
+import { GamepadController } from './GamepadController';
 import { type HoveredTileResult, InputController } from './InputController';
 import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
 import { QAHarness } from './QAHarness';
@@ -288,6 +294,7 @@ export class GameApp {
   world: WorldState;
   readonly sceneManager: SceneManager;
   readonly inputController: InputController;
+  readonly gamepadController: GamepadController;
   readonly qaHarness: QAHarness;
   readonly persistence: PersistenceDriver;
 
@@ -344,6 +351,7 @@ export class GameApp {
   private fishingState: FishingSessionState = createFishingState();
   private reelTickTimer = 0;
   private lateNightWarnState = { totalDay: 0, warned: false, urgent: false };
+  private accessibility: AccessibilitySettings = { ...DEFAULT_ACCESSIBILITY_SETTINGS };
   private disposed = false;
 
   constructor(container: HTMLElement, seed = 1024) {
@@ -355,6 +363,7 @@ export class GameApp {
     this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
 
     this.persistence = new PersistenceDriver();
+    this.accessibility = this.persistence.loadAccessibilitySettings();
     this.sceneManager = new SceneManager(container, this.world);
     this.inputController = new InputController(
       this.sceneManager.domElement,
@@ -385,6 +394,30 @@ export class GameApp {
         onToggleJournal: (tab) => this.toggleJournal(tab),
       },
     );
+    this.gamepadController = new GamepadController({
+      onMoveVector: (x, y, isStrolling) =>
+        this.inputController.setVirtualMoveVector(x, y, isStrolling),
+      onPrimaryDown: () => this.inputController.triggerVirtualPrimaryDown(),
+      onPrimaryUp: () => this.inputController.triggerVirtualPrimaryUp(),
+      onSecondaryInteract: () => this.inputController.triggerVirtualSecondary(),
+      onCancelOrSecondary: () => this.handleGamepadBButton(),
+      onGift: () => this.inputController.triggerVirtualGift(),
+      onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
+      onRotateCCW: () => {
+        if (!this.isGameplayPaused() || this.photoModeOpen) {
+          this.sceneManager.cameraRig.rotateCCW();
+        }
+      },
+      onRotateCW: () => {
+        if (!this.isGameplayPaused() || this.photoModeOpen) {
+          this.sceneManager.cameraRig.rotateCW();
+        }
+      },
+      onTogglePause: () => this.togglePauseModal(),
+      onToggleWorldMap: () => this.toggleWorldMap(),
+      onConnectionChange: (connected, name) =>
+        gameStore.getState().setGamepadStatus(connected, name),
+    });
 
     this.qaHarness = new QAHarness({
       setTime: (minuteOfDay) => this.setTime(minuteOfDay),
@@ -418,11 +451,13 @@ export class GameApp {
       openArrivalLetter: () => this.openArrivalLetter(false),
       exportSaveJson: () => this.exportSaveJsonString(),
       importSaveJson: (rawJson) => this.importSaveJsonToActiveSlot(rawJson),
+      setAccessibilitySettings: (patch) => this.updateAccessibilitySettings(patch, false),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
     this.registerStoreActions();
     this.syncAudioToStore();
+    this.applyAccessibilitySettings(this.accessibility, false);
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -989,8 +1024,69 @@ export class GameApp {
       gameStore.getState().setQATelemetry(false, null);
     }
     this.qaHarness.dispose();
+    this.gamepadController.dispose();
     this.inputController.dispose();
     this.sceneManager.dispose();
+  }
+
+  private updateAccessibilitySettings(
+    patch: Partial<AccessibilitySettings>,
+    persist: boolean,
+  ): void {
+    const next = normalizeAccessibilitySettings({
+      ...this.accessibility,
+      ...patch,
+    });
+    this.applyAccessibilitySettings(next, persist);
+  }
+
+  private applyAccessibilitySettings(next: AccessibilitySettings, persist: boolean): void {
+    this.accessibility = next;
+    this.sceneManager.cameraRig.setShakeScale(next.reducedMotion ? 0 : 1);
+    if (persist) {
+      this.persistence.saveAccessibilitySettings(next);
+    }
+    gameStore.getState().setAccessibility(next);
+    if (this.appRootElement) {
+      this.appRootElement.setAttribute('data-font-scale', next.fontScale);
+      this.appRootElement.setAttribute('data-high-contrast', next.highContrast ? 'true' : 'false');
+      this.appRootElement.setAttribute('data-reduced-motion', next.reducedMotion ? 'true' : 'false');
+    }
+  }
+
+  private handleGamepadBButton(): void {
+    if (this.titleScreenOpen || this.dayEndLedgerOpen) {
+      return;
+    }
+    if (this.arrivalLetterOpen) {
+      this.dismissArrivalLetter();
+      return;
+    }
+    if (this.photoModeOpen) {
+      this.exitPhotoMode();
+      return;
+    }
+    const hasOpenModal =
+      this.sleepConfirmOpen ||
+      this.festivalModalOpen ||
+      this.celebrationOpen ||
+      this.windmillModalOpen ||
+      this.cavernElevatorOpen ||
+      this.kitchenModalOpen ||
+      this.restorationModalStage !== null ||
+      this.activeHeartEvent !== null ||
+      this.activeDialogue !== null ||
+      this.shopModal !== null ||
+      this.chestModal !== null ||
+      this.journalOpen ||
+      this.bulletinOpen ||
+      this.worldMapOpen ||
+      this.pauseModalOpen;
+    if (hasOpenModal || this.fishingState.phase !== 'idle') {
+      this.togglePauseModal();
+      return;
+    }
+    this.inputController.triggerVirtualSecondary();
   }
 
   private registerStoreActions(): void {
@@ -1314,6 +1410,17 @@ export class GameApp {
       selectCavernElevatorFloor: (floor) => this.selectCavernElevatorFloor(floor),
       exitCavernToQuarry: () => this.exitCavernToQuarry(),
       crackSmithyGeode: () => this.handleCrackSmithyGeode(),
+      setAccessibilitySettings: (patch) => {
+        void this.sceneManager.audioEngine.unlock();
+        this.sceneManager.foleySynth.playUiClick();
+        this.updateAccessibilitySettings(patch, true);
+      },
+      setVirtualMoveVector: (x, y, isStrolling) =>
+        this.inputController.setVirtualMoveVector(x, y, isStrolling),
+      triggerVirtualPrimaryDown: () => this.inputController.triggerVirtualPrimaryDown(),
+      triggerVirtualPrimaryUp: () => this.inputController.triggerVirtualPrimaryUp(),
+      triggerVirtualSecondary: () => this.inputController.triggerVirtualSecondary(),
+      triggerVirtualGift: () => this.inputController.triggerVirtualGift(),
     });
   }
 
@@ -1754,7 +1861,11 @@ export class GameApp {
     this.fishingState.isDeepCast = true;
     this.fishingState.waterDepth = 1.0;
     this.fishingState.hookedFishId = 'rainbow_trout';
-    this.fishingState.barHeight = BASIC_CATCH_BAR_HEIGHT;
+    this.fishingState.barHeight = getFishingCatchBarHeight(
+      this.world.player.toolTiers.fishingRod,
+      0,
+      this.accessibility.fishingAssist,
+    );
     this.fishingState.barPos = 0.34;
     this.fishingState.fishPos = 0.45;
     this.fishingState.progress = 0.56;
@@ -2972,7 +3083,11 @@ export class GameApp {
       return;
     }
     if (this.fishingState.phase === 'bite_alert') {
-      const res = hookBitingFish(this.fishingState, this.world);
+      const res = hookBitingFish(
+        this.fishingState,
+        this.world,
+        this.accessibility.fishingAssist,
+      );
       setFishingReelInput(this.fishingState, true);
       this.reelTickTimer = 0.09;
       this.applySimResult(res);
@@ -4426,6 +4541,7 @@ export class GameApp {
   }
 
   private stepSimulation(dt: number): void {
+    this.gamepadController.poll(dt);
     this.zonePortalCooldown = Math.max(0, this.zonePortalCooldown - dt);
     this.bridgeToastCooldown = Math.max(0, this.bridgeToastCooldown - dt);
     this.syncBrokenBridgeWalkability();
@@ -4459,7 +4575,12 @@ export class GameApp {
         const cancelRes = cancelFishing(this.fishingState, this.world);
         this.applySimResult(cancelRes);
       } else {
-        const fishRes = stepFishing(this.fishingState, this.world, dt);
+        const fishRes = stepFishing(
+          this.fishingState,
+          this.world,
+          dt,
+          this.accessibility.fishingAssist,
+        );
         if (fishRes.events.length > 0) {
           for (const ev of fishRes.events) {
             if (ev.type === 'FISH_ESCAPED') {

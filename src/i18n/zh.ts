@@ -603,6 +603,26 @@ export interface Dictionary {
     masterVolume: string;
     musicVolume: string;
     sfxVolume: string;
+    accessibilitySection: string;
+    fontScaleLabel: string;
+    fontScaleNormal: string;
+    fontScaleLarge: string;
+    fontScaleXlarge: string;
+    highContrastLabel: string;
+    highContrastDesc: string;
+    fishingAssistLabel: string;
+    fishingAssistDesc: string;
+    reducedMotionLabel: string;
+    reducedMotionDesc: string;
+    touchControlsLabel: string;
+    touchModeAuto: string;
+    touchModeOn: string;
+    touchModeOff: string;
+    gamepadLabel: string;
+    gamepadConnected: string;
+    gamepadDisconnected: string;
+    toggleOn: string;
+    toggleOff: string;
   };
   objectives: {
     title: string;
@@ -1170,6 +1190,14 @@ export interface Dictionary {
       cobalt_crystal: string;
       glimmer_heart: string;
     };
+  };
+  touch: {
+    padLabel: string;
+    primary: string;
+    interact: string;
+    gift: string;
+    rotateLeft: string;
+    rotateRight: string;
   };
 }
 
@@ -1790,6 +1818,26 @@ export const zh: Dictionary = {
     masterVolume: '主音量',
     musicVolume: '音乐音量',
     sfxVolume: '音效音量',
+    accessibilitySection: '辅助功能与操控',
+    fontScaleLabel: '界面字号',
+    fontScaleNormal: '100%',
+    fontScaleLarge: '115%',
+    fontScaleXlarge: '130%',
+    highContrastLabel: '高对比度提示',
+    highContrastDesc: '强化边框、焦点轮廓与垂钓判定区',
+    fishingAssistLabel: '垂钓辅助模式',
+    fishingAssistDesc: '加宽浮标条、延长咬钩窗口并减缓鱼势',
+    reducedMotionLabel: '减弱动态效果',
+    reducedMotionDesc: '关闭镜头微震与弹窗弹性动画',
+    touchControlsLabel: '触控虚拟按键',
+    touchModeAuto: '自动',
+    touchModeOn: '开启',
+    touchModeOff: '关闭',
+    gamepadLabel: '手柄状态',
+    gamepadConnected: '已连接：{name}',
+    gamepadDisconnected: '未检测到手柄（按下任意按键即可唤醒）',
+    toggleOn: '已开启',
+    toggleOff: '已关闭',
   },
   objectives: {
     title: '农庄初日指引',
@@ -2531,5 +2579,13 @@ export const zh: Dictionary = {
       cobalt_crystal: '铜矿石 · 金矿石 · 丰富晶洞',
       glimmer_heart: '微光水晶 · 金矿石 · 深层晶洞',
     },
+  },
+  touch: {
+    padLabel: '虚拟摇杆',
+    primary: '使用',
+    interact: '交互',
+    gift: '赠礼',
+    rotateLeft: '左转视角',
+    rotateRight: '右转视角',
   },
 };

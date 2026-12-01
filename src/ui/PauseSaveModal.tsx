@@ -3,6 +3,11 @@ import type { Locale } from '../i18n';
 import { t, translateKey } from '../i18n';
 import type { SaveSlotId } from '../game/Persistence';
 import { useGameStore } from '../game/store';
+import type {
+  AccessibilitySettings,
+  FontScaleLevel,
+  TouchControlsMode,
+} from '../sim/accessibility';
 import { formatClock } from '../sim/time';
 import { getPauseAudioLabelKey } from './uiHelpers';
 
@@ -39,6 +44,168 @@ function slotNumberFromId(slotId: SaveSlotId): string {
   return slotId.replace('slot-', '');
 }
 
+const FONT_SCALE_OPTIONS: ReadonlyArray<{ value: FontScaleLevel; labelKey: 'pause.fontScaleNormal' | 'pause.fontScaleLarge' | 'pause.fontScaleXlarge' }> = [
+  { value: 'normal', labelKey: 'pause.fontScaleNormal' },
+  { value: 'large', labelKey: 'pause.fontScaleLarge' },
+  { value: 'xlarge', labelKey: 'pause.fontScaleXlarge' },
+];
+
+const TOUCH_MODE_OPTIONS: ReadonlyArray<{ value: TouchControlsMode; labelKey: 'pause.touchModeAuto' | 'pause.touchModeOn' | 'pause.touchModeOff' }> = [
+  { value: 'auto', labelKey: 'pause.touchModeAuto' },
+  { value: 'on', labelKey: 'pause.touchModeOn' },
+  { value: 'off', labelKey: 'pause.touchModeOff' },
+];
+
+export interface PauseAccessibilitySectionProps {
+  locale: Locale;
+  accessibility: AccessibilitySettings;
+  gamepadConnected: boolean;
+  gamepadName: string | null;
+  onChange: (patch: Partial<AccessibilitySettings>) => void;
+}
+
+export function PauseAccessibilitySection({
+  locale,
+  accessibility,
+  gamepadConnected,
+  gamepadName,
+  onChange,
+}: PauseAccessibilitySectionProps) {
+  return (
+    <section className="glimmer-pause-section" data-testid="pause-accessibility-section">
+      <div className="glimmer-section-header-row">
+        <h3 className="glimmer-section-heading">{t(locale, 'pause.accessibilitySection')}</h3>
+        <span
+          className={`glimmer-gamepad-status${gamepadConnected ? ' is-connected' : ''}`}
+          data-testid="a11y-gamepad-status"
+        >
+          <span className="glimmer-gamepad-dot" aria-hidden="true" />
+          <span>
+            {gamepadConnected
+              ? translateKey(locale, 'pause.gamepadConnected', {
+                  name: gamepadName || 'Gamepad',
+                })
+              : t(locale, 'pause.gamepadDisconnected')}
+          </span>
+        </span>
+      </div>
+
+      <div className="glimmer-a11y-grid">
+        <div className="glimmer-a11y-row">
+          <div className="glimmer-a11y-label-col">
+            <span className="glimmer-a11y-label">{t(locale, 'pause.fontScaleLabel')}</span>
+          </div>
+          <div className="glimmer-a11y-segmented" role="group" aria-label={t(locale, 'pause.fontScaleLabel')}>
+            {FONT_SCALE_OPTIONS.map((opt) => {
+              const active = accessibility.fontScale === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`glimmer-a11y-seg-btn${active ? ' is-selected' : ''}`}
+                  data-testid={`a11y-font-${opt.value}`}
+                  aria-pressed={active}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onChange({ fontScale: opt.value });
+                  }}
+                >
+                  {t(locale, opt.labelKey)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="glimmer-a11y-row">
+          <div className="glimmer-a11y-label-col">
+            <span className="glimmer-a11y-label">{t(locale, 'pause.touchControlsLabel')}</span>
+          </div>
+          <div className="glimmer-a11y-segmented" role="group" aria-label={t(locale, 'pause.touchControlsLabel')}>
+            {TOUCH_MODE_OPTIONS.map((opt) => {
+              const active = accessibility.touchControlsMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`glimmer-a11y-seg-btn${active ? ' is-selected' : ''}`}
+                  data-testid={`a11y-touch-${opt.value}`}
+                  aria-pressed={active}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onChange({ touchControlsMode: opt.value });
+                  }}
+                >
+                  {t(locale, opt.labelKey)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="glimmer-a11y-toggles">
+          <button
+            type="button"
+            className={`glimmer-a11y-toggle-card${accessibility.highContrast ? ' is-active' : ''}`}
+            data-testid="a11y-high-contrast"
+            aria-pressed={accessibility.highContrast}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onChange({ highContrast: !accessibility.highContrast });
+            }}
+          >
+            <div className="glimmer-a11y-toggle-head">
+              <span className="glimmer-a11y-label">{t(locale, 'pause.highContrastLabel')}</span>
+              <span className={`glimmer-a11y-pill${accessibility.highContrast ? ' is-on' : ''}`}>
+                {t(locale, accessibility.highContrast ? 'pause.toggleOn' : 'pause.toggleOff')}
+              </span>
+            </div>
+            <span className="glimmer-a11y-desc">{t(locale, 'pause.highContrastDesc')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`glimmer-a11y-toggle-card${accessibility.fishingAssist ? ' is-active' : ''}`}
+            data-testid="a11y-fishing-assist"
+            aria-pressed={accessibility.fishingAssist}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onChange({ fishingAssist: !accessibility.fishingAssist });
+            }}
+          >
+            <div className="glimmer-a11y-toggle-head">
+              <span className="glimmer-a11y-label">{t(locale, 'pause.fishingAssistLabel')}</span>
+              <span className={`glimmer-a11y-pill${accessibility.fishingAssist ? ' is-on' : ''}`}>
+                {t(locale, accessibility.fishingAssist ? 'pause.toggleOn' : 'pause.toggleOff')}
+              </span>
+            </div>
+            <span className="glimmer-a11y-desc">{t(locale, 'pause.fishingAssistDesc')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`glimmer-a11y-toggle-card${accessibility.reducedMotion ? ' is-active' : ''}`}
+            data-testid="a11y-reduced-motion"
+            aria-pressed={accessibility.reducedMotion}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onChange({ reducedMotion: !accessibility.reducedMotion });
+            }}
+          >
+            <div className="glimmer-a11y-toggle-head">
+              <span className="glimmer-a11y-label">{t(locale, 'pause.reducedMotionLabel')}</span>
+              <span className={`glimmer-a11y-pill${accessibility.reducedMotion ? ' is-on' : ''}`}>
+                {t(locale, accessibility.reducedMotion ? 'pause.toggleOn' : 'pause.toggleOff')}
+              </span>
+            </div>
+            <span className="glimmer-a11y-desc">{t(locale, 'pause.reducedMotionDesc')}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function PauseSaveModal() {
   const open = useGameStore((s) => s.pauseModalOpen);
   const dayEndOpen = useGameStore((s) => s.dayEndLedgerOpen);
@@ -50,6 +217,9 @@ export function PauseSaveModal() {
   const masterVolume = useGameStore((s) => s.masterVolume);
   const musicVolume = useGameStore((s) => s.musicVolume);
   const sfxVolume = useGameStore((s) => s.sfxVolume);
+  const accessibility = useGameStore((s) => s.accessibility);
+  const gamepadConnected = useGameStore((s) => s.gamepadConnected);
+  const gamepadName = useGameStore((s) => s.gamepadName);
   const actions = useGameStore((s) => s.actions);
 
   const [importDrawerOpen, setImportDrawerOpen] = useState(false);
@@ -409,6 +579,14 @@ export function PauseSaveModal() {
               </div>
             </section>
           </div>
+
+          <PauseAccessibilitySection
+            locale={locale}
+            accessibility={accessibility}
+            gamepadConnected={gamepadConnected}
+            gamepadName={gamepadName}
+            onChange={(patch) => actions?.setAccessibilitySettings(patch)}
+          />
         </div>
       </div>
     </div>

@@ -7,6 +7,13 @@ import {
   getFishDef,
 } from '../content/fish';
 import { getItemSellPrice } from '../content/items';
+import {
+  FISHING_ASSIST_BAR_BONUS,
+  FISHING_ASSIST_BITE_WINDOW_SEC,
+  FISHING_ASSIST_DRAIN_SCALE,
+  FISHING_ASSIST_MAX_BAR_HEIGHT,
+  FISHING_ASSIST_VOLATILITY_SCALE,
+} from './accessibility';
 import { getBuffFishingBarBonus } from './buffs';
 import type { SimActionResult, SimEvent } from './events';
 import { getActiveZone, getTile, isBlockedByProp } from './grid';
@@ -268,9 +275,15 @@ export function createFishingState(): FishingSessionState {
   };
 }
 
-export function getFishingCatchBarHeight(rodTier: ToolTier, buffBonus = 0): number {
+export function getFishingCatchBarHeight(
+  rodTier: ToolTier,
+  buffBonus = 0,
+  assist = false,
+): number {
   const base = rodTier >= 1 ? ARTISAN_CATCH_BAR_HEIGHT : BASIC_CATCH_BAR_HEIGHT;
-  return Math.min(MAX_CATCH_BAR_HEIGHT, base + Math.max(0, buffBonus));
+  const bonus = Math.max(0, buffBonus) + (assist ? FISHING_ASSIST_BAR_BONUS : 0);
+  const maxHeight = assist ? FISHING_ASSIST_MAX_BAR_HEIGHT : MAX_CATCH_BAR_HEIGHT;
+  return Math.min(maxHeight, base + bonus);
 }
 
 export function canCastFishingRod(world: WorldState, targetX: number, targetY: number): boolean {
@@ -409,6 +422,7 @@ export function releaseFishingCast(
 export function hookBitingFish(
   state: FishingSessionState,
   world: WorldState,
+  assist = false,
 ): SimActionResult {
   if (state.phase !== 'bite_alert' || !state.hookedFishId) {
     return { changed: false, events: [] };
@@ -417,6 +431,7 @@ export function hookBitingFish(
   const barHeight = getFishingCatchBarHeight(
     world.player.toolTiers.fishingRod,
     getBuffFishingBarBonus(world),
+    assist,
   );
   state.phase = 'reeling';
   state.phaseElapsed = 0;
@@ -546,10 +561,15 @@ function stepFishMovement(
   state: FishingSessionState,
   world: WorldState,
   subDt: number,
+  assist = false,
 ): void {
   const fishDef = state.hookedFishId ? getFishDef(state.hookedFishId) : undefined;
   const profile: FishBehaviorProfile = fishDef?.behavior ?? 'gentle';
   const tuning = BEHAVIOR_TUNING[profile];
+  const volatilityScale = assist ? FISHING_ASSIST_VOLATILITY_SCALE : 1;
+  const maxSpeed = tuning.maxSpeed * volatilityScale;
+  const accel = tuning.accel * volatilityScale;
+  const surgeChance = tuning.surgeChance * volatilityScale;
 
   state.fishBehaviorTimer -= subDt;
   if (state.fishBehaviorTimer <= 0) {
@@ -570,7 +590,7 @@ function stepFishMovement(
     if (profile === 'graceful') {
       const wave = Math.sin(state.phaseElapsed * 2.2 + rng.next() * 1.1) * 0.5 + 0.5;
       state.fishTarget = tuning.minY + wave * (tuning.maxY - tuning.minY);
-    } else if (rng.chance(tuning.surgeChance)) {
+    } else if (rng.chance(surgeChance)) {
       const jump = (rng.next() < 0.5 ? -1 : 1) * (0.28 + rng.next() * 0.34);
       state.fishTarget = Math.max(tuning.minY, Math.min(tuning.maxY, state.fishPos + jump));
     } else {
@@ -581,8 +601,8 @@ function stepFishMovement(
   }
 
   const diff = state.fishTarget - state.fishPos;
-  const desiredVel = Math.max(-tuning.maxSpeed, Math.min(tuning.maxSpeed, diff * 3.4));
-  const blend = Math.min(1, tuning.accel * subDt);
+  const desiredVel = Math.max(-maxSpeed, Math.min(maxSpeed, diff * 3.4));
+  const blend = Math.min(1, accel * subDt);
   state.fishVel += (desiredVel - state.fishVel) * blend;
   state.fishPos += state.fishVel * subDt;
 
@@ -678,6 +698,7 @@ export function stepFishing(
   state: FishingSessionState,
   world: WorldState,
   dt: number,
+  assist = false,
 ): SimActionResult {
   const safeDt = Math.max(0, dt);
   if (safeDt <= 0 || state.phase === 'idle' || state.phase === 'caught') {
@@ -733,7 +754,7 @@ export function stepFishing(
       state.hookedFishId = fish.id;
       state.phase = 'bite_alert';
       state.phaseElapsed = 0;
-      state.biteWindowRemaining = BITE_HOOK_WINDOW_SEC;
+      state.biteWindowRemaining = assist ? FISHING_ASSIST_BITE_WINDOW_SEC : BITE_HOOK_WINDOW_SEC;
       events.push({
         type: 'FISH_BITE_ALERT',
         zone: world.activeZone,
@@ -794,7 +815,7 @@ export function stepFishing(
       }
 
       // Update hooked fish movement
-      stepFishMovement(state, world, subDt);
+      stepFishMovement(state, world, subDt, assist);
 
       // Update tension progress and Perfect Catch status
       const inBar =
@@ -805,7 +826,8 @@ export function stepFishing(
       } else if (state.outsideGraceRemaining > 0) {
         state.outsideGraceRemaining = Math.max(0, state.outsideGraceRemaining - subDt);
       } else {
-        state.progress = Math.max(0, state.progress - REEL_DRAIN_PER_SEC * subDt);
+        const drainPerSec = REEL_DRAIN_PER_SEC * (assist ? FISHING_ASSIST_DRAIN_SCALE : 1);
+        state.progress = Math.max(0, state.progress - drainPerSec * subDt);
         state.perfectCatch = false;
       }
 

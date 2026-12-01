@@ -181,4 +181,20 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].almanac.sources.rich_compost.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M11-B accessibility, gamepad, and touch control keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].pause.accessibilitySection.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.fontScaleLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.highContrastLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.fishingAssistLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.reducedMotionLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.touchControlsLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.gamepadLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].touch.padLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].touch.primary.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].touch.interact.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].touch.gift.trim().length).toBeGreaterThan(0);
+    }
+  });
 });
