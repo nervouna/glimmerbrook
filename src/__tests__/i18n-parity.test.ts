@@ -133,4 +133,15 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].festivals.harvest_tasting.quotes.mina.synergy.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M10-A Glimmer Cavern, Geode, and Elevator keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].zones.cavern.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].cavern.strata.amber_moss.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].cavern.strata.cobalt_crystal.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].cavern.strata.glimmer_heart.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].cavern.elevatorSurfaceBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].shop.crackGeodeBtn.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

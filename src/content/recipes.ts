@@ -160,14 +160,15 @@ export const RECIPES_BY_ID: Record<CraftableId, CraftingRecipe> = Object.fromEnt
 ) as Record<CraftableId, CraftingRecipe>;
 
 export const FURNACE_DURATION_MINUTES = 240;
+export const GLIMMER_FURNACE_DURATION_MINUTES = 300;
 export const PRESERVE_JAR_DURATION_MINUTES = 1080;
 export const MAYO_MAKER_DURATION_MINUTES = 360;
 
 export interface FurnaceRecipe {
-  inputItemId: 'copper_ore' | 'gold_ore';
+  inputItemId: 'copper_ore' | 'gold_ore' | 'glimmer_crystal';
   inputCount: number;
   coalCount: number;
-  outputItemId: 'copper_bar' | 'gold_bar';
+  outputItemId: 'copper_bar' | 'gold_bar' | 'glimmer_bar';
   outputCount: number;
   durationMinutes: number;
 }
@@ -188,6 +189,14 @@ export const FURNACE_RECIPES: readonly FurnaceRecipe[] = [
     outputItemId: 'gold_bar',
     outputCount: 1,
     durationMinutes: FURNACE_DURATION_MINUTES,
+  },
+  {
+    inputItemId: 'glimmer_crystal',
+    inputCount: 3,
+    coalCount: 1,
+    outputItemId: 'glimmer_bar',
+    outputCount: 1,
+    durationMinutes: GLIMMER_FURNACE_DURATION_MINUTES,
   },
 ];
 

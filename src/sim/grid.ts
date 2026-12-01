@@ -1,3 +1,4 @@
+import { buildCavernFloorZone } from '../content/zones/cavern';
 import { buildFarmhouseZone } from '../content/zones/farmhouse';
 import { buildHomesteadZone } from '../content/zones/homestead';
 import { buildQuarryZone } from '../content/zones/quarry';
@@ -16,6 +17,7 @@ import {
   type ZoneId,
   type ZonePortal,
   type ZoneState,
+  createInitialCavernState,
   createInitialCoopState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
@@ -178,6 +180,9 @@ export function ensureZone(world: WorldState, zoneId: ZoneId): ZoneState {
     case 'quarry':
       created = cloneZoneDefinition(buildQuarryZone(world.seed));
       break;
+    case 'cavern':
+      created = cloneZoneDefinition(buildCavernFloorZone(world.cavern.currentFloor, world.seed));
+      break;
     case 'homestead':
     default:
       created = cloneZoneDefinition(buildHomesteadZone(world.seed));
@@ -277,6 +282,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     unlockedRecipes: [],
     cookedRecipes: [],
     activeBuffs: [],
+    cavern: createInitialCavernState(),
   };
 
   regenerateZoneForage(world, world.zones.homestead);

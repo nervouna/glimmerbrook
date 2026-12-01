@@ -10,6 +10,7 @@ import { getItemDef, isEdibleItem } from '../content/items';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
 import { HOMESTEAD_SPAWN_X, HOMESTEAD_SPAWN_Y } from '../content/zones/homestead';
+import { CAVERN_SPAWN_X, CAVERN_SPAWN_Y } from '../content/zones/cavern';
 import { QUARRY_SPAWN_X, QUARRY_SPAWN_Y } from '../content/zones/quarry';
 import { RIVERBANK_SPAWN_X, RIVERBANK_SPAWN_Y } from '../content/zones/riverbank';
 import { SQUARE_SPAWN_X, SQUARE_SPAWN_Y } from '../content/zones/square';
@@ -25,6 +26,11 @@ import {
   collectNestEggs,
   petChicken,
 } from '../sim/animals';
+import {
+  CAVERN_MAX_FLOOR,
+  crackGeode,
+  enterCavernFloor,
+} from '../sim/cavern';
 import {
   applyBuffFromItem,
   cookRecipe,
@@ -227,6 +233,8 @@ function getZoneSpawn(zoneId: ZoneId): { x: number; y: number; facing: Direction
       return { x: RIVERBANK_SPAWN_X, y: RIVERBANK_SPAWN_Y, facing: 'east' };
     case 'quarry':
       return { x: QUARRY_SPAWN_X, y: QUARRY_SPAWN_Y, facing: 'south' };
+    case 'cavern':
+      return { x: CAVERN_SPAWN_X, y: CAVERN_SPAWN_Y, facing: 'north' };
     case 'homestead':
     default:
       return { x: HOMESTEAD_SPAWN_X, y: HOMESTEAD_SPAWN_Y, facing: 'south' };
@@ -252,6 +260,10 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'bulletin_board' ||
     kind === 'sora_easel' ||
     kind === 'glimmer_shrine' ||
+    kind === 'cavern_entrance' ||
+    kind === 'cavern_ladder_up' ||
+    kind === 'cavern_ladder_down' ||
+    kind === 'cavern_elevator' ||
     kind === 'signpost'
   );
 }
@@ -284,6 +296,8 @@ export class GameApp {
   private journalTab: JournalTabKind = 'inventory';
   private chestModal: ChestModalTarget | null = null;
   private restorationModalStage: 1 | 2 | 3 | 4 | null = null;
+  private cavernElevatorOpen = false;
+  private lastCrackedGeodeSeq = 0;
   private windmillModalOpen = false;
   private kitchenModalOpen = false;
   private celebrationOpen = false;
@@ -431,6 +445,7 @@ export class GameApp {
       this.journalOpen ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
+      this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
       this.celebrationOpen ||
@@ -520,8 +535,12 @@ export class GameApp {
     const prevZone = this.world.activeZone;
     this.fishingState = createFishingState();
     this.sceneManager.fishingFX.clear();
-    ensureZone(this.world, zoneId);
-    this.world.activeZone = zoneId;
+    if (zoneId === 'cavern') {
+      enterCavernFloor(this.world, this.world.cavern.currentFloor || 1);
+    } else {
+      ensureZone(this.world, zoneId);
+      this.world.activeZone = zoneId;
+    }
     if (prevZone !== zoneId) {
       delete this.world.morningNoteKey;
       gameStore.getState().setMorningNoteKey(null);
@@ -848,6 +867,44 @@ export class GameApp {
       addItemToInventory(this.world.player.inventory, 'turnip_broth', 1, 0);
       applyBuffFromItem(this.world, 'turnip_broth');
       applyBuffFromItem(this.world, 'herb_omelette');
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'cavern_strata') {
+      this.world.restorationStage = 1;
+      enterCavernFloor(this.world, 8);
+      this.world.cavern.unlockedElevatorFloors = [1, 4, 7];
+      this.world.player.inventory = createStarterInventory();
+      this.world.player.toolTiers.pickaxe = 2;
+      this.world.player.gold = 950;
+      addItemToInventory(this.world.player.inventory, 'geode', 3, 0);
+      addItemToInventory(this.world.player.inventory, 'glimmer_crystal', 4, 0);
+      addItemToInventory(this.world.player.inventory, 'coal', 4, 0);
+      const cavernZone = this.world.zones.cavern!;
+      const ladderSpot = getTile(cavernZone, 9, 10);
+      if (ladderSpot?.obstacle) {
+        delete ladderSpot.obstacle;
+      }
+      if (!this.world.cavern.ladderDownRevealed) {
+        this.world.cavern.ladderDownRevealed = true;
+        cavernZone.props.push({
+          id: 'cavern_ladder_down',
+          kind: 'cavern_ladder_down',
+          x: 9,
+          y: 10,
+          width: 1,
+          height: 1,
+          walkable: false,
+          labelKey: 'cavern.ladderDown',
+        });
+      }
+      const crystalSpot = getTile(cavernZone, 8, 9);
+      if (crystalSpot) {
+        crystalSpot.obstacle = { kind: 'glimmer_crystal_ore', hp: 5 };
+      }
+      const geodeSpot = getTile(cavernZone, 7, 10);
+      if (geodeSpot) {
+        geodeSpot.obstacle = { kind: 'geode_node', hp: 4 };
+      }
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     }
@@ -1220,6 +1277,10 @@ export class GameApp {
       },
       exportActiveSaveJson: () => this.exportActiveSaveJson(),
       importSaveJsonToActiveSlot: (rawJson) => this.importSaveJsonToActiveSlot(rawJson),
+      closeCavernElevator: () => this.closeCavernElevator(),
+      selectCavernElevatorFloor: (floor) => this.selectCavernElevatorFloor(floor),
+      exitCavernToQuarry: () => this.exitCavernToQuarry(),
+      crackSmithyGeode: () => this.handleCrackSmithyGeode(),
     });
   }
 
@@ -1407,6 +1468,7 @@ export class GameApp {
       this.journalOpen ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
+      this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
       this.celebrationOpen ||
@@ -2012,6 +2074,7 @@ export class GameApp {
     this.journalOpen = false;
     this.chestModal = null;
     this.restorationModalStage = null;
+    this.cavernElevatorOpen = false;
     this.windmillModalOpen = false;
     this.kitchenModalOpen = false;
     this.celebrationOpen = false;
@@ -2025,6 +2088,7 @@ export class GameApp {
     gameStore.getState().setJournalModal(false);
     gameStore.getState().setChestModal(null);
     gameStore.getState().setRestorationModalStage(null);
+    gameStore.getState().setCavernElevatorOpen(false);
     gameStore.getState().setWindmillModalOpen(false);
     gameStore.getState().setKitchenModalOpen(false);
     gameStore.getState().setCelebrationOpen(false);
@@ -2120,6 +2184,10 @@ export class GameApp {
       this.closeWindmillModal();
       return;
     }
+    if (this.cavernElevatorOpen) {
+      this.closeCavernElevator();
+      return;
+    }
     if (this.kitchenModalOpen) {
       this.closeKitchenModal();
       return;
@@ -2187,6 +2255,7 @@ export class GameApp {
       this.journalOpen ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
+      this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
       this.celebrationOpen ||
@@ -2314,6 +2383,7 @@ export class GameApp {
       this.shopModal !== null ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
+      this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
       this.celebrationOpen ||
@@ -2395,6 +2465,89 @@ export class GameApp {
     gameStore.getState().setRestorationModalStage(null);
     this.syncStore(null);
     this.syncQATelemetry(true);
+  }
+
+  openCavernElevator(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.cavernElevatorOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setCavernElevatorOpen(true);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeCavernElevator(playClick = true): void {
+    if (!this.cavernElevatorOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.cavernElevatorOpen = false;
+    gameStore.getState().setCavernElevatorOpen(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private enterCavernAtFloor(floor: number): void {
+    const targetFloor = Math.max(1, Math.min(CAVERN_MAX_FLOOR, floor));
+    this.zonePortalCooldown = 0.8;
+    this.inputController.clearHeldKeys();
+    this.sceneManager.startZoneTransition(() => {
+      const res = enterCavernFloor(this.world, targetFloor);
+      this.fishingState = createFishingState();
+      this.sceneManager.fishingFX.clear();
+      delete this.world.morningNoteKey;
+      gameStore.getState().setMorningNoteKey(null);
+      this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
+      this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+      this.sceneManager.handleSimEvents(res.events, this.world);
+      this.syncStore(null);
+      this.syncQATelemetry(true);
+    });
+  }
+
+  private selectCavernElevatorFloor(floor: number): void {
+    if (!this.world.cavern.unlockedElevatorFloors.includes(floor)) {
+      return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    this.closeCavernElevator(false);
+    this.enterCavernAtFloor(floor);
+  }
+
+  private exitCavernToQuarry(): void {
+    this.closeCavernElevator(false);
+    const cavern = this.world.zones.cavern;
+    const quarryPortal = cavern?.portals.find((p) => p.targetZone === 'quarry');
+    if (quarryPortal) {
+      this.activatePortal(quarryPortal);
+    }
+  }
+
+  private handleCrackSmithyGeode(): void {
+    this.sceneManager.foleySynth.playUiClick();
+    const res = crackGeode(this.world);
+    if (res.changed && res.rewardItemId) {
+      this.lastCrackedGeodeSeq += 1;
+      gameStore.getState().setLastCrackedGeode({
+        itemId: res.rewardItemId,
+        count: res.rewardCount ?? 1,
+        seq: this.lastCrackedGeodeSeq,
+      });
+      const def = getItemDef(res.rewardItemId);
+      if (def) {
+        const locale = gameStore.getState().locale;
+        this.showToast('toasts.geodeCracked', {
+          item: translateKey(locale, def.nameKey),
+          count: res.rewardCount ?? 1,
+        });
+      }
+    }
+    this.applySimResult(res);
   }
 
   openWindmillModal(): void {
@@ -2990,6 +3143,18 @@ export class GameApp {
       case 'glimmer_shrine':
         this.openRestorationModal(4);
         break;
+      case 'cavern_entrance':
+        this.enterCavernAtFloor(1);
+        break;
+      case 'cavern_ladder_up':
+        this.exitCavernToQuarry();
+        break;
+      case 'cavern_ladder_down':
+        this.enterCavernAtFloor(this.world.cavern.currentFloor + 1);
+        break;
+      case 'cavern_elevator':
+        this.openCavernElevator();
+        break;
       case 'signpost':
         this.sceneManager.foleySynth.playUiClick();
         if (prop.id === 'homestead_signpost_north') {
@@ -3011,6 +3176,10 @@ export class GameApp {
       this.world.restorationStage < portal.gatedByRestorationStage
     ) {
       this.openRestorationModal(1);
+      return;
+    }
+    if (portal.targetZone === 'cavern') {
+      this.enterCavernAtFloor(1);
       return;
     }
 
@@ -3336,6 +3505,7 @@ export class GameApp {
       this.journalOpen ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
+      this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
       this.celebrationOpen ||
@@ -3437,6 +3607,12 @@ export class GameApp {
       if (target.portal.targetZone === 'quarry' && this.world.restorationStage < 1) {
         return { actionKey: 'prompts.repairBridge' };
       }
+      if (target.portal.targetZone === 'cavern') {
+        return { actionKey: 'prompts.enterCavern' };
+      }
+      if (zone.id === 'cavern' && target.portal.targetZone === 'quarry') {
+        return { actionKey: 'prompts.exitCavern' };
+      }
       return {
         actionKey: 'prompts.travelTo',
         itemKey: `zones.${target.portal.targetZone}`,
@@ -3481,6 +3657,14 @@ export class GameApp {
         return { actionKey: 'landmarks.soraEasel' };
       case 'glimmer_shrine':
         return { actionKey: 'prompts.offerShrine' };
+      case 'cavern_entrance':
+        return { actionKey: 'prompts.enterCavern' };
+      case 'cavern_ladder_up':
+        return { actionKey: 'prompts.exitCavern' };
+      case 'cavern_ladder_down':
+        return { actionKey: 'prompts.descendCavern' };
+      case 'cavern_elevator':
+        return { actionKey: 'prompts.useElevator' };
       case 'signpost':
         return { actionKey: target.prop.labelKey ?? 'landmarks.signpost' };
       default:
@@ -3780,6 +3964,10 @@ export class GameApp {
     if (dayEnded) {
       this.openDayEndFromEvents(res.events);
       return;
+    }
+
+    if (!res.toastKey && res.events.some((ev) => ev.type === 'CAVERN_LADDER_FOUND')) {
+      this.showToast('toasts.cavernLadderFound');
     }
 
     this.sceneManager.handleSimEvents(res.events, this.world);

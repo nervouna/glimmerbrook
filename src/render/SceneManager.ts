@@ -5,6 +5,7 @@ import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { SimEvent } from '../sim/events';
+import { getCavernStratum } from '../sim/cavern';
 import type { FishingSessionState } from '../sim/fishing';
 import { ensureZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
@@ -32,7 +33,7 @@ import { NpcRenderer } from './NpcRenderer';
 import { SkyLanternFX } from './SkyLanternFX';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
-import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
+import { buildCavernScene, buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
 import { LAYER_FX, assignRenderLayers } from './layers';
 
 const MAX_AOE_PREVIEW_TILES = 9;
@@ -138,6 +139,7 @@ export class SceneManager {
   private currentSeason: Season;
   private currentWeather: Weather;
   private currentZone: ZoneId;
+  private builtCavernFloor = 0;
   private lastRestorationStage: number;
   private celebrationActive = false;
   private titleScreenActive = false;
@@ -469,9 +471,9 @@ export class SceneManager {
 
   syncPlaceablesAndCoop(world: WorldState): void {
     const zone = ensureZone(world, world.activeZone);
-    const isIndoor = zone.id === 'farmhouse';
-    this.placeableRenderer.group.visible = !isIndoor;
-    if (!isIndoor) {
+    const hidePlaceables = zone.id === 'farmhouse' || zone.id === 'cavern';
+    this.placeableRenderer.group.visible = !hidePlaceables;
+    if (!hidePlaceables) {
       this.placeableRenderer.syncFromZone(zone, world.calendar.season, world.calendar.totalMinutes);
       this.outdoorZones.get(zone.id)?.syncTilledTiles?.(zone);
     }
@@ -557,6 +559,7 @@ export class SceneManager {
           break;
         case 'ROCK_MINED':
         case 'WEED_CLEARED':
+        case 'CAVERN_LADDER_FOUND':
           obstaclesDirty = true;
           shadowDirty = true;
           break;
@@ -670,6 +673,7 @@ export class SceneManager {
 
     const zone = ensureZone(world, world.activeZone);
     const isIndoor = zone.id === 'farmhouse';
+    const isCavern = zone.id === 'cavern';
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(zone.id) : undefined;
     const playerY = samplePlayerGroundY(zone, playerX, playerZ);
 
@@ -744,6 +748,7 @@ export class SceneManager {
       focusTarget: this.focusPos,
       elapsedSeconds: this.elapsedSeconds,
       indoor: isIndoor,
+      ...(isCavern ? { cavernStratum: getCavernStratum(world.cavern.currentFloor) } : {}),
     });
 
     // Update player occlusion cutout screen coordinates & depth
@@ -806,6 +811,7 @@ export class SceneManager {
         this.lanternBurstRemainingSec > 0);
     const lanternsVisible =
       !isIndoor &&
+      !isCavern &&
       (this.celebrationActive ||
         winterLanternFestival ||
         (world.restorationStage >= 4 &&
@@ -918,6 +924,7 @@ export class SceneManager {
   private applyActiveZoneVisibility(world: WorldState): void {
     const activeId = world.activeZone;
     const isIndoor = activeId === 'farmhouse';
+    const isCavern = activeId === 'cavern';
     const bundle = this.pixelTextures.getSeasonBundle(this.currentSeason);
 
     if (isIndoor) {
@@ -930,6 +937,29 @@ export class SceneManager {
           world.restorationStage,
         );
         this.scene.add(this.farmhouseObjects.group);
+      }
+    } else if (isCavern) {
+      const targetFloor = world.cavern.currentFloor;
+      if (!this.outdoorZones.has('cavern') || this.builtCavernFloor !== targetFloor) {
+        const prevCavern = this.outdoorZones.get('cavern');
+        if (prevCavern) {
+          this.scene.remove(prevCavern.group);
+          prevCavern.dispose();
+          this.outdoorZones.delete('cavern');
+        }
+        const z = ensureZone(world, 'cavern');
+        const built = buildCavernScene(
+          z,
+          bundle,
+          this.lightingController.sharedUniforms,
+          this.waterRenderer,
+          targetFloor,
+        );
+        this.builtCavernFloor = targetFloor;
+        this.outdoorZones.set('cavern', built);
+        this.scene.add(built.group);
+      } else {
+        this.outdoorZones.get('cavern')!.applySeasonBundle(bundle);
       }
     } else if (!this.outdoorZones.has(activeId)) {
       const z = ensureZone(world, activeId);
@@ -956,7 +986,7 @@ export class SceneManager {
       outdoor.group.visible = !isIndoor && id === activeId;
     }
 
-    this.cropRenderer.group.visible = !isIndoor;
+    this.cropRenderer.group.visible = !isIndoor && !isCavern;
     if (this.farmhouseObjects) {
       this.farmhouseObjects.group.visible = isIndoor;
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
@@ -964,7 +994,7 @@ export class SceneManager {
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
     this.applyRestorationStageToZones(world.restorationStage);
-    this.placeableRenderer.group.visible = !isIndoor;
+    this.placeableRenderer.group.visible = !isIndoor && !isCavern;
     this.animalRenderer.group.visible =
       !isIndoor && activeId === 'homestead' && (world.coop.built || world.restorationStage >= 2);
     this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);

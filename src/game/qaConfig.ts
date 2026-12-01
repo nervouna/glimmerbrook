@@ -34,7 +34,8 @@ export type QAPresetName =
   | 'title_diorama'
   | 'almanac_preview'
   | 'photo_mode_preview'
-  | 'kitchen_preview';
+  | 'kitchen_preview'
+  | 'cavern_strata';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -401,6 +402,18 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 1.55, z: 2.55 },
     paused: false,
   },
+  cavern_strata: {
+    name: 'cavern_strata',
+    season: 'spring',
+    day: 8,
+    minuteOfDay: 780,
+    weather: 'sunny',
+    activeZone: 'cavern',
+    cameraYawIndex: 0,
+    playerPosition: { x: 8.5, z: 13.5 },
+    paused: true,
+    restorationStage: 1,
+  },
 };
 
 export interface ParsedQAQuery {
@@ -421,7 +434,7 @@ export interface ParsedQAQuery {
 
 const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
 const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
-const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
+const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry', 'cavern']);
 const VALID_PRESETS = new Set<QAPresetName>(Object.keys(QA_PRESETS) as QAPresetName[]);
 
 export function parseQAQueryParams(search: string): ParsedQAQuery {

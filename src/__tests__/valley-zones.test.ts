@@ -44,7 +44,7 @@ import { WorldMapModal } from '../ui/WorldMapModal';
 describe('5-zone valley bounds, spawns & bidirectional portals', () => {
   it('initializes all 5 zones with exact dimensions and walkable spawn points', () => {
     const world = createInitialWorldState(1024);
-    const expected: Record<ZoneId, { w: number; h: number; sx: number; sy: number }> = {
+    const expected: Record<Exclude<ZoneId, 'cavern'>, { w: number; h: number; sx: number; sy: number }> = {
       homestead: { w: HOMESTEAD_WIDTH, h: HOMESTEAD_HEIGHT, sx: HOMESTEAD_SPAWN_X, sy: HOMESTEAD_SPAWN_Y },
       farmhouse: { w: FARMHOUSE_WIDTH, h: FARMHOUSE_HEIGHT, sx: 5, sy: 8 },
       square: { w: SQUARE_WIDTH, h: SQUARE_HEIGHT, sx: SQUARE_SPAWN_X, sy: SQUARE_SPAWN_Y },
@@ -58,7 +58,7 @@ describe('5-zone valley bounds, spawns & bidirectional portals', () => {
     expect(expected.riverbank).toMatchObject({ w: 28, h: 24 });
     expect(expected.quarry).toMatchObject({ w: 30, h: 26 });
 
-    for (const zoneId of Object.keys(expected) as ZoneId[]) {
+    for (const zoneId of Object.keys(expected) as Array<Exclude<ZoneId, 'cavern'>>) {
       const spec = expected[zoneId];
       const zone = ensureZone(world, zoneId);
       expect(zone.id).toBe(zoneId);
@@ -74,7 +74,7 @@ describe('5-zone valley bounds, spawns & bidirectional portals', () => {
 
   it('connects all portals bidirectionally with in-bounds walkable arrivals and gates Quarry before Stage 1', () => {
     const world = createInitialWorldState(2026);
-    const zoneIds: ZoneId[] = ['homestead', 'farmhouse', 'square', 'riverbank', 'quarry'];
+    const zoneIds: ZoneId[] = ['homestead', 'farmhouse', 'square', 'riverbank', 'quarry', 'cavern'];
     for (const id of zoneIds) {
       ensureZone(world, id);
     }
@@ -397,6 +397,7 @@ describe('3D ZoneBuilders, WeatherFX micro-fauna, Valley Map & Phase 3 QA preset
       expect(decoded).toContain(DICTIONARIES[locale].zones.square);
       expect(decoded).toContain(DICTIONARIES[locale].zones.riverbank);
       expect(decoded).toContain(DICTIONARIES[locale].zones.quarry);
+      expect(decoded).toContain(DICTIONARIES[locale].zones.cavern);
     }
   });
 });

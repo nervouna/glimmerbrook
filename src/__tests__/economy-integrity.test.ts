@@ -52,6 +52,12 @@ function buildObtainableItemSet(): Set<string> {
     'hay',
     'egg',
     'golden_egg',
+    'geode',
+    'glimmer_crystal',
+    'quartz_crystal',
+    'amber_relic',
+    'moonstone_gem',
+    'glimmer_shard',
   ]);
 
   for (const crop of CROP_LIST) {
@@ -165,6 +171,14 @@ describe('economy, recipe, and obtainability integrity', () => {
     expect(ITEMS.strawberry_jam).toBeDefined();
     expect(ITEMS.starlight_jam).toBeDefined();
     expect(ITEMS.artisan_pickles).toBeDefined();
+    expect(obtainable.has('glimmer_bar')).toBe(true);
+    expect(ITEMS.glimmer_bar).toBeDefined();
+    expect(ITEMS.geode).toBeDefined();
+    expect(ITEMS.glimmer_crystal).toBeDefined();
+    expect(ITEMS.quartz_crystal).toBeDefined();
+    expect(ITEMS.amber_relic).toBeDefined();
+    expect(ITEMS.moonstone_gem).toBeDefined();
+    expect(ITEMS.glimmer_shard).toBeDefined();
 
     expect(COOKING_RECIPES).toHaveLength(12);
     for (const recipe of COOKING_RECIPES) {

@@ -3,6 +3,7 @@ import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
 import { ConnectedArrivalLetterModal } from './ui/ArrivalLetterModal';
 import { ConnectedBulletinModal } from './ui/BulletinModal';
+import { ConnectedCavernElevatorModal } from './ui/CavernElevatorModal';
 import { ConnectedCelebrationOverlay } from './ui/CelebrationOverlay';
 import { ConnectedChestModal } from './ui/ChestModal';
 import { DayEndLedger } from './ui/DayEndLedger';
@@ -53,6 +54,7 @@ export function App() {
       <ConnectedJournalModal />
       <ConnectedChestModal />
       <ConnectedRestorationModal />
+      <ConnectedCavernElevatorModal />
       <ConnectedWindmillModal />
       <ConnectedKitchenModal />
       <ConnectedCelebrationOverlay />

@@ -1,6 +1,7 @@
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
 import { getBuffStaminaReduction } from './buffs';
+import { tryRevealCavernLadder } from './cavern';
 import { pickupEmptyPlaceable } from './crafting';
 import { triggerPassOutIfNeeded } from './economy';
 import type { RockKind, SimActionResult, SimEvent } from './events';
@@ -138,7 +139,14 @@ export function refillWateringCan(
 }
 
 function isRockKind(kind: string): kind is RockKind {
-  return kind === 'stone' || kind === 'coal_rock' || kind === 'copper_ore' || kind === 'gold_ore';
+  return (
+    kind === 'stone' ||
+    kind === 'coal_rock' ||
+    kind === 'copper_ore' ||
+    kind === 'gold_ore' ||
+    kind === 'geode_node' ||
+    kind === 'glimmer_crystal_ore'
+  );
 }
 
 export function useToolOnFootprint(
@@ -348,6 +356,32 @@ export function useToolOnFootprint(
         } else if (kind === 'gold_ore') {
           events.push(deliverDropToPlayer(world, targetX, targetY, 'gold_ore', 2, 0));
           events.push(deliverDropToPlayer(world, targetX, targetY, 'stone', 1, 0));
+        } else if (kind === 'geode_node') {
+          events.push(deliverDropToPlayer(world, targetX, targetY, 'geode', 1, 0));
+          events.push(deliverDropToPlayer(world, targetX, targetY, 'stone', 1, 0));
+        } else if (kind === 'glimmer_crystal_ore') {
+          const crystalRng = createRng(
+            hashSeed(
+              world.seed,
+              world.calendar.totalDay,
+              world.cavern.currentFloor,
+              targetX,
+              targetY,
+              0x474c494d,
+            ),
+          );
+          const crystalCount = crystalRng.chance(0.45 + tier * 0.15) ? 2 : 1;
+          events.push(
+            deliverDropToPlayer(world, targetX, targetY, 'glimmer_crystal', crystalCount, 0),
+          );
+          events.push(deliverDropToPlayer(world, targetX, targetY, 'stone', 1, 0));
+        }
+
+        if (zone.id === 'cavern') {
+          const ladderEv = tryRevealCavernLadder(world, targetX, targetY);
+          if (ladderEv) {
+            events.push(ladderEv);
+          }
         }
       }
 

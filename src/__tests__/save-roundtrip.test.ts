@@ -205,4 +205,25 @@ describe('save serialization, validation, and round-trips', () => {
     legacyParsed.world.festivalBestScores = { blossom_picnic: -10 };
     expect(() => deserializeSave(JSON.stringify(legacyParsed))).toThrow(SaveValidationError);
   });
+
+  it('round-trips cavern state and defaults missing cavern in legacy v1.2.0 saves', () => {
+    const world = createInitialWorldState(818);
+    world.cavern.currentFloor = 4;
+    world.cavern.deepestFloor = 6;
+    world.cavern.unlockedElevatorFloors = [1, 4];
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T19:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.cavern).toEqual(world.cavern);
+
+    const legacyParsed = JSON.parse(raw) as { world: Record<string, unknown> };
+    delete legacyParsed.world.cavern;
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.cavern).toEqual({
+      currentFloor: 1,
+      deepestFloor: 1,
+      unlockedElevatorFloors: [1],
+      ladderDownRevealed: false,
+    });
+  });
 });

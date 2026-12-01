@@ -124,6 +124,16 @@ export function buildQuarryZone(seed = 1024): ZoneDefinition {
     { id: 'qr_lantern_quarry', kind: 'lantern_post', x: 14, y: 15, width: 1, height: 1, walkable: false },
     { id: 'qr_flowers_woods', kind: 'flower_cluster', x: 5, y: 11, width: 2, height: 1, walkable: true },
     { id: 'qr_flowers_shrine', kind: 'flower_cluster', x: 18, y: 6, width: 1, height: 1, walkable: true },
+    {
+      id: 'quarry_cavern_entrance',
+      kind: 'cavern_entrance',
+      x: 26,
+      y: 14,
+      width: 2,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.glimmerCavern',
+    },
   ];
 
   // Perimeter forest & cliff-top pine groves
@@ -199,6 +209,15 @@ export function buildQuarryZone(seed = 1024): ZoneDefinition {
     }
   }
 
+  for (let x = 25; x <= 27; x += 1) {
+    const landing = tiles[15 * QUARRY_WIDTH + x];
+    if (landing) {
+      landing.ground = 'stone';
+      landing.elevation = 0;
+      delete landing.obstacle;
+    }
+  }
+
   const portals: ZonePortal[] = [
     {
       id: 'portal_quarry_to_homestead',
@@ -210,6 +229,17 @@ export function buildQuarryZone(seed = 1024): ZoneDefinition {
       targetX: 17,
       targetY: 30,
       labelKey: 'landmarks.northToHomestead',
+    },
+    {
+      id: 'portal_quarry_to_cavern',
+      x: 26,
+      y: 15,
+      width: 2,
+      height: 1,
+      targetZone: 'cavern',
+      targetX: 8,
+      targetY: 14,
+      labelKey: 'landmarks.glimmerCavern',
     },
   ];
 

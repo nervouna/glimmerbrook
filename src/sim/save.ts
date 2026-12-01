@@ -5,6 +5,7 @@ import {
   type ActiveBuff,
   type BuffKind,
   type BulletinRequest,
+  type CavernState,
   type ChickenState,
   type ChickenVariant,
   type CoopState,
@@ -26,6 +27,7 @@ import {
   type WorldState,
   type ZoneId,
   type ZoneState,
+  createInitialCavernState,
   createInitialCoopState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
@@ -52,7 +54,7 @@ export class SaveValidationError extends Error {
 
 const VALID_GROUNDS = new Set<TileGround>(['grass', 'dirt', 'stone', 'water', 'wood', 'bridge']);
 const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
-const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
+const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry', 'cavern']);
 const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
 const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
 const VALID_BUFF_KINDS = new Set<BuffKind>(['speed', 'luck', 'fishing', 'stamina_saver', 'blessing']);
@@ -72,6 +74,8 @@ const VALID_OBSTACLES = new Set<ObstacleKind>([
   'hardwood',
   'copper_ore',
   'gold_ore',
+  'geode_node',
+  'glimmer_crystal_ore',
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -497,6 +501,44 @@ function validateActiveBuffs(rawBuffs: unknown): ActiveBuff[] {
   });
 }
 
+function validateCavernState(rawCavern: unknown): CavernState {
+  if (rawCavern === undefined) {
+    return createInitialCavernState();
+  }
+  if (!isPlainObject(rawCavern)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.cavern');
+  }
+  const currentFloor = assertIntInRange(rawCavern.currentFloor, 1, 10, 'cavern.currentFloor');
+  const deepestFloor = assertIntInRange(rawCavern.deepestFloor, 1, 10, 'cavern.deepestFloor');
+  if (!Array.isArray(rawCavern.unlockedElevatorFloors)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid cavern.unlockedElevatorFloors');
+  }
+  const unlockedElevatorFloors = rawCavern.unlockedElevatorFloors.map((entry, idx) =>
+    assertIntInRange(entry, 1, 10, `cavern.unlockedElevatorFloors[${idx}]`),
+  );
+  const ladderDownRevealed = assertBoolean(
+    rawCavern.ladderDownRevealed,
+    'cavern.ladderDownRevealed',
+  );
+  let ladderDownTile: { x: number; y: number } | undefined;
+  if (rawCavern.ladderDownTile !== undefined) {
+    if (!isPlainObject(rawCavern.ladderDownTile)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid cavern.ladderDownTile');
+    }
+    ladderDownTile = {
+      x: assertIntInRange(rawCavern.ladderDownTile.x, 0, 255, 'cavern.ladderDownTile.x'),
+      y: assertIntInRange(rawCavern.ladderDownTile.y, 0, 255, 'cavern.ladderDownTile.y'),
+    };
+  }
+  return {
+    currentFloor,
+    deepestFloor,
+    unlockedElevatorFloors,
+    ladderDownRevealed,
+    ...(ladderDownTile ? { ladderDownTile } : {}),
+  };
+}
+
 function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undefined {
   if (rawUpgrade === undefined) {
     return undefined;
@@ -772,6 +814,7 @@ function validateWorldState(raw: unknown): WorldState {
   const unlockedRecipes = validateStringArray(raw.unlockedRecipes, 'unlockedRecipes');
   const cookedRecipes = validateStringArray(raw.cookedRecipes, 'cookedRecipes');
   const activeBuffs = validateActiveBuffs(raw.activeBuffs);
+  const cavern = validateCavernState(raw.cavern);
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -822,6 +865,7 @@ function validateWorldState(raw: unknown): WorldState {
     unlockedRecipes,
     cookedRecipes,
     activeBuffs,
+    cavern,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

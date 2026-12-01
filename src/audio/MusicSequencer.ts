@@ -729,7 +729,7 @@ export function computeAdaptiveMixState(context: MusicContext): AdaptiveMixState
   const isTitle = context.titleScreen === true;
   const isFestival = !isTitle && (context.festivalActive === true || context.celebrationActive === true);
   const themeId: ThemeId = isTitle ? 'spring' : isFestival ? 'festival' : context.season;
-  const isIndoor = !isTitle && context.zone === 'farmhouse';
+  const isIndoor = !isTitle && (context.zone === 'farmhouse' || context.zone === 'cavern');
   const isRaining = !isTitle && context.weather === 'rainy' && context.season !== 'winter';
   const isSnowing = !isTitle && context.weather === 'rainy' && context.season === 'winter';
 
