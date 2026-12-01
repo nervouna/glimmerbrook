@@ -1983,6 +1983,8 @@ export function buildHomesteadScene(
     materials.push(gMat);
     foliageMaterials.push(gMat);
     const gInst = new THREE.InstancedMesh(gGeom, gMat, grassPositions.length);
+    gInst.name = 'clutter_grass';
+    gInst.castShadow = false;
     gInst.receiveShadow = true;
     assignRenderLayers(gInst, [LAYER_OPAQUE]);
     const tint = new THREE.Color();
@@ -2014,6 +2016,8 @@ export function buildHomesteadScene(
     materials.push(wMat);
     foliageMaterials.push(wMat);
     weedInst = new THREE.InstancedMesh(wGeom, wMat, weedPositions.length);
+    weedInst.name = 'clutter_weed';
+    weedInst.castShadow = false;
     weedInst.receiveShadow = true;
     assignRenderLayers(weedInst, [LAYER_OPAQUE]);
     weedPositions.forEach((p, idx) => {
@@ -2051,6 +2055,8 @@ export function buildHomesteadScene(
     materials.push(flMat);
     foliageMaterials.push(flMat);
     const flInst = new THREE.InstancedMesh(flGeom, flMat, flowerPositions.length);
+    flInst.name = 'clutter_flower';
+    flInst.castShadow = false;
     flInst.receiveShadow = true;
     assignRenderLayers(flInst, [LAYER_OPAQUE]);
     flowerPositions.forEach((p, idx) => {
@@ -2078,7 +2084,8 @@ export function buildHomesteadScene(
     materials.push(twMat);
     extraArchMaterials.push(twMat);
     twigInst = new THREE.InstancedMesh(twGeom, twMat, twigPositions.length);
-    twigInst.castShadow = true;
+    twigInst.name = 'clutter_twig';
+    twigInst.castShadow = false;
     twigInst.receiveShadow = true;
     assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
     twigPositions.forEach((p, idx) => {
@@ -2198,6 +2205,8 @@ export function buildHomesteadScene(
   materials.push(reedMat);
   foliageMaterials.push(reedMat);
   const reedInst = new THREE.InstancedMesh(reedGeom, reedMat, reedSpots.length);
+  reedInst.name = 'clutter_reed';
+  reedInst.castShadow = false;
   reedInst.receiveShadow = true;
   assignRenderLayers(reedInst, [LAYER_OPAQUE]);
   reedSpots.forEach((p, idx) => {
@@ -2241,6 +2250,8 @@ export function buildHomesteadScene(
   materials.push(lilyMat);
   foliageMaterials.push(lilyMat);
   const lilyInst = new THREE.InstancedMesh(lilyGeom, lilyMat, lilySpots.length);
+  lilyInst.name = 'clutter_lily';
+  lilyInst.castShadow = false;
   lilyInst.receiveShadow = true;
   assignRenderLayers(lilyInst, [LAYER_OPAQUE]);
   lilySpots.forEach((p, idx) => {
@@ -2288,7 +2299,8 @@ export function buildHomesteadScene(
   materials.push(shoreStoneMat);
   extraArchMaterials.push(shoreStoneMat);
   const shoreStoneInst = new THREE.InstancedMesh(shoreStoneGeom, shoreStoneMat, shoreStoneSpots.length);
-  shoreStoneInst.castShadow = true;
+  shoreStoneInst.name = 'clutter_shore_stone';
+  shoreStoneInst.castShadow = false;
   shoreStoneInst.receiveShadow = true;
   assignRenderLayers(shoreStoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
   shoreStoneSpots.forEach((p, idx) => {
@@ -2670,7 +2682,7 @@ export function buildFarmhouseScene(
   // Dark outer foundation plinth under cabin (#1b1620 / deep bark)
   floorBuilder.addTiledBox(
     zone.width * 0.5,
-    floorY - 0.375,
+    floorY - 0.42,
     zone.height * 0.5,
     zone.width + 0.25,
     0.75,
@@ -2957,22 +2969,28 @@ export function buildFarmhouseScene(
   // Nightstand + small lantern (x: 2.35, z: 2.4)
   furnBuilder.addTiledBox(2.35, floorY + 0.3125, 2.4, 0.625, 0.625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
 
-  // Stone Hearth Fireplace (x: 6..8, z: 1..2)
+  // Stone Hearth Fireplace (x: 6..8, z: 1..2) with recessed opening for firebox
   furnBuilder.addTiledBox(7.0, floorY + 0.09375, 1.5, 2.0, 0.1875, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 1.0, 1.375, 1.875, 1.875, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  furnBuilder.addTiledBox(7.0, floorY + 1.0, 1.22, 1.875, 1.875, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  furnBuilder.addTiledBox(6.265625, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  furnBuilder.addTiledBox(7.734375, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  furnBuilder.addTiledBox(7.0, floorY + 1.4375, 1.375, 1.875, 1.0, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   furnBuilder.addTiledBox(7.0, floorY + 2.1875, 1.3125, 1.125, 0.5625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   // Cedar mantle & decorative candle/kettle
   furnBuilder.addTiledBox(7.0, floorY + 1.1875, 1.625, 2.0, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   furnBuilder.addTiledBox(6.4, floorY + 1.375, 1.625, 0.1875, 0.25, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
   furnBuilder.addTiledBox(7.55, floorY + 1.34375, 1.625, 0.25, 0.1875, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.autumnOchre);
-  // Dark firebox & firewood logs
-  furnBuilder.addTiledBox(7.0, floorY + 0.5625, 1.65, 1.0625, 0.75, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#221a24');
-  furnBuilder.addTiledBox(7.0, floorY + 0.25, 1.72, 0.75, 0.15625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, PALETTE.wetTilled);
+  // Dark firebox backing recessed cleanly behind firewood logs & flames
+  furnBuilder.addTiledBox(7.0, floorY + 0.5625, 1.56, 1.0625, 0.75, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#221a24');
+  furnBuilder.addTiledBox(7.0, floorY + 0.25, 1.74, 0.75, 0.15625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, PALETTE.wetTilled);
 
-  // Valley Trophy Shelf (x: 9..11, z: 1..2)
-  furnBuilder.addTiledBox(10.0, floorY + 0.875, 1.375, 1.875, 1.75, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.0, floorY + 0.5, 1.46, 1.625, 0.09375, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  furnBuilder.addTiledBox(10.0, floorY + 1.0625, 1.46, 1.625, 0.09375, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
+  // Valley Trophy Shelf (x: 9..11, z: 1..2) with recessed back panel so trophies sit visibly on the ledges
+  furnBuilder.addTiledBox(10.0, floorY + 0.875, 1.15, 1.875, 1.75, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  furnBuilder.addTiledBox(9.15, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  furnBuilder.addTiledBox(10.85, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  furnBuilder.addTiledBox(10.0, floorY + 1.70, 1.40, 1.875, 0.125, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  furnBuilder.addTiledBox(10.0, floorY + 0.5, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
+  furnBuilder.addTiledBox(10.0, floorY + 1.0625, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
 
   // Weathervane / Almanac Desk & Stool (x: 9..11, z: 4..6)
   furnBuilder.addTiledBox(10.0, floorY + 0.75, 5.0, 1.375, 0.125, 1.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
@@ -3011,9 +3029,9 @@ export function buildFarmhouseScene(
 
   // 5. Flickering Fireplace Flames & Nightstand Lamp ([LAYER_OPAQUE, LAYER_EMISSIVE])
   const flameBuilder = new GeometryBuilder();
-  flameBuilder.addTiledBox(0, 0.16, 0, 0.48, 0.32, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
-  flameBuilder.addTiledBox(-0.1, 0.28, 0.02, 0.22, 0.28, 0.16, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
-  flameBuilder.addTiledBox(0.12, 0.24, -0.02, 0.18, 0.22, 0.14, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
+  flameBuilder.addTiledBox(0, 0.20, 0, 0.54, 0.38, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
+  flameBuilder.addTiledBox(-0.12, 0.34, 0.02, 0.24, 0.34, 0.18, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+  flameBuilder.addTiledBox(0.12, 0.30, -0.01, 0.20, 0.28, 0.16, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
   const flameGeom = flameBuilder.build();
   geometries.push(flameGeom);
   const flameMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
@@ -3024,7 +3042,7 @@ export function buildFarmhouseScene(
   });
   materials.push(flameMat);
   const flameMesh = new THREE.Mesh(flameGeom, flameMat);
-  flameMesh.position.set(7.0, floorY + 0.28, 1.72);
+  flameMesh.position.set(7.0, floorY + 0.28, 1.80);
   assignRenderLayers(flameMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
   group.add(flameMesh);
 
