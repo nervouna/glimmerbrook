@@ -116,6 +116,7 @@ interface ReadyMachineTarget {
   wz: number;
   readyAtTotalMinutes: number;
   itemId: string;
+  placeableId: string;
 }
 
 function getReadyIndicatorColor(itemId: string): string {
@@ -124,7 +125,10 @@ function getReadyIndicatorColor(itemId: string): string {
       return PALETTE.autumnOchre;
     case 'gold_bar':
     case 'golden_mayo':
+    case 'artisan_cheese':
       return PALETTE.sunflowerGold;
+    case 'woven_cloth':
+      return PALETTE.blossomLight;
     case 'strawberry_jam':
       return PALETTE.mapleCrimson;
     case 'starlight_jam':
@@ -241,6 +245,71 @@ function appendMayoMakerGeometry(
   solid.addBox(cx + PX * 5, by + PX * 9.5, cz, PX * 2.5, PX * 1.2, PX * 1.2, PALETTE.slate);
   solid.addBox(cx + PX * 5.8, by + PX * 11.2, cz, PX * 1.2, PX * 3, PX * 1.2, PALETTE.warmBark);
   solid.addBox(cx, by + PX * 4.5, cz + PX * 4.6, PX * 2, PX * 1.6, PX * 1.5, PALETTE.sunflowerGold);
+}
+
+function appendCheesePressGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+  active: boolean,
+): void {
+  solid.addBox(cx, by + PX * 1.5, cz, PX * 11, PX * 3, PX * 10, PALETTE.warmBark);
+  solid.addBox(cx - PX * 4.2, by + PX * 7.5, cz, PX * 1.8, PX * 10, PX * 2.2, PALETTE.warmCedar);
+  solid.addBox(cx + PX * 4.2, by + PX * 7.5, cz, PX * 1.8, PX * 10, PX * 2.2, PALETTE.warmCedar);
+  solid.addBox(cx, by + PX * 12.2, cz, PX * 10.6, PX * 1.8, PX * 2.6, PALETTE.warmBark);
+  solid.addBox(cx, by + PX * 13.8, cz, PX * 2.2, PX * 3.2, PX * 2.2, PALETTE.slate);
+  solid.addBox(cx, by + PX * 15.2, cz, PX * 6.8, PX * 1.2, PX * 1.2, PALETTE.darkStone);
+  solid.addBox(cx, by + PX * 7.2, cz, PX * 7.6, PX * 1.4, PX * 7.4, PALETTE.warmCedar);
+  solid.addBox(
+    cx,
+    by + PX * 4.8,
+    cz,
+    PX * 6.8,
+    PX * 3.6,
+    PX * 6.8,
+    active ? PALETTE.warmLantern : PALETTE.sunflowerGold,
+  );
+  if (active) {
+    emissive.addBox(cx, by + PX * 4.8, cz + PX * 3.5, PX * 4.2, PX * 1.8, PX * 0.8, PALETTE.warmLantern);
+  }
+}
+
+function appendLoomGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+  active: boolean,
+): void {
+  solid.addBox(cx, by + PX * 1.2, cz, PX * 12, PX * 2.4, PX * 10, PALETTE.warmBark);
+  solid.addBox(cx - PX * 4.8, by + PX * 8, cz, PX * 1.8, PX * 13, PX * 2.4, PALETTE.warmCedar);
+  solid.addBox(cx + PX * 4.8, by + PX * 8, cz, PX * 1.8, PX * 13, PX * 2.4, PALETTE.warmCedar);
+  solid.addBox(cx, by + PX * 14, cz, PX * 11.6, PX * 2, PX * 2.6, PALETTE.warmBark);
+  solid.addBox(cx, by + PX * 10.6, cz, PX * 8.4, PX * 1.4, PX * 1.4, PALETTE.warmCedar);
+  solid.addBox(
+    cx,
+    by + PX * 6.8,
+    cz + PX * 0.4,
+    PX * 7.8,
+    PX * 6.4,
+    PX * 1.0,
+    active ? PALETTE.blossomPink : PALETTE.creamPlaster,
+  );
+  solid.addBox(
+    cx + (active ? PX * 2.0 : 0),
+    by + PX * 7.2,
+    cz + PX * 1.6,
+    PX * 4.6,
+    PX * 1.4,
+    PX * 1.6,
+    PALETTE.roofTerracotta,
+  );
+  if (active) {
+    emissive.addBox(cx, by + PX * 7.2, cz + PX * 2.2, PX * 3.2, PX * 1.0, PX * 0.8, PALETTE.warmLantern);
+  }
 }
 
 function appendLanternGeometry(
@@ -426,6 +495,7 @@ export class PlaceableRenderer {
   private readonly readyGeom: THREE.BoxGeometry;
   private readonly readyMat: THREE.MeshBasicMaterial;
   private readonly readyInst: THREE.InstancedMesh;
+  private readonly activeInst: THREE.InstancedMesh;
 
   private solidMesh: THREE.Mesh | null = null;
   private foliagePathMesh: THREE.Mesh | null = null;
@@ -476,7 +546,12 @@ export class PlaceableRenderer {
     this.readyInst.visible = false;
     this.readyInst.count = 0;
     assignRenderLayers(this.readyInst, [LAYER_FX, LAYER_EMISSIVE]);
-    this.group.add(this.readyInst);
+    this.activeInst = new THREE.InstancedMesh(this.readyGeom, this.readyMat, MAX_READY_INDICATORS);
+    this.activeInst.frustumCulled = false;
+    this.activeInst.visible = false;
+    this.activeInst.count = 0;
+    assignRenderLayers(this.activeInst, [LAYER_FX, LAYER_EMISSIVE]);
+    this.group.add(this.readyInst, this.activeInst);
   }
 
   getPointLights(): readonly PointLightSource[] {
@@ -489,6 +564,7 @@ export class PlaceableRenderer {
     if (this.foliagePathMesh) count += 1;
     if (this.emissiveMesh) count += 1;
     if (this.readyInst.visible && this.readyInst.count > 0) count += 1;
+    if (this.activeInst.visible && this.activeInst.count > 0) count += 1;
     return count;
   }
 
@@ -525,6 +601,7 @@ export class PlaceableRenderer {
             wz: cz,
             readyAtTotalMinutes: proc.readyAtTotalMinutes,
             itemId: proc.outputItemId,
+            placeableId: placeable.id,
           });
         }
 
@@ -553,6 +630,12 @@ export class PlaceableRenderer {
             break;
           case 'mayo_maker':
             appendMayoMakerGeometry(solidBuilder, cx, by, cz, active);
+            break;
+          case 'cheese_press':
+            appendCheesePressGeometry(solidBuilder, emissiveBuilder, cx, by, cz, active);
+            break;
+          case 'loom':
+            appendLoomGeometry(solidBuilder, emissiveBuilder, cx, by, cz, active);
             break;
           case 'lantern':
             appendLanternGeometry(solidBuilder, emissiveBuilder, cx, by, cz);
@@ -646,11 +729,32 @@ export class PlaceableRenderer {
 
   private updateReadyIndicators(elapsedSeconds: number, totalMinutes: number): void {
     let count = 0;
-    for (let i = 0; i < this.readyTargets.length && count < MAX_READY_INDICATORS; i += 1) {
+    let activeCount = 0;
+    for (let i = 0; i < this.readyTargets.length; i += 1) {
       const target = this.readyTargets[i]!;
       if (totalMinutes < target.readyAtTotalMinutes) {
+        if (
+          activeCount < MAX_READY_INDICATORS &&
+          (target.placeableId === 'cheese_press' || target.placeableId === 'loom')
+        ) {
+          const bob = Math.sin(elapsedSeconds * 5.2 + i * 1.3) * 0.05;
+          const swayX =
+            target.placeableId === 'loom' ? Math.sin(elapsedSeconds * 4.4 + i) * 0.1 : 0;
+          this.tmpPos.set(target.wx + swayX, target.wy + 0.02 + bob, target.wz + 0.12);
+          this.tmpEuler.set(0.25, elapsedSeconds * 1.4 + i, 0.2);
+          this.tmpQuat.setFromEuler(this.tmpEuler);
+          this.tmpScale.setScalar(0.62);
+          this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          this.activeInst.setMatrixAt(activeCount, this.tmpMatrix);
+          this.tmpColor.set(
+            target.placeableId === 'cheese_press' ? PALETTE.sunflowerGold : PALETTE.blossomPink,
+          );
+          this.activeInst.setColorAt(activeCount, this.tmpColor);
+          activeCount += 1;
+        }
         continue;
       }
+      if (count >= MAX_READY_INDICATORS) continue;
       const bob = Math.sin(elapsedSeconds * 4.2 + i * 1.1) * 0.08;
       this.tmpPos.set(target.wx, target.wy + bob, target.wz);
       this.tmpEuler.set(0.45, elapsedSeconds * 2.1 + i, 0.35);
@@ -669,6 +773,15 @@ export class PlaceableRenderer {
       this.readyInst.instanceMatrix.needsUpdate = true;
       if (this.readyInst.instanceColor) {
         this.readyInst.instanceColor.needsUpdate = true;
+      }
+    }
+
+    this.activeInst.count = activeCount;
+    this.activeInst.visible = activeCount > 0;
+    if (activeCount > 0) {
+      this.activeInst.instanceMatrix.needsUpdate = true;
+      if (this.activeInst.instanceColor) {
+        this.activeInst.instanceColor.needsUpdate = true;
       }
     }
   }

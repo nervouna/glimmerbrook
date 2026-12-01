@@ -144,4 +144,23 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].shop.crackGeodeBtn.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M10-B Livestock Barn, Sheep/Goat, Cheese Press & Loom keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].landmarks.barnPad.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.petSheep.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.petGoat.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.collectBarnGoods.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.fillBarnTrough.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].animalItems.wool.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].animalItems.goat_milk.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].artisan.artisan_cheese.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].artisan.woven_cloth.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftables.cheese_press.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftables.loom.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].shop.barnCommissionTitle.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].shop.newSheep.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].shop.newGoat.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

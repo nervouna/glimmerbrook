@@ -3,6 +3,9 @@ import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
 import {
   type ActiveBuff,
+  type BarnAnimalSpecies,
+  type BarnAnimalState,
+  type BarnState,
   type BuffKind,
   type BulletinRequest,
   type CavernState,
@@ -27,6 +30,7 @@ import {
   type WorldState,
   type ZoneId,
   type ZoneState,
+  createInitialBarnState,
   createInitialCavernState,
   createInitialCoopState,
   createInitialShrineOfferingsState,
@@ -59,6 +63,7 @@ const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
 const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
 const VALID_BUFF_KINDS = new Set<BuffKind>(['speed', 'luck', 'fishing', 'stamina_saver', 'blessing']);
 const VALID_CHICKEN_VARIANTS = new Set<ChickenVariant>(['cream', 'chestnut', 'silkie', 'golden']);
+const VALID_BARN_SPECIES = new Set<BarnAnimalSpecies>(['sheep', 'goat']);
 const VALID_UPGRADEABLE_TOOLS = new Set<UpgradeableTool>([
   'hoe',
   'wateringCan',
@@ -396,6 +401,61 @@ function validateCoopState(rawCoop: unknown): CoopState {
   });
 
   return { built, hayInTrough, nestEggs, chickens };
+}
+
+function validateBarnState(rawBarn: unknown): BarnState {
+  if (rawBarn === undefined) {
+    return createInitialBarnState();
+  }
+  if (!isPlainObject(rawBarn)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.barn');
+  }
+  const built = assertBoolean(rawBarn.built, 'barn.built');
+  const hayInTrough = assertIntInRange(rawBarn.hayInTrough, 0, 16, 'barn.hayInTrough');
+  if (!Array.isArray(rawBarn.collectedGoods)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid barn.collectedGoods');
+  }
+  const collectedGoods = rawBarn.collectedGoods.map((entry, idx) =>
+    validateItemStack(entry, `barn.collectedGoods[${idx}]`),
+  );
+  if (!Array.isArray(rawBarn.animals) || rawBarn.animals.length > 4) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid barn.animals');
+  }
+  const animals: BarnAnimalState[] = rawBarn.animals.map((entry, idx) => {
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid barn.animals[${idx}]`);
+    }
+    if (
+      typeof entry.species !== 'string' ||
+      !VALID_BARN_SPECIES.has(entry.species as BarnAnimalSpecies)
+    ) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid barn.animals[${idx}].species`);
+    }
+    return {
+      id: assertNonEmptyString(entry.id, `barn.animals[${idx}].id`),
+      name: assertNonEmptyString(entry.name, `barn.animals[${idx}].name`),
+      species: entry.species as BarnAnimalSpecies,
+      hearts: assertIntInRange(entry.hearts, 0, 5, `barn.animals[${idx}].hearts`),
+      friendshipPoints: assertIntInRange(
+        entry.friendshipPoints,
+        0,
+        500,
+        `barn.animals[${idx}].friendshipPoints`,
+      ),
+      pettedToday: assertBoolean(entry.pettedToday, `barn.animals[${idx}].pettedToday`),
+      fedToday: assertBoolean(entry.fedToday, `barn.animals[${idx}].fedToday`),
+      daysSinceProduce: assertIntInRange(
+        entry.daysSinceProduce,
+        0,
+        1000,
+        `barn.animals[${idx}].daysSinceProduce`,
+      ),
+      x: assertFiniteNumber(entry.x, `barn.animals[${idx}].x`),
+      y: assertFiniteNumber(entry.y, `barn.animals[${idx}].y`),
+    };
+  });
+
+  return { built, hayInTrough, collectedGoods, animals };
 }
 
 function validateWindmillState(rawWindmill: unknown): WindmillState {
@@ -803,6 +863,7 @@ function validateWorldState(raw: unknown): WorldState {
     totalDay,
   );
   const coop = validateCoopState(raw.coop);
+  const barn = validateBarnState(raw.barn);
   const windmill = validateWindmillState(raw.windmill);
   const shrineOfferings = validateShrineOfferingsState(raw.shrineOfferings);
   const participatedFestivals = validateStringArray(
@@ -857,6 +918,7 @@ function validateWorldState(raw: unknown): WorldState {
     npcs,
     bulletinRequests,
     coop,
+    barn,
     windmill,
     shrineOfferings,
     participatedFestivals,

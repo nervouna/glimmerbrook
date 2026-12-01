@@ -66,6 +66,7 @@ function isProtectedFromScatter(x: number, y: number): boolean {
   if (x >= 13 && x <= 25 && y >= 0 && y <= 9) return true;
   if (x >= 2 && x <= 10 && y >= 2 && y <= 9) return true;
   if (x >= 4 && x <= 9 && y >= 10 && y <= 15) return true;
+  if (x >= 3 && x <= 9 && y >= 17 && y <= 24) return true;
   if (x >= 16 && x <= 19 && y >= 8 && y <= 31) return true;
   if (x >= 23 && x <= 35 && y >= 12 && y <= 16) return true;
   if (x >= 24 && x <= 32 && y >= 15 && y <= 23) return true;
@@ -102,6 +103,10 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
   // West meadow Chicken Coop Pad
   setRect(tiles, 5, 11, 7, 13, 'stone', 0);
   setRect(tiles, 5, 14, 8, 14, 'dirt', 0);
+
+  // Southwest meadow Livestock Barn Pad & dirt threshold
+  setRect(tiles, 4, 18, 7, 20, 'stone', 0);
+  setRect(tiles, 4, 21, 8, 21, 'dirt', 0);
 
   // Stone well apron & scenic Homestead Pond (shallow rim 0.35 -> deep center 1.0)
   setRect(tiles, 24, 15, 26, 16, 'stone', 0);
@@ -218,6 +223,16 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
       height: 2,
       walkable: false,
       labelKey: 'landmarks.coopPad',
+    },
+    {
+      id: 'homestead_barn_pad',
+      kind: 'barn_pad',
+      x: 4,
+      y: 18,
+      width: 4,
+      height: 3,
+      walkable: false,
+      labelKey: 'landmarks.barnPad',
     },
     {
       id: 'homestead_windmill_ruin',

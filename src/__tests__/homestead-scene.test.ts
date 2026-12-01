@@ -111,6 +111,7 @@ describe('QA query param and preset parsing', () => {
       'photo_mode_preview',
       'kitchen_preview',
       'cavern_strata',
+      'ranch_barn_showcase',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);
@@ -442,8 +443,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('lowRes: 569x320');
   });
 
-  it('provides dedicated 16x16 pixel icons for all 102 items and syncs DayEndLedger & PauseModal store state', () => {
-    expect(ITEM_LIST.length).toBe(102);
+  it('provides dedicated 16x16 pixel icons for all 108 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(108);
     for (const item of ITEM_LIST) {
       expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
       const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));

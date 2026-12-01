@@ -2,6 +2,7 @@ import { getFestivalForSeason } from '../content/festivals';
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { FARMHOUSE_BED_WAKE_X, FARMHOUSE_BED_WAKE_Y } from '../content/zones/farmhouse';
 import { advanceCoopForNewDay } from './animals';
+import { tickBarnDaily } from './barn';
 import { pruneExpiredBuffs } from './buffs';
 import { applyMorningSprinklers } from './crafting';
 import type { SimActionResult, SimEvent } from './events';
@@ -131,6 +132,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   const cropEvents = advanceCropsForNewDay(world, nextCalendar.season, world.weather);
   applyMorningSprinklers(world);
   advanceCoopForNewDay(world, nextCalendar.season, world.weather);
+  tickBarnDaily(world);
   advanceWindmillForNewDay(world);
   const upgradeEvent = applyMorningToolUpgrade(world);
   regenerateDailyWorldResources(world, true);

@@ -765,6 +765,7 @@ export interface OutdoorZoneSceneObjects {
   readonly waterMeshes: readonly THREE.Mesh[];
   applySeasonBundle(bundle: SeasonalTextureBundle): void;
   setCoopBuilt?: (built: boolean) => void;
+  setBarnBuilt?: (built: boolean) => void;
   setRestorationStage?: (stage: number) => void;
   syncObstacles(zone: ZoneState): boolean;
   syncTilledTiles?: (zone: ZoneState) => void;
@@ -2137,6 +2138,25 @@ export function buildHomesteadScene(
   const coopMat = addLandmarkMesh(coopBuilder, 16);
   const coopPadMesh = group.children[group.children.length - 1]!;
 
+  // 7b. Southwest Livestock Barn Stone Pad (x: 4..7, y: 18..20)
+  const barnBuilder = new GeometryBuilder();
+  barnBuilder.addTiledBox(6.0, 0.125, 19.5, 3.75, 0.25, 2.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  const barnStakes: ReadonlyArray<readonly [number, number]> = [
+    [4.25, 18.25],
+    [7.75, 18.25],
+    [4.25, 20.75],
+    [7.75, 20.75],
+  ];
+  for (const [bx, bz] of barnStakes) {
+    barnBuilder.addTiledBox(bx, 0.4375, bz, 0.14, 0.56, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+  barnBuilder.addTiledBox(5.35, 0.34375, 19.35, 1.4, 0.2, 0.52, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  barnBuilder.addTiledBox(5.45, 0.51, 19.35, 1.1, 0.14, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  barnBuilder.addTiledBox(6.95, 0.52, 20.1, 0.14, 0.68, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  barnBuilder.addTiledBox(6.95, 0.78, 20.1, 0.5, 0.34, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
+  const barnPadMat = addLandmarkMesh(barnBuilder, 20);
+  const barnPadMesh = group.children[group.children.length - 1]!;
+
   // 8. Northwest Hilltop Windmill Ruin (x: 4..6, y: 3..5 on elevation=1 -> yBase=0.75)
   const wmBaseY = ELEVATION_HEIGHT;
   const wmTower = new GeometryBuilder();
@@ -3068,6 +3088,7 @@ export function buildHomesteadScene(
     binMat,
     wellMat,
     coopMat,
+    barnPadMat,
     windmillTowerMat,
     windmillBladesMat,
     restoredWmTowerMat,
@@ -3269,6 +3290,9 @@ export function buildHomesteadScene(
     waterMeshes,
     setCoopBuilt(built: boolean) {
       coopPadMesh.visible = !built;
+    },
+    setBarnBuilt(built: boolean) {
+      barnPadMesh.visible = !built;
     },
     setRestorationStage(stage: number) {
       currentRestorationStage = Math.max(0, Math.min(4, Math.floor(stage)));

@@ -7,6 +7,8 @@ export type CraftableId =
   | 'sprinkler_quality'
   | 'preserve_jar'
   | 'mayo_maker'
+  | 'cheese_press'
+  | 'loom'
   | 'lantern'
   | 'fence'
   | 'path_stone'
@@ -88,6 +90,32 @@ export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
+    id: 'cheese_press',
+    nameKey: 'craftables.cheese_press',
+    descKey: 'craftableDesc.cheese_press',
+    category: 'machine',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'wood', count: 20 },
+      { itemId: 'stone', count: 15 },
+      { itemId: 'copper_bar', count: 2 },
+      { itemId: 'hardwood', count: 1 },
+    ],
+  },
+  {
+    id: 'loom',
+    nameKey: 'craftables.loom',
+    descKey: 'craftableDesc.loom',
+    category: 'machine',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'wood', count: 25 },
+      { itemId: 'fiber', count: 10 },
+      { itemId: 'copper_bar', count: 2 },
+      { itemId: 'gold_bar', count: 1 },
+    ],
+  },
+  {
     id: 'lantern',
     nameKey: 'craftables.lantern',
     descKey: 'craftableDesc.lantern',
@@ -163,6 +191,8 @@ export const FURNACE_DURATION_MINUTES = 240;
 export const GLIMMER_FURNACE_DURATION_MINUTES = 300;
 export const PRESERVE_JAR_DURATION_MINUTES = 1080;
 export const MAYO_MAKER_DURATION_MINUTES = 360;
+export const CHEESE_PRESS_DURATION_MINUTES = 480;
+export const LOOM_DURATION_MINUTES = 480;
 
 export interface FurnaceRecipe {
   inputItemId: 'copper_ore' | 'gold_ore' | 'glimmer_crystal';
@@ -219,6 +249,38 @@ export const MAYO_RECIPES: readonly MayoRecipe[] = [
     outputItemId: 'golden_mayo',
     outputCount: 1,
     durationMinutes: MAYO_MAKER_DURATION_MINUTES,
+  },
+];
+
+export interface CheesePressRecipe {
+  inputItemId: 'goat_milk';
+  outputItemId: 'artisan_cheese';
+  outputCount: number;
+  durationMinutes: number;
+}
+
+export const CHEESE_PRESS_RECIPES: readonly CheesePressRecipe[] = [
+  {
+    inputItemId: 'goat_milk',
+    outputItemId: 'artisan_cheese',
+    outputCount: 1,
+    durationMinutes: CHEESE_PRESS_DURATION_MINUTES,
+  },
+];
+
+export interface LoomRecipe {
+  inputItemId: 'wool';
+  outputItemId: 'woven_cloth';
+  outputCount: number;
+  durationMinutes: number;
+}
+
+export const LOOM_RECIPES: readonly LoomRecipe[] = [
+  {
+    inputItemId: 'wool',
+    outputItemId: 'woven_cloth',
+    outputCount: 1,
+    durationMinutes: LOOM_DURATION_MINUTES,
   },
 ];
 
@@ -406,4 +468,6 @@ export const MINA_SHOP_CONSTANTS = {
   hayPrice: 30,
   artisanRodPrice: 600,
   newChickPrice: 400,
+  sheepPrice: 900,
+  goatPrice: 1100,
 } as const;

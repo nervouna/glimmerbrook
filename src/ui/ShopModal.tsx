@@ -4,6 +4,7 @@ import { NPCS } from '../content/npcs';
 import { RESTORATION_REQUIREMENTS } from '../content/recipes';
 import { useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
+import { BARN_COMMISSION_COST, MAX_BARN_ANIMALS } from '../sim/barn';
 import { GEODE_CRACK_COST } from '../sim/cavern';
 import { countTotalItem } from '../sim/crafting';
 import { getMinaStoreStock, getSmithyUpgradeOptions } from '../sim/shop';
@@ -33,6 +34,8 @@ export function ConnectedShopModal() {
   const toolTiers = useGameStore((s) => s.toolTiers);
   const coopBuilt = useGameStore((s) => s.coopBuilt);
   const coopChickens = useGameStore((s) => s.coopChickens);
+  const barnBuilt = useGameStore((s) => s.barnBuilt);
+  const barnAnimals = useGameStore((s) => s.barnAnimals);
   const pendingUpgrade = useGameStore((s) => s.pendingUpgrade);
   const restorationStage = useGameStore((s) => s.restorationStage);
   const lastCrackedGeode = useGameStore((s) => s.lastCrackedGeode);
@@ -59,6 +62,7 @@ export function ConnectedShopModal() {
         calendar: { season },
         player: { toolTiers },
         coop: { built: coopBuilt, chickens: coopChickens },
+        barn: { built: barnBuilt, animals: barnAnimals },
       })
     : [];
 
@@ -213,7 +217,18 @@ export function ConnectedShopModal() {
                         />
                       </span>
                       <div className="glimmer-shop-item-text">
-                        <strong>{translateKey(locale, entry.nameKey)}</strong>
+                        <strong>
+                          {translateKey(locale, entry.nameKey)}
+                          {(entry.kind === 'sheep' || entry.kind === 'goat') && (
+                            <span
+                              className="glimmer-tag-neutral"
+                              data-testid={`shop-barn-capacity-${entry.id}`}
+                              style={{ marginLeft: 8 }}
+                            >
+                              {barnAnimals.length}/{MAX_BARN_ANIMALS}
+                            </span>
+                          )}
+                        </strong>
                         <span className="glimmer-shop-item-sub">
                           {entry.kind === 'rod_upgrade'
                             ? t(locale, 'shop.artisanRodDesc')
@@ -221,13 +236,21 @@ export function ConnectedShopModal() {
                               ? translateKey(locale, 'shop.newChickDesc', {
                                   count: coopChickens.length,
                                 })
-                              : typeof def?.edibleStamina === 'number'
-                                ? translateKey(locale, 'hud.edibleHint', {
-                                    stamina: def.edibleStamina,
+                              : entry.kind === 'sheep'
+                                ? translateKey(locale, 'shop.newSheepDesc', {
+                                    count: barnAnimals.length,
                                   })
-                                : entry.itemId === 'hay'
-                                  ? t(locale, 'shop.hayDesc')
-                                  : t(locale, `seasons.${season}`)}
+                                : entry.kind === 'goat'
+                                  ? translateKey(locale, 'shop.newGoatDesc', {
+                                      count: barnAnimals.length,
+                                    })
+                                  : typeof def?.edibleStamina === 'number'
+                                    ? translateKey(locale, 'hud.edibleHint', {
+                                        stamina: def.edibleStamina,
+                                      })
+                                    : entry.itemId === 'hay'
+                                      ? t(locale, 'shop.hayDesc')
+                                      : t(locale, `seasons.${season}`)}
                         </span>
                       </div>
                     </div>
@@ -568,6 +591,78 @@ export function ConnectedShopModal() {
                   );
                 },
               )}
+
+              {(() => {
+                const barnUnlocked = coopBuilt || restorationStage >= 2;
+                const hasBarnItems = BARN_COMMISSION_COST.ingredients.every(
+                  (ing) => countTotalItem(inventory, ing.itemId) >= ing.count,
+                );
+                const canCommissionBarn =
+                  barnUnlocked && !barnBuilt && hasBarnItems && gold >= BARN_COMMISSION_COST.gold;
+                return (
+                  <div className="glimmer-shop-row" data-testid="smithy-barn-card">
+                    <div className="glimmer-shop-item-info">
+                      <span className="glimmer-ledger-icon-box">
+                        <ItemIcon itemId="wool" size={26} />
+                      </span>
+                      <div className="glimmer-shop-item-text">
+                        <strong>{t(locale, 'shop.barnCommissionTitle')}</strong>
+                        <span className="glimmer-shop-item-sub">
+                          {t(locale, 'shop.barnCommissionDesc')}
+                        </span>
+                        <div className="glimmer-recipe-ingredients">
+                          {BARN_COMMISSION_COST.ingredients.map((ing) => {
+                            const owned = countTotalItem(inventory, ing.itemId);
+                            const ok = owned >= ing.count;
+                            const ingDef = getItemDef(ing.itemId);
+                            return (
+                              <span
+                                key={ing.itemId}
+                                className={`glimmer-ingredient-chip${ok ? ' is-ready' : ' is-missing'}`}
+                              >
+                                <ItemIcon itemId={ing.itemId} size={14} />
+                                <span>
+                                  {ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}{' '}
+                                  {owned}/{ing.count}
+                                </span>
+                              </span>
+                            );
+                          })}
+                          <span
+                            className={`glimmer-ingredient-chip${gold >= BARN_COMMISSION_COST.gold ? ' is-ready' : ' is-missing'}`}
+                          >
+                            {gold}/{BARN_COMMISSION_COST.gold} g
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="glimmer-shop-row-actions">
+                      {barnBuilt ? (
+                        <span className="glimmer-tag-gold" data-testid="smithy-barn-built-badge">
+                          {t(locale, 'restoration.doneBadge')}
+                        </span>
+                      ) : barnUnlocked ? (
+                        <button
+                          type="button"
+                          className="glimmer-primary-btn glimmer-btn-compact"
+                          disabled={!canCommissionBarn}
+                          data-testid="smithy-commission-barn-btn"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            actions?.commissionBarn();
+                          }}
+                        >
+                          {t(locale, 'shop.commissionBtn')}
+                        </button>
+                      ) : (
+                        <span className="glimmer-tag-neutral">
+                          {t(locale, 'shop.needCoop')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

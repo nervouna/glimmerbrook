@@ -1,9 +1,11 @@
 import { getItemDef } from '../content/items';
 import {
+  CHEESE_PRESS_RECIPES,
   CHEST_COLOR_TAGS,
   type CraftableId,
   CRAFTING_RECIPES,
   FURNACE_RECIPES,
+  LOOM_RECIPES,
   MAYO_RECIPES,
   RECIPES_BY_ID,
   resolvePreserveJarRecipe,
@@ -228,7 +230,13 @@ export function pickupEmptyPlaceable(
 }
 
 export function isMachinePlaceableId(placeableId: string): boolean {
-  return placeableId === 'furnace' || placeableId === 'preserve_jar' || placeableId === 'mayo_maker';
+  return (
+    placeableId === 'furnace' ||
+    placeableId === 'preserve_jar' ||
+    placeableId === 'mayo_maker' ||
+    placeableId === 'cheese_press' ||
+    placeableId === 'loom'
+  );
 }
 
 export function interactPlaceableAt(
@@ -337,6 +345,44 @@ export function interactPlaceableAt(
     const recipe = MAYO_RECIPES.find((r) => r.inputItemId === selected?.itemId);
     if (!selected || !recipe) {
       return { changed: false, events: [], toastKey: 'toasts.mayoNeedEgg' };
+    }
+    const consumed = consumeSelectedItem(world, 1);
+    if (!consumed.changed) {
+      return { changed: false, events: [] };
+    }
+    placeable.processing = {
+      inputItemId: selected.itemId,
+      inputQuality: selected.quality,
+      outputItemId: recipe.outputItemId,
+      outputCount: recipe.outputCount,
+      readyAtTotalMinutes: world.calendar.totalMinutes + recipe.durationMinutes,
+    };
+    return { changed: true, events: [], toastKey: 'toasts.machineStarted' };
+  }
+
+  if (placeable.id === 'cheese_press') {
+    const recipe = CHEESE_PRESS_RECIPES.find((r) => r.inputItemId === selected?.itemId);
+    if (!selected || !recipe) {
+      return { changed: false, events: [], toastKey: 'toasts.cheesePressNeedMilk' };
+    }
+    const consumed = consumeSelectedItem(world, 1);
+    if (!consumed.changed) {
+      return { changed: false, events: [] };
+    }
+    placeable.processing = {
+      inputItemId: selected.itemId,
+      inputQuality: selected.quality,
+      outputItemId: recipe.outputItemId,
+      outputCount: recipe.outputCount,
+      readyAtTotalMinutes: world.calendar.totalMinutes + recipe.durationMinutes,
+    };
+    return { changed: true, events: [], toastKey: 'toasts.machineStarted' };
+  }
+
+  if (placeable.id === 'loom') {
+    const recipe = LOOM_RECIPES.find((r) => r.inputItemId === selected?.itemId);
+    if (!selected || !recipe) {
+      return { changed: false, events: [], toastKey: 'toasts.loomNeedWool' };
     }
     const consumed = consumeSelectedItem(world, 1);
     if (!consumed.changed) {

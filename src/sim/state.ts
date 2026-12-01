@@ -7,7 +7,37 @@ export type Direction = 'north' | 'south' | 'east' | 'west';
 export type NpcId = 'mina' | 'bram' | 'sora' | 'oren';
 export type NpcExpression = 'neutral' | 'happy' | 'surprised';
 export type ChickenVariant = 'cream' | 'chestnut' | 'silkie' | 'golden';
+export type BarnAnimalSpecies = 'sheep' | 'goat';
 export type UpgradeableTool = 'hoe' | 'wateringCan' | 'axe' | 'pickaxe';
+
+export interface BarnAnimalState {
+  id: string;
+  name: string;
+  species: BarnAnimalSpecies;
+  hearts: number;
+  friendshipPoints: number;
+  pettedToday: boolean;
+  fedToday: boolean;
+  daysSinceProduce: number;
+  x: number;
+  y: number;
+}
+
+export interface BarnState {
+  built: boolean;
+  hayInTrough: number;
+  collectedGoods: ItemStack[];
+  animals: BarnAnimalState[];
+}
+
+export function createInitialBarnState(): BarnState {
+  return {
+    built: false,
+    hayInTrough: 0,
+    collectedGoods: [],
+    animals: [],
+  };
+}
 
 export interface ChickenState {
   id: string;
@@ -170,6 +200,7 @@ export type ZoneLayoutPropKind =
   | 'workbench'
   | 'stone_well'
   | 'coop_pad'
+  | 'barn_pad'
   | 'windmill_ruin'
   | 'broken_bridge'
   | 'lantern_post'
@@ -355,6 +386,7 @@ export interface WorldState {
   npcs: Record<NpcId, NpcRuntimeState>;
   bulletinRequests: BulletinRequest[];
   coop: CoopState;
+  barn: BarnState;
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
   participatedFestivals: string[];

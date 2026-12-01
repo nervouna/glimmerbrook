@@ -11,6 +11,7 @@ import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inve
 import { getNpcHearts } from '../sim/npc';
 import {
   type ActiveBuff,
+  type BarnAnimalState,
   type BulletinRequest,
   type ChickenState,
   type ItemStack,
@@ -145,6 +146,7 @@ export interface GameUIActions {
   buyShopItem: (entryId: string, quantity?: number) => void;
   sellInventorySlot: (slotIndex: number, count?: number) => void;
   commissionUpgrade: (tool: UpgradeableTool) => void;
+  commissionBarn: () => void;
   openJournal: (tab?: JournalTabKind) => void;
   setJournalTab: (tab: JournalTabKind) => void;
   closeJournal: () => void;
@@ -261,6 +263,10 @@ export interface GameUIState {
   coopHayInTrough: number;
   coopNestEggsCount: number;
   coopChickens: ChickenState[];
+  barnBuilt: boolean;
+  barnHayInTrough: number;
+  barnCollectedGoodsCount: number;
+  barnAnimals: BarnAnimalState[];
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
   restorationModalStage: 1 | 2 | 3 | 4 | null;
@@ -637,6 +643,10 @@ export function createGameStore() {
     coopHayInTrough: 0,
     coopNestEggsCount: 0,
     coopChickens: [],
+    barnBuilt: false,
+    barnHayInTrough: 0,
+    barnCollectedGoodsCount: 0,
+    barnAnimals: [],
     windmill: createInitialWindmillState(),
     shrineOfferings: createInitialShrineOfferingsState(),
     restorationModalStage: null,
@@ -825,6 +835,17 @@ export function createGameStore() {
               world.coop.chickens[i]?.hearts === c.hearts &&
               world.coop.chickens[i]?.pettedToday === c.pettedToday,
           );
+        const nextBarnGoodsCount = world.barn.collectedGoods.reduce((sum, s) => sum + s.count, 0);
+        const sameBarn =
+          state.barnBuilt === world.barn.built &&
+          state.barnHayInTrough === world.barn.hayInTrough &&
+          state.barnCollectedGoodsCount === nextBarnGoodsCount &&
+          state.barnAnimals.length === world.barn.animals.length &&
+          state.barnAnimals.every(
+            (a, i) =>
+              world.barn.animals[i]?.hearts === a.hearts &&
+              world.barn.animals[i]?.pettedToday === a.pettedToday,
+          );
         const sameDiscovered =
           state.discoveredItems.length === world.discoveredItems.length &&
           state.discoveredStarItems.length === world.discoveredStarItems.length;
@@ -899,6 +920,7 @@ export function createGameStore() {
           sameChest &&
           sameUpgrade &&
           sameCoop &&
+          sameBarn &&
           sameDiscovered &&
           sameFestivals &&
           sameFestivalBestScores &&
@@ -951,6 +973,10 @@ export function createGameStore() {
           coopHayInTrough: world.coop.hayInTrough,
           coopNestEggsCount: nextNestCount,
           coopChickens: world.coop.chickens.map((c) => ({ ...c })),
+          barnBuilt: world.barn.built,
+          barnHayInTrough: world.barn.hayInTrough,
+          barnCollectedGoodsCount: nextBarnGoodsCount,
+          barnAnimals: world.barn.animals.map((a) => ({ ...a })),
           windmill: { ...world.windmill },
           shrineOfferings: { ...world.shrineOfferings },
           participatedFestivals: [...world.participatedFestivals],

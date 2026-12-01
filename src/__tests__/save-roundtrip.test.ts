@@ -226,4 +226,54 @@ describe('save serialization, validation, and round-trips', () => {
       ladderDownRevealed: false,
     });
   });
+
+  it('round-trips barn ranching state and defaults missing barn in legacy saves', () => {
+    const world = createInitialWorldState(919);
+    world.barn.built = true;
+    world.barn.hayInTrough = 6;
+    world.barn.collectedGoods = [
+      { itemId: 'wool', count: 1, quality: 0 },
+      { itemId: 'goat_milk', count: 1, quality: 1 },
+    ];
+    world.barn.animals = [
+      {
+        id: 'barn_1',
+        species: 'sheep',
+        name: 'Bramble',
+        hearts: 2,
+        friendshipPoints: 240,
+        pettedToday: true,
+        fedToday: true,
+        daysSinceProduce: 1,
+        x: 5.1,
+        y: 22.3,
+      },
+      {
+        id: 'barn_2',
+        species: 'goat',
+        name: 'Clover',
+        hearts: 4,
+        friendshipPoints: 420,
+        pettedToday: false,
+        fedToday: true,
+        daysSinceProduce: 0,
+        x: 6.8,
+        y: 22.7,
+      },
+    ];
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T20:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.barn).toEqual(world.barn);
+
+    const legacyParsed = JSON.parse(raw) as { world: Record<string, unknown> };
+    delete legacyParsed.world.barn;
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.barn).toEqual({
+      built: false,
+      hayInTrough: 0,
+      collectedGoods: [],
+      animals: [],
+    });
+  });
 });

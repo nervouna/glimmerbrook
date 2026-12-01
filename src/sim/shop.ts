@@ -5,6 +5,7 @@ import {
   SMITHY_UPGRADE_COSTS,
 } from '../content/recipes';
 import { MAX_COOP_CHICKENS, addChickenToCoop } from './animals';
+import { MAX_BARN_ANIMALS, addBarnAnimal } from './barn';
 import { consumeTotalItem, countTotalItem } from './crafting';
 import type { SimActionResult, SimEvent } from './events';
 import {
@@ -24,7 +25,7 @@ export interface MinaStoreStockEntry {
   itemId: string;
   nameKey: string;
   price: number;
-  kind: 'item' | 'rod_upgrade' | 'chick';
+  kind: 'item' | 'rod_upgrade' | 'chick' | 'sheep' | 'goat';
   available: boolean;
   reasonKey?: string;
 }
@@ -52,6 +53,7 @@ export function getMinaStoreStock(world: {
   calendar: { season: WorldState['calendar']['season'] };
   player: { toolTiers: { fishingRod: ToolTier } };
   coop: { built: boolean; chickens: { length: number } };
+  barn: { built: boolean; animals: { length: number } };
 }): MinaStoreStockEntry[] {
   const entries: MinaStoreStockEntry[] = [];
   const activeSeason = world.calendar.season;
@@ -122,6 +124,30 @@ export function getMinaStoreStock(world: {
         : {}),
   });
 
+  const barnReady = world.barn.built;
+  const barnFull = world.barn.animals.length >= MAX_BARN_ANIMALS;
+  const barnReason = !barnReady ? 'shop.needBarn' : barnFull ? 'shop.barnFull' : undefined;
+  entries.push(
+    {
+      id: 'sheep',
+      itemId: 'wool',
+      nameKey: 'shop.newSheep',
+      price: MINA_SHOP_CONSTANTS.sheepPrice,
+      kind: 'sheep',
+      available: barnReady && !barnFull,
+      ...(barnReason ? { reasonKey: barnReason } : {}),
+    },
+    {
+      id: 'goat',
+      itemId: 'goat_milk',
+      nameKey: 'shop.newGoat',
+      price: MINA_SHOP_CONSTANTS.goatPrice,
+      kind: 'goat',
+      available: barnReady && !barnFull,
+      ...(barnReason ? { reasonKey: barnReason } : {}),
+    },
+  );
+
   return entries;
 }
 
@@ -158,6 +184,22 @@ export function buyFromMinaStore(
     }
     world.player.gold -= entry.price;
     return { changed: true, events: [], toastKey: 'shop.chickAdoptedToast' };
+  }
+
+  if (entry.kind === 'sheep' || entry.kind === 'goat') {
+    if (world.player.gold < entry.price) {
+      return { changed: false, events: [], toastKey: 'toasts.notEnoughGold' };
+    }
+    const added = addBarnAnimal(world, entry.kind);
+    if (!added) {
+      return { changed: false, events: [], toastKey: 'shop.barnFull' };
+    }
+    world.player.gold -= entry.price;
+    return {
+      changed: true,
+      events: [],
+      toastKey: entry.kind === 'sheep' ? 'shop.sheepAdoptedToast' : 'shop.goatAdoptedToast',
+    };
   }
 
   const totalCost = entry.price * qty;

@@ -82,6 +82,8 @@ const SOURCE_KEYS: Record<string, string> = {
   egg: 'almanac.sources.egg',
   golden_egg: 'almanac.sources.golden_egg',
   hay: 'almanac.sources.hay',
+  wool: 'almanac.sources.wool',
+  goat_milk: 'almanac.sources.goat_milk',
   artisan_flour: 'almanac.sources.artisan_flour',
   artisan_jam: 'almanac.sources.artisan_jam',
   strawberry_jam: 'almanac.sources.strawberry_jam',
@@ -89,6 +91,8 @@ const SOURCE_KEYS: Record<string, string> = {
   artisan_pickles: 'almanac.sources.artisan_pickles',
   artisan_mayo: 'almanac.sources.artisan_mayo',
   golden_mayo: 'almanac.sources.golden_mayo',
+  artisan_cheese: 'almanac.sources.artisan_cheese',
+  woven_cloth: 'almanac.sources.woven_cloth',
   honey_bun: 'almanac.sources.honey_bun',
   berry_tart: 'almanac.sources.berry_tart',
   turnip_broth: 'almanac.sources.turnip_broth',
@@ -127,12 +131,16 @@ const RESOURCE_ZONES: Record<string, readonly ZoneId[]> = {
 const STAR_CAPABLE_ARTISAN_OR_ANIMAL = new Set<string>([
   'egg',
   'golden_egg',
+  'wool',
+  'goat_milk',
   'artisan_jam',
   'strawberry_jam',
   'starlight_jam',
   'artisan_pickles',
   'artisan_mayo',
   'golden_mayo',
+  'artisan_cheese',
+  'woven_cloth',
 ]);
 
 export function getAlmanacCategoryForItem(item: ItemDefinition): AlmanacCategoryId | null {
