@@ -57,4 +57,24 @@ describe('i18n parity', () => {
     expect(t('zh-CN', 'zones.homestead')).toBe('微光农庄');
     expect(t('en', 'zones.homestead')).toBe('Glimmer Homestead');
   });
+
+  it('distinguishes prompts.refillWell from prompts.refillWater and provides all M8-A keys in both locales', () => {
+    expect(t('zh-CN', 'prompts.refillWell')).toBe('水井装水');
+    expect(t('zh-CN', 'prompts.refillWater')).toBe('水边装水');
+    expect(t('en', 'prompts.refillWell')).toBe('Fill at Well');
+    expect(t('en', 'prompts.refillWater')).toBe('Fill from Water');
+    expect(DICTIONARIES['zh-CN'].prompts.refillWell).not.toBe(
+      DICTIONARIES['zh-CN'].prompts.refillWater,
+    );
+    expect(DICTIONARIES.en.prompts.refillWell).not.toBe(DICTIONARIES.en.prompts.refillWater);
+
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].landmarks.signpostNorth.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].landmarks.signpostEast.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.homesteadNorthSign.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.homesteadEastSign.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.lateNightWarn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.lateNightUrgent.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

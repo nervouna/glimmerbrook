@@ -331,6 +331,10 @@ function validateNpcStates(
         `npcs.${id}.friendshipPoints`,
       ),
       talkedToday: assertBoolean(rawNpc.talkedToday, `npcs.${id}.talkedToday`),
+      talkCountToday:
+        rawNpc.talkCountToday === undefined
+          ? 0
+          : assertIntInRange(rawNpc.talkCountToday, 0, 10000, `npcs.${id}.talkCountToday`),
       giftedToday: assertBoolean(rawNpc.giftedToday, `npcs.${id}.giftedToday`),
       activity: assertNonEmptyString(rawNpc.activity, `npcs.${id}.activity`),
     };

@@ -82,6 +82,7 @@ export interface NpcRuntimeState {
   facing: Direction;
   friendshipPoints: number;
   talkedToday: boolean;
+  talkCountToday?: number;
   giftedToday: boolean;
   activity: string;
 }
