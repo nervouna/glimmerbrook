@@ -43,8 +43,17 @@ export type SimEvent =
   | { type: 'PLAYER_ATE'; itemId: string; staminaRestored: number; stamina: number }
   | { type: 'PLAYER_PASSED_OUT'; reason: 'stamina' | 'midnight' }
   | { type: 'SHIPPING_ADDED'; itemId: string; count: number; quality: Quality }
+  | { type: 'FISH_CAST'; zone: ZoneId; targetX: number; targetY: number; power: number }
+  | { type: 'FISH_BOBBER_LANDED'; zone: ZoneId; x: number; y: number }
+  | { type: 'FISH_BITE_ALERT'; zone: ZoneId; fishId: string }
   | { type: 'FISH_HOOKED'; zone: ZoneId; fishId: string }
   | { type: 'FISH_CAUGHT'; zone: ZoneId; fishId: string; quality: Quality; perfect: boolean }
+  | {
+      type: 'FISH_ESCAPED';
+      zone: ZoneId;
+      fishId: string;
+      reason: 'missed_bite' | 'lost_tension' | 'cancelled';
+    }
   | {
       type: 'MACHINE_DONE';
       zone: ZoneId;

@@ -432,7 +432,8 @@ export function HUD() {
                     def?.category === 'seed' ||
                     def?.category === 'crop' ||
                     def?.category === 'resource' ||
-                    def?.category === 'forage');
+                    def?.category === 'forage' ||
+                    def?.category === 'fish');
 
                 return (
                   <button

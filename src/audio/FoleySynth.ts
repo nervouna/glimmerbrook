@@ -145,6 +145,30 @@ export class FoleySynth {
           }
           break;
 
+        case 'FISH_CAST':
+          this.playFishingCast();
+          break;
+
+        case 'FISH_BOBBER_LANDED':
+          this.playFishingPlop();
+          break;
+
+        case 'FISH_BITE_ALERT':
+          this.playFishingBiteAlert();
+          break;
+
+        case 'FISH_HOOKED':
+          this.playFishingReelTick();
+          break;
+
+        case 'FISH_CAUGHT':
+          this.playFishingCatch(ev.perfect || ev.quality === 1);
+          break;
+
+        case 'FISH_ESCAPED':
+          this.playFishingEscape();
+          break;
+
         default:
           break;
       }
@@ -362,6 +386,87 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerTone(ctx, dest, now, 0.032, 'triangle', 640, 390, 0.1);
     this.triggerNoiseBurst(ctx, dest, now, 0.015, 'bandpass', 1900, 2.0, 0.05);
+  }
+
+  playFishingCast(): void {
+    this.lastPlayedSound = 'fishing_cast';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.16, 'bandpass', 1650, 1.4, 0.13);
+    this.triggerTone(ctx, dest, now, 0.14, 'triangle', 360, 740, 0.08);
+  }
+
+  playFishingPlop(): void {
+    this.lastPlayedSound = 'fishing_plop';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.11, 'sine', 240, 560, 0.16);
+    this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.09, 'bandpass', 980, 1.3, 0.11);
+  }
+
+  playFishingBiteAlert(): void {
+    this.lastPlayedSound = 'fishing_bite_alert';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.12, 'triangle', 987.77, 1020, 0.16);
+    this.triggerTone(ctx, dest, now + 0.075, 0.19, 'sine', 1318.51, 1340, 0.18);
+    this.triggerNoiseBurst(ctx, dest, now, 0.08, 'bandpass', 1420, 1.2, 0.09);
+  }
+
+  playFishingReelTick(): void {
+    this.lastPlayedSound = 'fishing_reel_tick';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.028, 'triangle', 740, 420, 0.075);
+    this.triggerNoiseBurst(ctx, dest, now, 0.018, 'bandpass', 2100, 2.2, 0.04);
+  }
+
+  playFishingCatch(perfect = false): void {
+    this.lastPlayedSound = perfect ? 'fishing_catch_perfect' : 'fishing_catch';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      this.triggerTone(ctx, dest, now + i * 0.07, 0.22, 'sine', freq, freq * 1.01, 0.13);
+      this.triggerTone(ctx, dest, now + i * 0.07, 0.14, 'triangle', freq * 2, freq * 2, 0.045);
+    }
+    if (perfect) {
+      this.triggerTone(ctx, dest, now + 0.28, 0.32, 'sine', 1318.51, 1318.51, 0.1);
+      this.triggerTone(ctx, dest, now + 0.34, 0.36, 'sine', 1567.98, 2093.0, 0.095);
+    }
+  }
+
+  playFishingEscape(): void {
+    this.lastPlayedSound = 'fishing_escape';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.16, 'lowpass', 900, 1.0, 0.12);
+    this.triggerTone(ctx, dest, now + 0.02, 0.18, 'sine', 440, 220, 0.1);
   }
 
   private playStarSparkle(): void {

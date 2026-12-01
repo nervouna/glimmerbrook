@@ -157,6 +157,40 @@ export interface Dictionary {
     frost_truffle: string;
     winter_holly: string;
   };
+  fish: {
+    brook_minnow: string;
+    silver_carp: string;
+    rainbow_trout: string;
+    sun_perch: string;
+    autumn_salmon: string;
+    moonlit_catfish: string;
+    raindrop_koi: string;
+    glimmer_sturgeon: string;
+  };
+  fishDesc: {
+    brook_minnow: string;
+    silver_carp: string;
+    rainbow_trout: string;
+    sun_perch: string;
+    autumn_salmon: string;
+    moonlit_catfish: string;
+    raindrop_koi: string;
+    glimmer_sturgeon: string;
+  };
+  fishing: {
+    castPower: string;
+    sweetSpot: string;
+    waiting: string;
+    hookAlert: string;
+    reelingHint: string;
+    perfectBadge: string;
+    caughtTitle: string;
+    perfectCatch: string;
+    sellValue: string;
+    dismissHint: string;
+    escapedMissed: string;
+    escapedTension: string;
+  };
   map: {
     title: string;
     subtitle: string;
@@ -424,6 +458,40 @@ export const zh: Dictionary = {
     wild_chestnut: '野山栗',
     frost_truffle: '冬霜松露',
     winter_holly: '冬青浆果',
+  },
+  fish: {
+    brook_minnow: '溪流鲦鱼',
+    silver_carp: '银鳞鲤',
+    rainbow_trout: '虹鳟',
+    sun_perch: '日光鲈',
+    autumn_salmon: '秋溪鲑',
+    moonlit_catfish: '月影鲶',
+    raindrop_koi: '雨滴锦鲤',
+    glimmer_sturgeon: '微光鲟',
+  },
+  fishDesc: {
+    brook_minnow: '四季常驻清溪池畔的小巧鱼儿，游动温顺。',
+    silver_carp: '春夏之际游弋于清冽浅湾，泳姿沉稳均匀。',
+    rainbow_trout: '只在春秋晴日现身，鳞带粉彩，游动敏捷。',
+    sun_perch: '盛夏白昼（06:00–19:00）活跃的金色鲈鱼，身手矫健。',
+    autumn_salmon: '秋季回游至微风河岸与农庄池畔，会突然发力冲刺。',
+    moonlit_catfish: '入夜 19:00 后方才觅食的重尾大鲶，爱往深水沉潜。',
+    raindrop_koi: '唯独雨天跃出水面的优雅锦鲤，是索拉最珍爱的礼物。',
+    glimmer_sturgeon: '栖息于幽林飞瀑深潭与冬日寒水中的稀世微光巨鲟。',
+  },
+  fishing: {
+    castPower: '蓄力抛竿',
+    sweetSpot: '深水',
+    waiting: '静候咬钩...',
+    hookAlert: '提竿!',
+    reelingHint: '按住空格 / 左键',
+    perfectBadge: '★ 完美',
+    caughtTitle: '收获鱼获!',
+    perfectCatch: '完美上钩！',
+    sellValue: '售价',
+    dismissHint: '点击或按空格继续',
+    escapedMissed: '鱼儿咬钩后溜走了…',
+    escapedTension: '鱼儿挣脱了鱼线…',
   },
   map: {
     title: '微光溪谷全图',

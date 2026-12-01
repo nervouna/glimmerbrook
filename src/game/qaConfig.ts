@@ -17,7 +17,9 @@ export type QAPresetName =
   | 'riverbank_golden'
   | 'quarry_shrine'
   | 'summer_homestead'
-  | 'autumn_homestead';
+  | 'autumn_homestead'
+  | 'fishing_demo'
+  | 'fishing_caught';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -192,6 +194,28 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     activeZone: 'homestead',
     cameraYawIndex: 0,
     playerPosition: { x: 17.5, z: 10.5 },
+    paused: true,
+  },
+  fishing_demo: {
+    name: 'fishing_demo',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 1020,
+    weather: 'sunny',
+    activeZone: 'riverbank',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.5, z: 12.5 },
+    paused: true,
+  },
+  fishing_caught: {
+    name: 'fishing_caught',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 1020,
+    weather: 'sunny',
+    activeZone: 'riverbank',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.5, z: 12.5 },
     paused: true,
   },
 };

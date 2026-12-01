@@ -15,7 +15,8 @@ export interface HoveredTileResult {
 
 export interface InputCallbacks {
   isPaused?: () => boolean;
-  onPrimaryAction?: (shiftHeld: boolean) => void;
+  onPrimaryAction?: (shiftHeld: boolean, source?: 'pointer' | 'keyboard') => void;
+  onPrimaryRelease?: (source: 'pointer' | 'keyboard') => void;
   onSecondaryInteract?: (shiftHeld: boolean) => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
@@ -39,6 +40,8 @@ export class InputController {
 
   private pointerClientX: number | null = null;
   private pointerClientY: number | null = null;
+  private pointerPrimaryHeld = false;
+  private spacePrimaryHeld = false;
   private disposed = false;
 
   constructor(domElement: HTMLElement, cameraRig: CameraRig, callbacks: InputCallbacks = {}) {
@@ -49,6 +52,8 @@ export class InputController {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     this.domElement.addEventListener('pointermove', this.onPointerMove);
     this.domElement.addEventListener('pointerleave', this.onPointerLeave);
     this.domElement.addEventListener('pointerdown', this.onPointerDown);
@@ -58,6 +63,14 @@ export class InputController {
 
   clearHeldKeys(): void {
     this.heldKeys.clear();
+    if (this.pointerPrimaryHeld) {
+      this.pointerPrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('pointer');
+    }
+    if (this.spacePrimaryHeld) {
+      this.spacePrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('keyboard');
+    }
   }
 
   getMovementVelocity(): { vx: number; vz: number; isStrolling: boolean } {
@@ -174,6 +187,8 @@ export class InputController {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     this.domElement.removeEventListener('pointermove', this.onPointerMove);
     this.domElement.removeEventListener('pointerleave', this.onPointerLeave);
     this.domElement.removeEventListener('pointerdown', this.onPointerDown);
@@ -226,7 +241,8 @@ export class InputController {
     if (event.code === 'Space') {
       event.preventDefault();
       if (!event.repeat) {
-        this.callbacks.onPrimaryAction?.(event.shiftKey);
+        this.spacePrimaryHeld = true;
+        this.callbacks.onPrimaryAction?.(event.shiftKey, 'keyboard');
       }
       return;
     }
@@ -249,10 +265,14 @@ export class InputController {
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.heldKeys.delete(event.code);
+    if (event.code === 'Space' && this.spacePrimaryHeld) {
+      this.spacePrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('keyboard');
+    }
   };
 
   private readonly onWindowBlur = (): void => {
-    this.heldKeys.clear();
+    this.clearHeldKeys();
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
@@ -272,10 +292,21 @@ export class InputController {
       return;
     }
     if (event.button === 0) {
-      this.callbacks.onPrimaryAction?.(event.shiftKey);
+      this.pointerPrimaryHeld = true;
+      this.callbacks.onPrimaryAction?.(event.shiftKey, 'pointer');
     } else if (event.button === 2) {
       event.preventDefault();
       this.callbacks.onSecondaryInteract?.(event.shiftKey);
+    }
+  };
+
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    if (event.button === 0 && this.pointerPrimaryHeld) {
+      this.pointerPrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('pointer');
+    } else if (event.type === 'pointercancel' && this.pointerPrimaryHeld) {
+      this.pointerPrimaryHeld = false;
+      this.callbacks.onPrimaryRelease?.('pointer');
     }
   };
 
