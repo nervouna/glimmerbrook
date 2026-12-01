@@ -2,6 +2,8 @@ import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
 import {
+  type ActiveBuff,
+  type BuffKind,
   type BulletinRequest,
   type ChickenState,
   type ChickenVariant,
@@ -53,6 +55,7 @@ const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
 const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
 const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
 const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
+const VALID_BUFF_KINDS = new Set<BuffKind>(['speed', 'luck', 'fishing', 'stamina_saver', 'blessing']);
 const VALID_CHICKEN_VARIANTS = new Set<ChickenVariant>(['cream', 'chestnut', 'silkie', 'golden']);
 const VALID_UPGRADEABLE_TOOLS = new Set<UpgradeableTool>([
   'hoe',
@@ -438,6 +441,47 @@ function validateStringArray(rawValue: unknown, fieldLabel: string): string[] {
   );
 }
 
+function validateActiveBuffs(rawBuffs: unknown): ActiveBuff[] {
+  if (rawBuffs === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawBuffs)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.activeBuffs');
+  }
+  return rawBuffs.map((entry, idx) => {
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid activeBuffs[${idx}]`);
+    }
+    if (typeof entry.kind !== 'string' || !VALID_BUFF_KINDS.has(entry.kind as BuffKind)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid activeBuffs[${idx}].kind`);
+    }
+    const sourceItemId = assertNonEmptyString(
+      entry.sourceItemId,
+      `activeBuffs[${idx}].sourceItemId`,
+    );
+    const potency = assertFiniteNumber(entry.potency, `activeBuffs[${idx}].potency`);
+    if (potency < 0 || potency > 10) {
+      throw new SaveValidationError('CORRUPT_WORLD', `activeBuffs[${idx}].potency out of bounds`);
+    }
+    const expiresAtTotalMinutes = assertFiniteNumber(
+      entry.expiresAtTotalMinutes,
+      `activeBuffs[${idx}].expiresAtTotalMinutes`,
+    );
+    if (expiresAtTotalMinutes < 0) {
+      throw new SaveValidationError(
+        'CORRUPT_WORLD',
+        `activeBuffs[${idx}].expiresAtTotalMinutes must be >= 0`,
+      );
+    }
+    return {
+      kind: entry.kind as BuffKind,
+      sourceItemId,
+      potency,
+      expiresAtTotalMinutes,
+    };
+  });
+}
+
 function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undefined {
   if (rawUpgrade === undefined) {
     return undefined;
@@ -710,6 +754,8 @@ function validateWorldState(raw: unknown): WorldState {
   );
   const seenHeartEvents = validateStringArray(raw.seenHeartEvents, 'seenHeartEvents');
   const unlockedRecipes = validateStringArray(raw.unlockedRecipes, 'unlockedRecipes');
+  const cookedRecipes = validateStringArray(raw.cookedRecipes, 'cookedRecipes');
+  const activeBuffs = validateActiveBuffs(raw.activeBuffs);
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -757,6 +803,8 @@ function validateWorldState(raw: unknown): WorldState {
     participatedFestivals,
     seenHeartEvents,
     unlockedRecipes,
+    cookedRecipes,
+    activeBuffs,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

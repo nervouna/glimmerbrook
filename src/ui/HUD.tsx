@@ -10,9 +10,10 @@ import type { QATelemetry } from '../game/QAHarness';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { getFestivalParticipationKey } from '../sim/festivals';
-import type { Season, ToolTier, ToolTiers, Weather } from '../sim/state';
+import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
+import { getBuffBadgeToneClass } from './KitchenModal';
 import { shouldShowOnboardingPill } from './uiHelpers';
 
 export function QATelemetryBadge({
@@ -235,6 +236,57 @@ export function FestivalHudBadge({
   );
 }
 
+function formatBuffRemaining(remainingMinutes: number, locale: Locale): string {
+  const mins = Math.max(1, Math.ceil(remainingMinutes));
+  if (mins >= 60) {
+    const hours = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (rem === 0) {
+      return translateKey(locale, 'kitchen.durationHoursShort', { hours });
+    }
+    return translateKey(locale, 'kitchen.durationHoursMinsShort', { hours, mins: rem });
+  }
+  return translateKey(locale, 'kitchen.durationMinsShort', { mins });
+}
+
+export function HudBuffPills({
+  locale,
+  activeBuffs,
+  totalMinutes,
+}: {
+  locale: Locale;
+  activeBuffs: readonly ActiveBuff[];
+  totalMinutes: number;
+}) {
+  const visibleBuffs = activeBuffs.filter((b) => b.expiresAtTotalMinutes > totalMinutes);
+  if (visibleBuffs.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="glimmer-hud-buffs" data-testid="hud-buffs">
+      {visibleBuffs.map((buff) => {
+        const remaining = buff.expiresAtTotalMinutes - totalMinutes;
+        const dishDef = getItemDef(buff.sourceItemId);
+        const label = t(locale, `kitchen.buffs.${buff.kind}`);
+        const duration = formatBuffRemaining(remaining, locale);
+        return (
+          <div
+            key={buff.kind}
+            className={`glimmer-hud-buff-pill ${getBuffBadgeToneClass(buff.kind)}`}
+            data-testid={`hud-buff-${buff.kind}`}
+            title={dishDef ? `${translateKey(locale, dishDef.nameKey)} (${label})` : label}
+          >
+            <ItemIcon itemId={buff.sourceItemId} size={16} />
+            <span className="glimmer-hud-buff-label">{label}</span>
+            <span className="glimmer-hud-buff-time">{duration}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function HUD() {
   const locale = useGameStore((s) => s.locale);
   const hudVisible = useGameStore((s) => s.hudVisible);
@@ -243,6 +295,7 @@ export function HUD() {
   const season = useGameStore((s) => s.season);
   const day = useGameStore((s) => s.day);
   const minuteOfDay = useGameStore((s) => s.minuteOfDay);
+  const totalMinutes = useGameStore((s) => s.totalMinutes);
   const weather = useGameStore((s) => s.weather);
   const zone = useGameStore((s) => s.zone);
   const gold = useGameStore((s) => s.gold);
@@ -269,9 +322,11 @@ export function HUD() {
   const chestOpen = useGameStore((s) => s.chestModal !== null);
   const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
   const windmillOpen = useGameStore((s) => s.windmillModalOpen);
+  const kitchenOpen = useGameStore((s) => s.kitchenModalOpen);
   const celebrationOpen = useGameStore((s) => s.celebrationOpen);
   const festivalModalOpen = useGameStore((s) => s.festivalModalOpen);
   const participatedFestivals = useGameStore((s) => s.participatedFestivals);
+  const activeBuffs = useGameStore((s) => s.activeBuffs);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
@@ -321,6 +376,7 @@ export function HUD() {
     chestOpen ||
     restorationOpen ||
     windmillOpen ||
+    kitchenOpen ||
     celebrationOpen ||
     festivalModalOpen ||
     dialogueOpen ||
@@ -526,6 +582,8 @@ export function HUD() {
               participatedFestivals={participatedFestivals}
               onClick={() => actions?.openFestivalModal()}
             />
+
+            <HudBuffPills locale={locale} activeBuffs={activeBuffs} totalMinutes={totalMinutes} />
           </aside>
 
           {/* Bottom-Left Compact Controls Hint */}

@@ -10,6 +10,7 @@ import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
 import { getNpcHearts } from '../sim/npc';
 import {
+  type ActiveBuff,
   type BulletinRequest,
   type ChickenState,
   type ItemStack,
@@ -156,6 +157,9 @@ export interface GameUIActions {
   closeWindmillModal: () => void;
   depositWindmillWheat: (count?: number) => void;
   collectWindmill: () => void;
+  openKitchenModal: () => void;
+  closeKitchenModal: () => void;
+  cookRecipe: (recipeId: string) => void;
   openCelebration: () => void;
   closeCelebration: () => void;
   openFestivalModal: () => void;
@@ -195,6 +199,7 @@ export interface GameUIState {
   season: Season;
   day: number;
   minuteOfDay: number;
+  totalMinutes: number;
   weather: Weather;
   tomorrowWeather: Weather;
   restorationStage: number;
@@ -245,6 +250,7 @@ export interface GameUIState {
   shrineOfferings: ShrineOfferingsState;
   restorationModalStage: 1 | 2 | 3 | 4 | null;
   windmillModalOpen: boolean;
+  kitchenModalOpen: boolean;
   celebrationOpen: boolean;
   participatedFestivals: string[];
   festivalModalOpen: boolean;
@@ -253,6 +259,8 @@ export interface GameUIState {
   discoveredStarItems: string[];
   seenHeartEvents: string[];
   unlockedRecipes: string[];
+  cookedRecipes: string[];
+  activeBuffs: ActiveBuff[];
   npcFriendships: Record<NpcId, NpcFriendshipSummary>;
   activeHeartEvent: ActiveHeartEventState | null;
   bulletinRequests: BulletinRequest[];
@@ -302,6 +310,7 @@ export interface GameUIState {
   setChestModal: (target: ChestModalTarget | null) => void;
   setRestorationModalStage: (stage: 1 | 2 | 3 | 4 | null) => void;
   setWindmillModalOpen: (open: boolean) => void;
+  setKitchenModalOpen: (open: boolean) => void;
   setCelebrationOpen: (open: boolean) => void;
   setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
   setActiveHeartEvent: (activeHeartEvent: ActiveHeartEventState | null) => void;
@@ -449,6 +458,23 @@ function areStringArraysEqual(a: readonly string[], b: readonly string[]): boole
   return true;
 }
 
+function areActiveBuffsEqual(a: readonly ActiveBuff[], b: readonly ActiveBuff[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const ba = a[i]!;
+    const bb = b[i]!;
+    if (
+      ba.kind !== bb.kind ||
+      ba.sourceItemId !== bb.sourceItemId ||
+      ba.potency !== bb.potency ||
+      ba.expiresAtTotalMinutes !== bb.expiresAtTotalMinutes
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function buildVillagerPins(world: WorldState): MapVillagerPin[] {
   return NPC_IDS.map((id) => {
     const npc = world.npcs[id];
@@ -522,6 +548,7 @@ export function createGameStore() {
     season: 'spring',
     day: 1,
     minuteOfDay: DAY_START_MINUTE + 30,
+    totalMinutes: DAY_START_MINUTE + 30,
     weather: 'sunny',
     tomorrowWeather: 'sunny',
     restorationStage: 0,
@@ -578,6 +605,7 @@ export function createGameStore() {
     shrineOfferings: createInitialShrineOfferingsState(),
     restorationModalStage: null,
     windmillModalOpen: false,
+    kitchenModalOpen: false,
     celebrationOpen: false,
     participatedFestivals: [],
     festivalModalOpen: false,
@@ -586,6 +614,8 @@ export function createGameStore() {
     discoveredStarItems: [],
     seenHeartEvents: [],
     unlockedRecipes: [],
+    cookedRecipes: [],
+    activeBuffs: [],
     npcFriendships: createInitialNpcFriendships(),
     activeHeartEvent: null,
     bulletinRequests: [],
@@ -652,6 +682,7 @@ export function createGameStore() {
     setChestModal: (chestModal) => set({ chestModal }),
     setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
     setWindmillModalOpen: (windmillModalOpen) => set({ windmillModalOpen }),
+    setKitchenModalOpen: (kitchenModalOpen) => set({ kitchenModalOpen }),
     setCelebrationOpen: (celebrationOpen) => set({ celebrationOpen }),
     setFestivalModal: (festivalModalOpen, result) =>
       set((state) => ({
@@ -773,6 +804,11 @@ export function createGameStore() {
           state.unlockedRecipes,
           world.unlockedRecipes,
         );
+        const sameCookedRecipes = areStringArraysEqual(
+          state.cookedRecipes,
+          world.cookedRecipes,
+        );
+        const sameActiveBuffs = areActiveBuffsEqual(state.activeBuffs, world.activeBuffs);
         const nextFriendships = buildNpcFriendships(world);
         const sameFriendships = areNpcFriendshipsEqual(state.npcFriendships, nextFriendships);
 
@@ -781,6 +817,7 @@ export function createGameStore() {
           state.season === world.calendar.season &&
           state.day === world.calendar.day &&
           Math.floor(state.minuteOfDay) === Math.floor(world.calendar.minuteOfDay) &&
+          Math.floor(state.totalMinutes) === Math.floor(world.calendar.totalMinutes) &&
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
@@ -812,6 +849,8 @@ export function createGameStore() {
           sameOfferings &&
           sameSeenHeartEvents &&
           sameUnlockedRecipes &&
+          sameCookedRecipes &&
+          sameActiveBuffs &&
           sameFriendships
         ) {
           return state;
@@ -822,6 +861,7 @@ export function createGameStore() {
           season: world.calendar.season,
           day: world.calendar.day,
           minuteOfDay: world.calendar.minuteOfDay,
+          totalMinutes: world.calendar.totalMinutes,
           weather: world.weather,
           tomorrowWeather: world.tomorrowWeather,
           restorationStage: world.restorationStage,
@@ -860,6 +900,8 @@ export function createGameStore() {
           discoveredStarItems: [...world.discoveredStarItems],
           seenHeartEvents: [...world.seenHeartEvents],
           unlockedRecipes: [...world.unlockedRecipes],
+          cookedRecipes: [...world.cookedRecipes],
+          activeBuffs: world.activeBuffs.map((b) => ({ ...b })),
           npcFriendships: nextFriendships,
         };
       }),

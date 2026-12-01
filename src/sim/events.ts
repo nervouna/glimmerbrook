@@ -1,4 +1,5 @@
 import type {
+  BuffKind,
   NpcId,
   ObstacleKind,
   Quality,
@@ -85,6 +86,13 @@ export type SimEvent =
       npcId: NpcId;
       unlockedRecipeId: string;
       friendshipGain: number;
+    }
+  | { type: 'DISH_COOKED'; recipeId: string; itemId: string }
+  | {
+      type: 'BUFF_APPLIED';
+      kind: BuffKind;
+      sourceItemId: string;
+      expiresAtTotalMinutes: number;
     }
   | { type: 'RESTORATION_STAGE_COMPLETE'; stage: number }
   | { type: 'TOOL_UPGRADED'; tool: UpgradeableTool; targetTier: ToolTier }

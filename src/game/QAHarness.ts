@@ -58,6 +58,7 @@ export interface QAHarnessBridge {
   openJournal(tab?: JournalTabKind): void;
   setRestorationStage(stage: number): void;
   openWindmill(): void;
+  openKitchen(): void;
   openShrine(): void;
   openFestivalModal(): void;
   openTitleDiorama(): void;
@@ -233,6 +234,10 @@ export class QAHarness implements QAHarnessBridge {
 
   openWindmill(): void {
     this.host.openWindmill();
+  }
+
+  openKitchen(): void {
+    this.host.openKitchen();
   }
 
   openShrine(): void {

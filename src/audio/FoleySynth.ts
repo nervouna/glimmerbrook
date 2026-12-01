@@ -189,6 +189,14 @@ export class FoleySynth {
           this.playFestivalFanfare(ev.tier);
           break;
 
+        case 'DISH_COOKED':
+          this.playCookWarmth();
+          break;
+
+        case 'BUFF_APPLIED':
+          this.playBuffChime();
+          break;
+
         default:
           break;
       }
@@ -622,6 +630,31 @@ export class FoleySynth {
       this.triggerTone(ctx, dest, start, 0.32, 'triangle', freq, freq, 0.13);
       this.triggerTone(ctx, dest, start + 0.015, 0.26, 'sine', freq * 2, freq * 2, 0.05);
     });
+  }
+
+  playCookWarmth(): void {
+    this.lastPlayedSound = 'cook_warmth';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.14, 'bandpass', 1850, 1.3, 0.075);
+    this.triggerTone(ctx, dest, now + 0.06, 0.16, 'triangle', 523.25, 587.33, 0.11);
+    this.triggerTone(ctx, dest, now + 0.14, 0.22, 'sine', 659.25, 783.99, 0.11);
+  }
+
+  playBuffChime(): void {
+    this.lastPlayedSound = 'buff_chime';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.16, 'sine', 587.33, 659.25, 0.1);
+    this.triggerTone(ctx, dest, now + 0.07, 0.2, 'sine', 880, 1046.5, 0.095);
   }
 
   private triggerTone(

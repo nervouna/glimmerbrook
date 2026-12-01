@@ -274,6 +274,8 @@ export function createInitialWorldState(seed = 1024): WorldState {
     participatedFestivals: [],
     seenHeartEvents: [],
     unlockedRecipes: [],
+    cookedRecipes: [],
+    activeBuffs: [],
   };
 
   regenerateZoneForage(world, world.zones.homestead);

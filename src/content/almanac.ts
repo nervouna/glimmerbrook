@@ -84,6 +84,18 @@ const SOURCE_KEYS: Record<string, string> = {
   golden_mayo: 'almanac.sources.golden_mayo',
   honey_bun: 'almanac.sources.honey_bun',
   berry_tart: 'almanac.sources.berry_tart',
+  turnip_broth: 'almanac.sources.turnip_broth',
+  crispy_potato_cake: 'almanac.sources.crispy_potato_cake',
+  herb_omelette: 'almanac.sources.herb_omelette',
+  corn_chowder: 'almanac.sources.corn_chowder',
+  sunlit_berry_tart: 'almanac.sources.sunlit_berry_tart',
+  hearth_pumpkin_stew: 'almanac.sources.hearth_pumpkin_stew',
+  river_trout_medley: 'almanac.sources.river_trout_medley',
+  windmill_honey_loaf: 'almanac.sources.windmill_honey_loaf',
+  blossom_nectar_tea: 'almanac.sources.blossom_nectar_tea',
+  golden_forge_feast: 'almanac.sources.golden_forge_feast',
+  twilight_koi_sashimi: 'almanac.sources.twilight_koi_sashimi',
+  starlight_solstice_cake: 'almanac.sources.starlight_solstice_cake',
 };
 
 const RESOURCE_ZONES: Record<string, readonly ZoneId[]> = {

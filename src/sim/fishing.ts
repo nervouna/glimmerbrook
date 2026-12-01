@@ -7,6 +7,7 @@ import {
   getFishDef,
 } from '../content/fish';
 import { getItemSellPrice } from '../content/items';
+import { getBuffFishingBarBonus } from './buffs';
 import type { SimActionResult, SimEvent } from './events';
 import { getActiveZone, getTile, isBlockedByProp } from './grid';
 import { deliverDropToPlayer, getSelectedItem } from './inventory';
@@ -22,6 +23,7 @@ export const BITE_MAX_WAIT_SEC = 4.8;
 export const BITE_HOOK_WINDOW_SEC = 1.2;
 export const BASIC_CATCH_BAR_HEIGHT = 0.24;
 export const ARTISAN_CATCH_BAR_HEIGHT = 0.312;
+export const MAX_CATCH_BAR_HEIGHT = 0.52;
 export const REEL_INITIAL_PROGRESS = 0.28;
 export const REEL_GAIN_PER_SEC = 0.34;
 export const REEL_DRAIN_PER_SEC = 0.22;
@@ -266,8 +268,9 @@ export function createFishingState(): FishingSessionState {
   };
 }
 
-export function getFishingCatchBarHeight(rodTier: ToolTier): number {
-  return rodTier >= 1 ? ARTISAN_CATCH_BAR_HEIGHT : BASIC_CATCH_BAR_HEIGHT;
+export function getFishingCatchBarHeight(rodTier: ToolTier, buffBonus = 0): number {
+  const base = rodTier >= 1 ? ARTISAN_CATCH_BAR_HEIGHT : BASIC_CATCH_BAR_HEIGHT;
+  return Math.min(MAX_CATCH_BAR_HEIGHT, base + Math.max(0, buffBonus));
 }
 
 export function canCastFishingRod(world: WorldState, targetX: number, targetY: number): boolean {
@@ -411,7 +414,10 @@ export function hookBitingFish(
     return { changed: false, events: [] };
   }
 
-  const barHeight = getFishingCatchBarHeight(world.player.toolTiers.fishingRod);
+  const barHeight = getFishingCatchBarHeight(
+    world.player.toolTiers.fishingRod,
+    getBuffFishingBarBonus(world),
+  );
   state.phase = 'reeling';
   state.phaseElapsed = 0;
   state.barHeight = barHeight;

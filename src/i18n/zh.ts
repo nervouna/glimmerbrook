@@ -64,6 +64,7 @@ export interface Dictionary {
     exitFarmhouse: string;
     inspectTrophy: string;
     warmHearth: string;
+    cookKitchen: string;
     travelTo: string;
     talkTo: string;
     readBulletin: string;
@@ -119,6 +120,7 @@ export interface Dictionary {
     bed: string;
     bedPrompt: string;
     fireplace: string;
+    kitchen: string;
     trophyShelf: string;
     desk: string;
     sleepConfirm: string;
@@ -226,6 +228,50 @@ export interface Dictionary {
   snacks: {
     honey_bun: string;
     berry_tart: string;
+  };
+  dishes: {
+    turnip_broth: string;
+    crispy_potato_cake: string;
+    herb_omelette: string;
+    corn_chowder: string;
+    sunlit_berry_tart: string;
+    hearth_pumpkin_stew: string;
+    river_trout_medley: string;
+    windmill_honey_loaf: string;
+    blossom_nectar_tea: string;
+    golden_forge_feast: string;
+    twilight_koi_sashimi: string;
+    starlight_solstice_cake: string;
+  };
+  kitchen: {
+    title: string;
+    subtitle: string;
+    summaryStats: string;
+    closeBtn: string;
+    cookBtn: string;
+    lockedBtn: string;
+    starterBadge: string;
+    cookedBadge: string;
+    staminaGain: string;
+    unlockHint: string;
+    cookedToast: string;
+    durationHoursShort: string;
+    durationHoursMinsShort: string;
+    durationMinsShort: string;
+    buffs: {
+      speed: string;
+      luck: string;
+      fishing: string;
+      stamina_saver: string;
+      blessing: string;
+    };
+    buffDesc: {
+      speed: string;
+      luck: string;
+      fishing: string;
+      stamina_saver: string;
+      blessing: string;
+    };
   };
   craftables: {
     furnace: string;
@@ -592,6 +638,7 @@ export interface Dictionary {
     shrinePillarAlreadyLit: string;
     invalidShrineOffering: string;
     shrinePillarLit: string;
+    recipeLocked: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -900,6 +947,18 @@ export interface Dictionary {
       golden_mayo: string;
       honey_bun: string;
       berry_tart: string;
+      turnip_broth: string;
+      crispy_potato_cake: string;
+      herb_omelette: string;
+      corn_chowder: string;
+      sunlit_berry_tart: string;
+      hearth_pumpkin_stew: string;
+      river_trout_medley: string;
+      windmill_honey_loaf: string;
+      blossom_nectar_tea: string;
+      golden_forge_feast: string;
+      twilight_koi_sashimi: string;
+      starlight_solstice_cake: string;
       artisanGeneric: string;
     };
   };
@@ -1027,6 +1086,7 @@ export const zh: Dictionary = {
     exitFarmhouse: '走出农舍',
     inspectTrophy: '查看溪谷纪念架',
     warmHearth: '烤烤暖炉',
+    cookKitchen: '使用厨房灶台',
     travelTo: '前往 {item}',
     talkTo: '与 {item} 交谈',
     readBulletin: '查看溪谷公告栏',
@@ -1082,6 +1142,7 @@ export const zh: Dictionary = {
     bed: '木床',
     bedPrompt: '休息并结束今天',
     fireplace: '暖炉',
+    kitchen: '暖炉灶台',
     trophyShelf: '溪谷纪念架',
     desk: '气象年历桌',
     sleepConfirm: '睡到明天清晨',
@@ -1189,6 +1250,50 @@ export const zh: Dictionary = {
   snacks: {
     honey_bun: '蜂蜜小面包',
     berry_tart: '溪谷浆果挞',
+  },
+  dishes: {
+    turnip_broth: '萝卜浓汤',
+    crispy_potato_cake: '香脆土豆饼',
+    herb_omelette: '香草蛋饼',
+    corn_chowder: '甜玉米浓汤',
+    sunlit_berry_tart: '暖阳浆果挞',
+    hearth_pumpkin_stew: '炉火金瓜浓汤',
+    river_trout_medley: '溪畔鳟鱼杂烩',
+    windmill_honey_loaf: '风车蜜香面包',
+    blossom_nectar_tea: '花露蜜茶',
+    golden_forge_feast: '金炉炙烤盛宴',
+    twilight_koi_sashimi: '暮光锦鲤刺身',
+    starlight_solstice_cake: '星光冬至蛋糕',
+  },
+  kitchen: {
+    title: '农舍暖炉厨房',
+    subtitle: '烹制热腾腾的溪谷料理，恢复体力并获得持续增益',
+    summaryStats: '已解锁 {unlocked}/12 · 已烹制 {cooked}/12',
+    closeBtn: '关闭',
+    cookBtn: '下厨烹制',
+    lockedBtn: '未解锁',
+    starterBadge: '初始配方',
+    cookedBadge: '✓ 已烹制',
+    staminaGain: '+{stamina} 体力',
+    unlockHint: '{npc} {hearts}♥ 心之事件解锁',
+    cookedToast: '烹制完成：{dish}！',
+    durationHoursShort: '{hours}h',
+    durationHoursMinsShort: '{hours}h {mins}m',
+    durationMinsShort: '{mins}m',
+    buffs: {
+      speed: '疾步',
+      luck: '星运',
+      fishing: '垂钓',
+      stamina_saver: '省力',
+      blessing: '溪谷祝福',
+    },
+    buffDesc: {
+      speed: '移速 +{pct}%',
+      luck: '星级概率 +{pct}%',
+      fishing: '浮标条 +{pct}%',
+      stamina_saver: '工具消耗 -{amount} 体力',
+      blessing: '移速 +25% · 星运 +20%',
+    },
   },
   craftables: {
     furnace: '石制熔炉',
@@ -1567,6 +1672,7 @@ export const zh: Dictionary = {
     shrinePillarAlreadyLit: '这座灯柱的圣焰已经点亮过啦',
     invalidShrineOffering: '这件物品暂不符合该灯柱的献礼要求',
     shrinePillarLit: '古老灯柱缓缓亮起暖光！',
+    recipeLocked: '该料理配方尚未解锁',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -1925,6 +2031,18 @@ export const zh: Dictionary = {
       golden_mayo: '将金鸡蛋投入蛋黄酱机精制而成。',
       honey_bun: '在米娜杂货铺购得，或在春季樱花野餐会获赠。',
       berry_tart: '在米娜杂货铺购得的暖心浆果点心。',
+      turnip_broth: '农舍暖炉厨房初始料理配方（白萝卜）。',
+      crispy_potato_cake: '农舍暖炉厨房初始料理配方（土豆、农庄鲜鸡蛋）。',
+      herb_omelette: '农舍暖炉厨房初始料理配方（农庄鲜鸡蛋、春莓）。',
+      corn_chowder: '农舍暖炉厨房初始料理配方（甜玉米、手工金麦面粉）。',
+      sunlit_berry_tart: '解锁米娜 2 心事件后在农舍厨房烹制。',
+      hearth_pumpkin_stew: '解锁布拉姆 2 心事件后在农舍厨房烹制。',
+      river_trout_medley: '解锁索拉 2 心事件后在农舍厨房烹制。',
+      windmill_honey_loaf: '解锁奥伦爷爷 2 心事件后在农舍厨房烹制。',
+      blossom_nectar_tea: '解锁米娜 4 心事件后在农舍厨房烹制。',
+      golden_forge_feast: '解锁布拉姆 4 心事件后在农舍厨房烹制。',
+      twilight_koi_sashimi: '解锁索拉 4 心事件后在农舍厨房烹制。',
+      starlight_solstice_cake: '解锁奥伦爷爷 4 心事件后在农舍厨房烹制。',
       artisanGeneric: '通过农庄加工设施、鸡舍或杂货铺获得。',
     },
   },

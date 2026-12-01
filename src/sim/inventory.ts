@@ -1,4 +1,5 @@
 import { getItemDef } from '../content/items';
+import { applyBuffFromItem } from './buffs';
 import type { SimActionResult, SimEvent } from './events';
 import type { ItemStack, PlayerState, Quality, WorldState } from './state';
 
@@ -126,6 +127,11 @@ export function eatSelectedItem(world: WorldState): SimActionResult {
     return { changed: false, events: [], toastKey: 'toasts.cannotEat' };
   }
 
+  const grantsBuff = typeof def?.buffKind === 'string';
+  if (world.player.stamina >= world.player.maxStamina && !grantsBuff) {
+    return { changed: false, events: [], toastKey: 'toasts.staminaFull' };
+  }
+
   const consumed = consumeSelectedItem(world, 1);
   if (!consumed.changed) {
     return { changed: false, events: [] };
@@ -135,16 +141,22 @@ export function eatSelectedItem(world: WorldState): SimActionResult {
   world.player.stamina = Math.min(world.player.maxStamina, prevStamina + staminaGain);
   const actualRestored = world.player.stamina - prevStamina;
 
+  const events: SimEvent[] = [
+    {
+      type: 'PLAYER_ATE',
+      itemId: selected.itemId,
+      staminaRestored: actualRestored,
+      stamina: world.player.stamina,
+    },
+  ];
+  const buffEvent = applyBuffFromItem(world, selected.itemId);
+  if (buffEvent) {
+    events.push(buffEvent);
+  }
+
   return {
     changed: true,
-    events: [
-      {
-        type: 'PLAYER_ATE',
-        itemId: selected.itemId,
-        staminaRestored: actualRestored,
-        stamina: world.player.stamina,
-      },
-    ],
+    events,
   };
 }
 

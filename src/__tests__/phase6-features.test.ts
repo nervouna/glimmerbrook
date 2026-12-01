@@ -239,8 +239,8 @@ describe('Phase 6: 4-Category Almanac completeness, CameraRig swoop, and QA pres
     expect(ALMANAC_BY_CATEGORY.crops).toHaveLength(14);
     expect(ALMANAC_BY_CATEGORY.fish).toHaveLength(8);
     expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(17);
-    expect(ALMANAC_BY_CATEGORY.artisan_farm).toHaveLength(12);
-    expect(ALMANAC_ENTRIES).toHaveLength(51);
+    expect(ALMANAC_BY_CATEGORY.artisan_farm).toHaveLength(24);
+    expect(ALMANAC_ENTRIES).toHaveLength(63);
 
     const uniqueIds = new Set(ALMANAC_ENTRIES.map((e) => e.id));
     expect(uniqueIds.size).toBe(ALMANAC_ENTRIES.length);
@@ -276,10 +276,10 @@ describe('Phase 6: 4-Category Almanac completeness, CameraRig swoop, and QA pres
       ['turnip', 'rainbow_trout', 'wood', 'egg', 'tool_hoe'],
       ['turnip', 'egg'],
     );
-    expect(summary.total).toBe(51);
+    expect(summary.total).toBe(63);
     expect(summary.discovered).toBe(4);
     expect(summary.starCount).toBe(2);
-    expect(summary.percent).toBe(Math.round((4 / 51) * 100));
+    expect(summary.percent).toBe(Math.round((4 / 63) * 100));
     expect(summary.byCategory.crops.discovered).toBe(1);
     expect(summary.byCategory.fish.discovered).toBe(1);
     expect(summary.byCategory.forage_minerals.discovered).toBe(1);

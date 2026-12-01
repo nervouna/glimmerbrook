@@ -176,6 +176,7 @@ export type ZoneLayoutPropKind =
   | 'tree_groves'
   | 'farmhouse_bed'
   | 'farmhouse_fireplace'
+  | 'farmhouse_kitchen'
   | 'farmhouse_trophy_shelf'
   | 'farmhouse_desk'
   | 'interior_wall'
@@ -300,6 +301,15 @@ export interface WorldDrop {
   quality: Quality;
 }
 
+export type BuffKind = 'speed' | 'luck' | 'fishing' | 'stamina_saver' | 'blessing';
+
+export interface ActiveBuff {
+  kind: BuffKind;
+  sourceItemId: string;
+  potency: number;
+  expiresAtTotalMinutes: number;
+}
+
 export interface WorldState {
   seed: number;
   calendar: CalendarState;
@@ -326,6 +336,8 @@ export interface WorldState {
   participatedFestivals: string[];
   seenHeartEvents: string[];
   unlockedRecipes: string[];
+  cookedRecipes: string[];
+  activeBuffs: ActiveBuff[];
   pendingUpgrade?: PendingToolUpgrade;
 }
 
