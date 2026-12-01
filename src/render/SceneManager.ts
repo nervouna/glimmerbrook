@@ -481,6 +481,12 @@ export class SceneManager {
     this.pipeline.invalidateShadowMap();
   }
 
+  triggerFestivalLanterns(durationSec = 14.0): void {
+    const safeSec = Number.isFinite(durationSec) ? Math.max(0, durationSec) : 14.0;
+    this.lanternBurstRemainingSec = Math.max(this.lanternBurstRemainingSec, safeSec);
+    this.skyLanternFX.setActive(true);
+  }
+
   handleSimEvents(events: readonly SimEvent[], world: WorldState): void {
     if (events.length === 0) {
       return;
@@ -573,7 +579,7 @@ export class SceneManager {
           break;
         case 'FESTIVAL_COMPLETED':
           if (ev.festivalId === 'lantern_night') {
-            this.lanternBurstRemainingSec = 14.0;
+            this.triggerFestivalLanterns(14.0);
           }
           queueFanfare('restoration');
           break;

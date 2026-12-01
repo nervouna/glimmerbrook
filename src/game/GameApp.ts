@@ -52,6 +52,9 @@ import type { SimActionResult, SimEvent } from '../sim/events';
 import { harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
 import {
   type FestivalParticipationResult,
+  completeBlossomPicnicMinigame,
+  completeFireflyDerbyMinigame,
+  completeLanternNightMinigame,
   getActiveFestival,
   getActiveFestivalInZone,
   hasParticipatedInFestival,
@@ -59,6 +62,7 @@ import {
   releaseWinterWishLantern,
   submitFireflyDerbyFish,
   submitHarvestTastingEntry,
+  submitHarvestTastingPlatter,
 } from '../sim/festivals';
 import {
   BASIC_CATCH_BAR_HEIGHT,
@@ -165,6 +169,7 @@ import {
   type ChestModalTarget,
   type ContextualPromptState,
   type DialogueSnapshot,
+  type FestivalAudioCue,
   type JournalTabKind,
   type ShopModalKind,
   gameStore,
@@ -699,6 +704,7 @@ export class GameApp {
       this.world.player.inventory = createStarterInventory();
       addItemToInventory(this.world.player.inventory, 'golden_pumpkin', 1, 1);
       addItemToInventory(this.world.player.inventory, 'artisan_jam', 1, 0);
+      addItemToInventory(this.world.player.inventory, 'turnip_broth', 1, 0);
       addItemToInventory(this.world.player.inventory, 'sweet_yam', 1, 0);
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
@@ -1127,6 +1133,28 @@ export class GameApp {
         const res = releaseWinterWishLantern(this.world, wishId);
         this.handleFestivalActionResult(res);
       },
+      completeFestivalPicnicMinigame: (score) => {
+        const res = completeBlossomPicnicMinigame(this.world, score);
+        this.handleFestivalActionResult(res);
+      },
+      completeFestivalDerbyMinigame: (totalScore) => {
+        const res = completeFireflyDerbyMinigame(this.world, totalScore);
+        this.handleFestivalActionResult(res);
+      },
+      submitFestivalHarvestPlatter: (slotIndices) => {
+        const res = submitHarvestTastingPlatter(this.world, slotIndices);
+        if (res.changed && (res.tier === 'gold' || res.tier === 'silver' || res.tier === 'bronze')) {
+          this.sceneManager.foleySynth.playFestivalJudgeVerdict(res.tier);
+        } else {
+          this.sceneManager.foleySynth.playUiClick();
+        }
+        this.handleFestivalActionResult(res);
+      },
+      completeFestivalLanternMinigame: (wishId, harmonyScore) => {
+        const res = completeLanternNightMinigame(this.world, wishId, harmonyScore);
+        this.handleFestivalActionResult(res);
+      },
+      playFestivalAudioCue: (cue) => this.playFestivalAudioCue(cue),
       toggleMute: () => this.toggleMute(),
       setMasterVolume: (value) => {
         this.sceneManager.audioEngine.setMasterVolume(value);
@@ -2490,9 +2518,26 @@ export class GameApp {
 
   private handleFestivalActionResult(res: FestivalParticipationResult): void {
     if (res.changed) {
+      if (res.festivalId === 'lantern_night') {
+        this.sceneManager.triggerFestivalLanterns(14.0);
+      }
       gameStore.getState().setFestivalModal(true, res);
     }
     this.applySimResult(res);
+  }
+
+  private playFestivalAudioCue(cue: FestivalAudioCue): void {
+    void this.sceneManager.audioEngine.unlock();
+    const foley = this.sceneManager.foleySynth;
+    if (cue.kind === 'petal_catch') {
+      foley.playFestivalPetalCatch(cue.itemKind);
+    } else if (cue.kind === 'derby_cast') {
+      foley.playFestivalDerbyCast(cue.caught);
+    } else if (cue.kind === 'judge_verdict') {
+      foley.playFestivalJudgeVerdict(cue.tier);
+    } else if (cue.kind === 'lantern_release') {
+      foley.playFestivalLanternRelease(cue.rating);
+    }
   }
 
   private swapInventorySlots(fromIndex: number, toIndex: number): void {

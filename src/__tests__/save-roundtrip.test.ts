@@ -180,4 +180,29 @@ describe('save serialization, validation, and round-trips', () => {
     expect(migrated.world.activeBuffs).toEqual([]);
     expect(migrated.world.cookedRecipes).toEqual([]);
   });
+
+  it('round-trips festivalBestScores and defaults missing festivalBestScores in legacy saves to {}', () => {
+    const world = createInitialWorldState(717);
+    world.festivalBestScores = {
+      blossom_picnic: 260,
+      firefly_derby: 245,
+      harvest_tasting: 390,
+      lantern_night: 280,
+    };
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T18:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.festivalBestScores).toEqual(world.festivalBestScores);
+    expect(restored.world).toEqual(world);
+
+    const legacyParsed = JSON.parse(raw) as {
+      world: Record<string, unknown>;
+    };
+    delete legacyParsed.world.festivalBestScores;
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.festivalBestScores).toEqual({});
+
+    legacyParsed.world.festivalBestScores = { blossom_picnic: -10 };
+    expect(() => deserializeSave(JSON.stringify(legacyParsed))).toThrow(SaveValidationError);
+  });
 });

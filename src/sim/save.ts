@@ -441,6 +441,21 @@ function validateStringArray(rawValue: unknown, fieldLabel: string): string[] {
   );
 }
 
+function validateFestivalBestScores(rawValue: unknown): Record<string, number> {
+  if (rawValue === undefined) {
+    return {};
+  }
+  if (!isPlainObject(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.festivalBestScores');
+  }
+  const result: Record<string, number> = {};
+  for (const [key, value] of Object.entries(rawValue)) {
+    const safeKey = assertNonEmptyString(key, 'festivalBestScores key');
+    result[safeKey] = assertIntInRange(value, 0, 1000000, `festivalBestScores.${safeKey}`);
+  }
+  return result;
+}
+
 function validateActiveBuffs(rawBuffs: unknown): ActiveBuff[] {
   if (rawBuffs === undefined) {
     return [];
@@ -752,6 +767,7 @@ function validateWorldState(raw: unknown): WorldState {
     raw.participatedFestivals,
     'participatedFestivals',
   );
+  const festivalBestScores = validateFestivalBestScores(raw.festivalBestScores);
   const seenHeartEvents = validateStringArray(raw.seenHeartEvents, 'seenHeartEvents');
   const unlockedRecipes = validateStringArray(raw.unlockedRecipes, 'unlockedRecipes');
   const cookedRecipes = validateStringArray(raw.cookedRecipes, 'cookedRecipes');
@@ -801,6 +817,7 @@ function validateWorldState(raw: unknown): WorldState {
     windmill,
     shrineOfferings,
     participatedFestivals,
+    festivalBestScores,
     seenHeartEvents,
     unlockedRecipes,
     cookedRecipes,

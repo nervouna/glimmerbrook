@@ -804,6 +804,43 @@ export interface Dictionary {
     noFishHint: string;
     noHarvestHint: string;
     submitBtn: string;
+    bestScoreBadge: string;
+    newBestBadge: string;
+    diversityBonusLabel: string;
+    starBonusLabel: string;
+    judgeVerdictsTitle: string;
+    minigames: {
+      petalStartBtn: string;
+      petalControlsHint: string;
+      petalLegendPink: string;
+      petalLegendGold: string;
+      petalLegendTwig: string;
+      petalTimeLeft: string;
+      petalLaneLabel: string;
+      derbyTabLive: string;
+      derbyTabFish: string;
+      derbyStartBtn: string;
+      derbyControlsHint: string;
+      derbyRoundLabel: string;
+      derbyHoldBtn: string;
+      derbyCastCaught: string;
+      derbyCastMissed: string;
+      platterTitle: string;
+      platterHint: string;
+      platterSlotEmpty: string;
+      platterSubmitBtn: string;
+      platterCatCrop: string;
+      platterCatArtisan: string;
+      platterCatDish: string;
+      platterProjectedScore: string;
+      lanternStartBtn: string;
+      lanternControlsHint: string;
+      lanternReleaseBtn: string;
+      lanternCountLabel: string;
+      lanternPerfect: string;
+      lanternWarm: string;
+      lanternGentle: string;
+    };
     tiers: {
       gold: string;
       silver: string;
@@ -845,6 +882,10 @@ export interface Dictionary {
       activityDesc: string;
       openBtn: string;
       completedToast: string;
+      quotes: Record<
+        'mina' | 'bram' | 'sora' | 'oren',
+        { synergy: string; gold: string; silver: string; bronze: string }
+      >;
     };
     lantern_night: {
       name: string;
@@ -1852,8 +1893,45 @@ export const zh: Dictionary = {
     goldReward: '+{gold} 金币',
     scoreLabel: '评分 {score}',
     noFishHint: '背包里还没有鱼获，去旁边装饰一新的栈桥抛竿试试手气吧！',
-    noHarvestHint: '背包里还没有农作物或加工品，带上一份田园佳品再来展台品鉴吧。',
+    noHarvestHint: '背包里还没有农作物、加工品或料理，带上一份田园佳品再来展台品鉴吧。',
     submitBtn: '提交参赛',
+    bestScoreBadge: '最佳成绩 {score}',
+    newBestBadge: '新纪录！',
+    diversityBonusLabel: '风味协同 +{bonus}',
+    starBonusLabel: '星级加成 +{bonus}',
+    judgeVerdictsTitle: '乡邻品鉴评语',
+    minigames: {
+      petalStartBtn: '开始接花瓣 (18秒)',
+      petalControlsHint: 'A / D 或 ← / → 切换花道 · 也可直接点击花道',
+      petalLegendPink: '粉樱 +15',
+      petalLegendGold: '金蕊 +35',
+      petalLegendTwig: '枯枝 -15',
+      petalTimeLeft: '剩余 {sec}s',
+      petalLaneLabel: '花道 {lane}',
+      derbyTabLive: '现场萤火拉锯赛',
+      derbyTabFish: '提交背包鱼获',
+      derbyStartBtn: '开始 3 轮萤火甩竿',
+      derbyControlsHint: '按住空格或长按按钮抬升浮标，将鱼影稳在绿区内',
+      derbyRoundLabel: '第 {round} / {total} 竿',
+      derbyHoldBtn: '按住收线 (Space)',
+      derbyCastCaught: '第{round}竿 +{score}',
+      derbyCastMissed: '第{round}竿 脱钩',
+      platterTitle: '3 格丰收品鉴拼盘',
+      platterHint: '选择 1–3 件农作物、手工加工或厨房料理；三类齐聚额外获 +95 协同加成！',
+      platterSlotEmpty: '空盘位',
+      platterSubmitBtn: '呈上品鉴拼盘',
+      platterCatCrop: '农作物',
+      platterCatArtisan: '手工加工',
+      platterCatDish: '暖炉料理',
+      platterProjectedScore: '预计总分 {score}',
+      lanternStartBtn: '点燃 5 盏祈愿天灯',
+      lanternControlsHint: '当呼吸光环聚拢进金色甜区时按空格或点击放飞（共 5 盏）',
+      lanternReleaseBtn: '放飞天灯 (Space)',
+      lanternCountLabel: '天灯 {done} / {total}',
+      lanternPerfect: '完美共鸣 +60',
+      lanternWarm: '温润放飞 +35',
+      lanternGentle: '轻柔升空 +15',
+    },
     tiers: {
       gold: '金奖桂冠',
       silver: '银奖佳作',
@@ -1907,6 +1985,32 @@ export const zh: Dictionary = {
       activityDesc: '放上一份农作物或手工加工品参与评鉴（240 分及以上金绶带 600 金币，110 分及以上银绶带 300 金币，其余获温馨鼓励奖 120 金币）。',
       openBtn: '摆上丰收展品',
       completedToast: '秋收品鉴会圆满落幕，收获了乡邻们真诚的赞赏！',
+      quotes: {
+        mina: {
+          synergy: '「鲜果、手作与热腾腾的料理同桌呼应，把整座山谷的四季都端上来了！」',
+          gold: '「香气和色泽都无可挑剔，光看这盘成色我就想立刻记进笔记里！」',
+          silver: '「选材清爽又讲究，能尝出悉心照料田垄的心意呢。」',
+          bronze: '「淳朴真挚的秋收味道，简单吃上一口也很满足。」',
+        },
+        bram: {
+          synergy: '「有菜有酿还有刚出锅的主食——这才是实打实的丰收硬席！」',
+          gold: '「分量足、火候透，一口下去全身都暖呼呼的，金绶带当之无愧！」',
+          silver: '「滋味扎实耐吃，干完一整天农活能碰上这盘菜就值了。」',
+          bronze: '「质朴实在的农家风味，下回再添一道好菜就更厉害啦。」',
+        },
+        sora: {
+          synergy: '「金黄、琥珀与炽红在木盘上层次分明，光影和香气简直是一首诗。」',
+          gold: '「色彩搭配像晚霞一样饱满，让人先用眼睛就醉了三分。」',
+          silver: '「摆盘很有呼吸感，带着淡淡的秋日河风香气。」',
+          bronze: '「质朴自然的小品，很符合午后广场的慵懒光线。」',
+        },
+        oren: {
+          synergy: '「老一辈总说『一田二酿三灶火』，今天能在溪谷再见这般全席，真是圆满了！」',
+          gold: '「久违的溪谷盛景滋味啊……每一口都让人想起山谷最兴旺的年景。」',
+          silver: '「火候与收成都拿捏得稳稳当当，年轻农夫越来越有大厨风范啦。」',
+          bronze: '「心意到了，广场上每位乡邻都替你的收成高兴哩。」',
+        },
+      },
     },
     lantern_night: {
       name: '微光天灯夜',

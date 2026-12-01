@@ -136,6 +136,9 @@ export class QAHarness implements QAHarnessBridge {
     if (parsed.paused !== undefined) {
       this.setPaused(parsed.paused);
     }
+    if (parsed.festivalModal) {
+      this.openFestivalModal();
+    }
     this.stepFrames(1);
     return parsed;
   }

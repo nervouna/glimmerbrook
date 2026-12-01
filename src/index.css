@@ -3285,9 +3285,407 @@ body,
   color: #4f3222;
 }
 
+.glimmer-festival-derby-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-minigame-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid #8a5632;
+  background-color: #fffaf0;
+}
+
+.glimmer-minigame-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-minigame-stat-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-minigame-timer-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  border: 1px solid #8a5632;
+  background-color: #efe4cf;
+  overflow: hidden;
+}
+
+.glimmer-minigame-timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffb84d 0%, #f4a8b8 100%);
+  transition: width 60ms linear;
+}
+
+.glimmer-minigame-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-petal-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-petal-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid #a86a3d;
+}
+
+.glimmer-petal-chip.is-pink {
+  background-color: #fde3ea;
+  color: #7c2b43;
+}
+
+.glimmer-petal-chip.is-gold {
+  background-color: #fff1c2;
+  color: #6e442c;
+}
+
+.glimmer-petal-chip.is-twig {
+  background-color: #eadfd3;
+  color: #4f3222;
+}
+
+.glimmer-petal-stage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.glimmer-petal-lane {
+  position: relative;
+  height: 176px;
+  border-radius: 8px;
+  border: 2px solid #c99d6e;
+  background: linear-gradient(180deg, #fff5f8 0%, #f5ead6 100%);
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+}
+
+.glimmer-petal-lane.is-active {
+  border-color: #d8943a;
+  background: linear-gradient(180deg, #ffedf3 0%, #ffe6b8 100%);
+  box-shadow: inset 0 0 0 2px #ffb84d;
+}
+
+.glimmer-petal-token {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 20px;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.glimmer-petal-token.is-pink_petal {
+  color: #e47194;
+}
+
+.glimmer-petal-token.is-golden_blossom {
+  color: #e0981f;
+}
+
+.glimmer-petal-basket {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  font-size: 26px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.glimmer-derby-casts-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-ingredient-chip.is-current {
+  border-color: #d8943a;
+  background-color: #fff4d2;
+  color: #4f3222;
+}
+
+.glimmer-derby-stage {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.glimmer-derby-water-track {
+  position: relative;
+  width: 44px;
+  height: 168px;
+  border-radius: 7px;
+  border: 2px solid #3c4b62;
+  background: linear-gradient(180deg, #1b3149 0%, #2a5374 100%);
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.glimmer-derby-catch-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 4px;
+  border: 1.5px solid #d5f3b6;
+  background-color: rgba(114, 198, 92, 0.72);
+}
+
+.glimmer-derby-fish-target {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.glimmer-derby-progress-track {
+  position: relative;
+  width: 14px;
+  height: 168px;
+  border-radius: 6px;
+  border: 2px solid #6e442c;
+  background-color: #efe4cf;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.glimmer-derby-progress-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #ffb84d 0%, #629c44 100%);
+}
+
+.glimmer-derby-controls-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+}
+
+.glimmer-primary-btn.is-holding {
+  transform: translateY(1px);
+  filter: brightness(1.06);
+}
+
+.glimmer-platter-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.glimmer-platter-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 76px;
+  padding: 6px;
+  border-radius: 7px;
+  border: 1.5px dashed #a86a3d;
+  background-color: #f7eedb;
+  color: #2c221c;
+  cursor: default;
+}
+
+.glimmer-platter-slot.is-filled {
+  border-style: solid;
+  border-color: #d8943a;
+  background-color: #fff6dc;
+  cursor: pointer;
+}
+
+.glimmer-platter-slot-name {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.glimmer-platter-synergy-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-shop-row.is-selected {
+  border-color: #d8943a;
+  background-color: #fff4d2;
+}
+
+.glimmer-lantern-sky-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.glimmer-lantern-pip {
+  font-size: 20px;
+  opacity: 0.35;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.glimmer-lantern-pip.is-lit {
+  opacity: 1;
+  transform: translateY(-3px);
+}
+
+.glimmer-lantern-ember-stage {
+  position: relative;
+  height: 112px;
+  border-radius: 8px;
+  border: 2px solid #493852;
+  background: radial-gradient(circle at 50% 55%, #3b2d4d 0%, #1c192b 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.glimmer-lantern-ember-ring-target {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 206, 110, 0.72);
+  pointer-events: none;
+}
+
+.glimmer-lantern-ember-ring-pulse {
+  position: absolute;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 3px solid #ffb84d;
+  box-shadow: 0 0 12px rgba(255, 184, 77, 0.45);
+  pointer-events: none;
+}
+
+.glimmer-lantern-ember-core {
+  font-size: 24px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.glimmer-lantern-pulse-bar {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  border: 1.5px solid #6e442c;
+  background-color: #efe4cf;
+  overflow: hidden;
+}
+
+.glimmer-lantern-warm-zone {
+  position: absolute;
+  left: 30%;
+  width: 40%;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(255, 184, 77, 0.35);
+}
+
+.glimmer-lantern-perfect-zone {
+  position: absolute;
+  left: 42%;
+  width: 16%;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(255, 184, 77, 0.85);
+}
+
+.glimmer-lantern-pulse-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background-color: #4f3222;
+}
+
+.glimmer-festival-judge-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed #c99d6e;
+  font-size: 12px;
+}
+
+.glimmer-festival-quotes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.glimmer-festival-quote-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #d2b68a;
+  background-color: #fffaf0;
+}
+
+.glimmer-festival-quote-portrait {
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1px solid #8a5632;
+  image-rendering: pixelated;
+}
+
+.glimmer-festival-quote-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 @media (max-width: 680px) {
   .glimmer-festival-villagers,
   .glimmer-festival-wish-grid,
+  .glimmer-festival-quotes-grid,
   .glimmer-almanac-body {
     grid-template-columns: 1fr;
   }

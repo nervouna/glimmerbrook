@@ -632,6 +632,79 @@ export class FoleySynth {
     });
   }
 
+  playFestivalPetalCatch(kind: 'pink_petal' | 'golden_blossom' | 'twig'): void {
+    this.lastPlayedSound = `festival_petal_${kind}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    if (kind === 'golden_blossom') {
+      this.triggerTone(ctx, dest, now, 0.16, 'sine', 880, 1174.66, 0.13);
+      this.triggerTone(ctx, dest, now + 0.05, 0.2, 'triangle', 1318.51, 1567.98, 0.08);
+    } else if (kind === 'pink_petal') {
+      this.triggerTone(ctx, dest, now, 0.13, 'sine', 659.25, 783.99, 0.11);
+    } else {
+      this.triggerTone(ctx, dest, now, 0.12, 'triangle', 190, 96, 0.13);
+      this.triggerNoiseBurst(ctx, dest, now, 0.07, 'lowpass', 620, 1.0, 0.09);
+    }
+  }
+
+  playFestivalDerbyCast(caught: boolean): void {
+    this.lastPlayedSound = caught ? 'festival_derby_catch' : 'festival_derby_slip';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    if (caught) {
+      this.triggerTone(ctx, dest, now, 0.14, 'sine', 587.33, 880, 0.12);
+      this.triggerTone(ctx, dest, now + 0.06, 0.18, 'triangle', 1046.5, 1174.66, 0.08);
+    } else {
+      this.triggerNoiseBurst(ctx, dest, now, 0.12, 'bandpass', 780, 1.2, 0.1);
+      this.triggerTone(ctx, dest, now, 0.14, 'sine', 340, 210, 0.09);
+    }
+  }
+
+  playFestivalJudgeVerdict(tier: 'gold' | 'silver' | 'bronze'): void {
+    this.lastPlayedSound = `festival_judge_${tier}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes =
+      tier === 'gold'
+        ? [587.33, 739.99, 880, 1174.66]
+        : tier === 'silver'
+          ? [523.25, 659.25, 783.99]
+          : [440, 523.25];
+    notes.forEach((freq, idx) => {
+      this.triggerTone(ctx, dest, now + idx * 0.07, 0.24, 'sine', freq, freq, 0.11);
+    });
+  }
+
+  playFestivalLanternRelease(rating: 'perfect' | 'warm' | 'gentle'): void {
+    this.lastPlayedSound = `festival_lantern_${rating}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    if (rating === 'perfect') {
+      this.triggerTone(ctx, dest, now, 0.24, 'sine', 783.99, 1046.5, 0.12);
+      this.triggerTone(ctx, dest, now + 0.06, 0.28, 'triangle', 1318.51, 1567.98, 0.065);
+    } else if (rating === 'warm') {
+      this.triggerTone(ctx, dest, now, 0.2, 'sine', 587.33, 783.99, 0.11);
+    } else {
+      this.triggerTone(ctx, dest, now, 0.18, 'sine', 440, 523.25, 0.09);
+    }
+  }
+
   playCookWarmth(): void {
     this.lastPlayedSound = 'cook_warmth';
     const ctx = this.engine.getContext();
