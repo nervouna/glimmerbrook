@@ -1039,6 +1039,177 @@ const FORAGE_SPECS: Record<string, PixelIconSpec> = {
   },
 };
 
+const FISH_SPECS: Record<string, PixelIconSpec> = {
+  brook_minnow: {
+    palette: { k: INK, l: '#5ec2c6', m: '#3e7338', b: '#efe4cf', d: '#215375' },
+    rows: [
+      '................',
+      '................',
+      '................',
+      '......kkkk......',
+      '....kkllllkk....',
+      '...kllmmmmmmk.kk',
+      '..klkmmmmmmmkkdk',
+      '.klllmmmmmmmkddk',
+      '.kbbbmmmmmmmkddk',
+      '..kbbbbbbbbkkdk.',
+      '...kkbbbbkk..kk.',
+      '.....kkkk.......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  silver_carp: {
+    palette: { k: INK, l: '#eef5fa', m: '#cfd4dc', d: '#8c8f96', b: '#efe4cf', r: '#b84a39' },
+    rows: [
+      '................',
+      '.......kkkk.....',
+      '......kddddk....',
+      '....kkllllllkk..',
+      '...kllmmmmmmmlk.',
+      '..klkmmmmmmmmkk.',
+      '.klllmmmmmmmkrrk',
+      '.kbbbmmmmmmmkrrk',
+      '.kbbbbddddddkrrk',
+      '..kbbbbbbbbkkrrk',
+      '...kkbbbbkk..kk.',
+      '.....kkkk.......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  rainbow_trout: {
+    palette: { k: INK, g: '#629c44', b: '#368ba8', p: '#f4a8b8', w: '#efe4cf', d: '#215375' },
+    rows: [
+      '................',
+      '.......kkk......',
+      '......kgggk.....',
+      '....kkbbbbdkk...',
+      '...kbbggbbbddk..',
+      '..kbkppppppppkk.',
+      '.kbbppppppppkddk',
+      '.kwwppppppppkddk',
+      '..kwwwwwwwwwkddk',
+      '...kkwwwwwkk.kk.',
+      '.....kkkkk......',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  sun_perch: {
+    palette: { k: INK, y: '#f2c144', l: '#ffe47a', o: '#ff7b3b', d: '#a86a3d', b: '#efe4cf' },
+    rows: [
+      '................',
+      '.....kk.kk.kk...',
+      '....kookyooky...',
+      '....kllllllllk..',
+      '..kklydyydyydkk.',
+      '.klklydyydyydkok',
+      '.kllyyyyyyyyykok',
+      '.kbbbydyydyydkok',
+      '..kbbddddddddkk.',
+      '...kkbbbbbbkk...',
+      '.....kkkkkk.....',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  autumn_salmon: {
+    palette: { k: INK, r: '#c44d34', o: '#d8943a', s: '#485468', p: '#f4a8b8', w: '#efe4cf' },
+    rows: [
+      '................',
+      '......kkkk......',
+      '.....kssssk.....',
+      '...kksssssskk...',
+      '..kssrrrrrrrrkk.',
+      '.kskrooorrrrokkk',
+      '.kppoorrrrrrosk.',
+      '.kwwrrrrrrrrssk.',
+      '..kwwwwwwwrrksk.',
+      '...kkwwwkk..kkk.',
+      '.....kkk........',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  moonlit_catfish: {
+    palette: { k: INK, d: '#485468', v: '#56487a', l: '#8cc6dc', y: '#f2c144', s: '#1f2747' },
+    rows: [
+      '................',
+      '................',
+      '.....kkkkkk.....',
+      '...kkvvvvvvkk...',
+      '..kvyvvvvvvvvk..',
+      '.kdvvvvvddddvkk.',
+      'kkdvvvddddddklsk',
+      '.kldddddddddklsk',
+      'kkllllllllllklsk',
+      '..kkllllllkk.kk.',
+      '....kkkkkk......',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  raindrop_koi: {
+    palette: { k: INK, w: '#fffaf0', r: '#c44d34', g: '#ffb84d', b: '#5ec2c6' },
+    rows: [
+      '................',
+      '......kkkk......',
+      '.....kggggk.....',
+      '...kkwwrrwwkk...',
+      '..kwrwwrrwwwwk..',
+      '.kwkwwrrrrwwrkk.',
+      '.kwwwwrrrrrrkwwk',
+      '.kbbwwwwwwwwkrrk',
+      '..kbbwwrrwwgkggk',
+      '...kkbbbbkk.kwk.',
+      '.....kkkk....k..',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  glimmer_sturgeon: {
+    palette: { k: INK, d: '#215375', m: '#368ba8', l: '#5ec2c6', g: '#e8ff7a', y: '#f2c144' },
+    rows: [
+      '................',
+      '......kkk.......',
+      '.....klllk......',
+      '...kkddgddkkk...',
+      '..kddgmmmgmmdk..',
+      '.kdkmmmgmmmgmkk.',
+      '.kllmmmmmmmmkddk',
+      '.kllmmmyymmmkggk',
+      '..kllmmmmmmmkddk',
+      '...kkllllllkk.kk',
+      '.....kkkkkk.....',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+};
+
 const FALLBACK_SPEC: PixelIconSpec = {
   palette: { k: INK, s: '#efe4cf', t: '#dec28c' },
   rows: [
@@ -1074,6 +1245,8 @@ function resolveIconSpec(itemId: string, toolTier: ToolTier = 0): PixelIconSpec 
   if (resource) return resource;
   const forage = FORAGE_SPECS[itemId];
   if (forage) return forage;
+  const fish = FISH_SPECS[itemId];
+  if (fish) return fish;
   return FALLBACK_SPEC;
 }
 
@@ -1135,5 +1308,6 @@ export function hasDedicatedItemIcon(itemId: string): boolean {
   if (itemId in CROP_SPECS) return true;
   if (itemId in RESOURCE_SPECS) return true;
   if (itemId in FORAGE_SPECS) return true;
+  if (itemId in FISH_SPECS) return true;
   return false;
 }

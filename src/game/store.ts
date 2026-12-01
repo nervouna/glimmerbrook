@@ -1,6 +1,9 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
+import type { FishId } from '../content/fish';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
+import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
+import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, createStarterInventory } from '../sim/inventory';
 import type {
   ItemStack,
@@ -34,6 +37,22 @@ export interface ContextualPromptState {
   itemKey?: string;
 }
 
+export interface FishingOverlaySnapshot {
+  phase: FishingPhase;
+  castPower: number;
+  hookedFishId: FishId | null;
+  fishPos: number;
+  barPos: number;
+  barHeight: number;
+  progress: number;
+  perfectCatch: boolean;
+  caughtFishId: FishId | null;
+  caughtQuality: 0 | 1;
+  caughtPerfect: boolean;
+  caughtSellPrice: number;
+  escapeReason: FishingEscapeReason | null;
+}
+
 export interface GameUIActions {
   selectHotbarSlot: (slotIndex: number) => void;
   togglePauseModal: () => void;
@@ -46,6 +65,7 @@ export interface GameUIActions {
   beginNewDay: () => Promise<void>;
   dismissObjective: () => void;
   dismissMorningNote: () => void;
+  dismissFishingCatch: () => void;
   toggleMute: () => void;
   setMasterVolume: (value: number) => void;
   setMusicVolume: (value: number) => void;
@@ -91,6 +111,9 @@ export interface GameUIState {
   dayEndSummary: ShippingSummary | null;
   dayEndPassedOut: boolean;
 
+  fishing: FishingOverlaySnapshot;
+  playerScreenPos: { x: number; y: number };
+
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
 
@@ -116,6 +139,10 @@ export interface GameUIState {
   setWorldMapOpen: (open: boolean) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
+  syncFishing: (
+    snapshot: FishingOverlaySnapshot,
+    playerScreenPos: { x: number; y: number },
+  ) => void;
   setAudioState: (audio: {
     muted?: boolean;
     masterVolume?: number;
@@ -163,6 +190,46 @@ function arePromptsEqual(
   return a.actionKey === b.actionKey && a.itemKey === b.itemKey;
 }
 
+function createIdleFishingSnapshot(): FishingOverlaySnapshot {
+  return {
+    phase: 'idle',
+    castPower: 0,
+    hookedFishId: null,
+    fishPos: 0.45,
+    barPos: 0.25,
+    barHeight: BASIC_CATCH_BAR_HEIGHT,
+    progress: REEL_INITIAL_PROGRESS,
+    perfectCatch: true,
+    caughtFishId: null,
+    caughtQuality: 0,
+    caughtPerfect: false,
+    caughtSellPrice: 0,
+    escapeReason: null,
+  };
+}
+
+function areFishingSnapshotsEqual(
+  a: FishingOverlaySnapshot,
+  b: FishingOverlaySnapshot,
+): boolean {
+  if (a.phase === 'idle' && b.phase === 'idle') return true;
+  return (
+    a.phase === b.phase &&
+    Math.abs(a.castPower - b.castPower) < 0.002 &&
+    a.hookedFishId === b.hookedFishId &&
+    Math.abs(a.fishPos - b.fishPos) < 0.002 &&
+    Math.abs(a.barPos - b.barPos) < 0.002 &&
+    Math.abs(a.barHeight - b.barHeight) < 0.001 &&
+    Math.abs(a.progress - b.progress) < 0.002 &&
+    a.perfectCatch === b.perfectCatch &&
+    a.caughtFishId === b.caughtFishId &&
+    a.caughtQuality === b.caughtQuality &&
+    a.caughtPerfect === b.caughtPerfect &&
+    a.caughtSellPrice === b.caughtSellPrice &&
+    a.escapeReason === b.escapeReason
+  );
+}
+
 export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
@@ -208,6 +275,9 @@ export function createGameStore() {
     dayEndSummary: null,
     dayEndPassedOut: false,
 
+    fishing: createIdleFishingSnapshot(),
+    playerScreenPos: { x: 0.5, y: 0.5 },
+
     activeSaveSlot: 'slot-1',
     saveSlots: emptySlotSummaries(),
 
@@ -246,6 +316,20 @@ export function createGameStore() {
         saveSlots,
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
       })),
+    syncFishing: (fishing, playerScreenPos) =>
+      set((state) => {
+        const sameFishing = areFishingSnapshotsEqual(state.fishing, fishing);
+        const samePos =
+          Math.abs(state.playerScreenPos.x - playerScreenPos.x) < 0.005 &&
+          Math.abs(state.playerScreenPos.y - playerScreenPos.y) < 0.005;
+        if (sameFishing && samePos) {
+          return state;
+        }
+        return {
+          fishing: { ...fishing },
+          playerScreenPos: { ...playerScreenPos },
+        };
+      }),
     setAudioState: (audio) =>
       set((state) => ({
         audioMuted: audio.muted ?? state.audioMuted,

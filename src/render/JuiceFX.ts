@@ -104,6 +104,22 @@ function resolveDropColor(itemId: string): string {
       return PALETTE.snowHighlight;
     case 'winter_holly':
       return PALETTE.mapleCrimson;
+    case 'brook_minnow':
+      return PALETTE.waterShallow;
+    case 'silver_carp':
+      return PALETTE.stone;
+    case 'rainbow_trout':
+      return PALETTE.blossomPink;
+    case 'sun_perch':
+      return PALETTE.sunflowerGold;
+    case 'autumn_salmon':
+      return PALETTE.mapleCrimson;
+    case 'moonlit_catfish':
+      return PALETTE.duskViolet;
+    case 'raindrop_koi':
+      return PALETTE.roofTerracotta;
+    case 'glimmer_sturgeon':
+      return PALETTE.fireflyGlow;
     default:
       return itemId.startsWith('seed_') ? PALETTE.sand : PALETTE.springGrassLight;
   }
@@ -368,6 +384,56 @@ export class JuiceFX {
           3.5,
           0.65,
           1.1,
+        );
+      } else if (ev.type === 'FISH_BOBBER_LANDED') {
+        const wx = ev.x;
+        const wz = ev.y;
+        this.spawnBurst(
+          this.particles,
+          MAX_PARTICLES,
+          wx,
+          0.02,
+          wz,
+          9,
+          [PALETTE.waterFoam, PALETTE.waterShallow],
+          1.8,
+          2.8,
+          14.0,
+          0.36,
+          0.75,
+        );
+      } else if (ev.type === 'FISH_BITE_ALERT') {
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          playerX,
+          1.25,
+          playerZ,
+          6,
+          [PALETTE.warmLantern, PALETTE.creamPlaster],
+          1.6,
+          2.6,
+          4.5,
+          0.38,
+          0.85,
+        );
+      } else if (ev.type === 'FISH_HOOKED') {
+        this.hitStopRemaining = Math.max(this.hitStopRemaining, HIT_STOP_DURATION_SEC);
+        options.cameraRig?.triggerShake(0.08, 0.08, 0.06, 0.11);
+      } else if (ev.type === 'FISH_CAUGHT' && ev.quality === 1) {
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          playerX,
+          0.85,
+          playerZ,
+          16,
+          [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.snowHighlight],
+          2.2,
+          3.8,
+          3.4,
+          0.7,
+          1.15,
         );
       } else if (ev.type === 'ITEM_DROPPED') {
         const wx = ev.x + 0.5;

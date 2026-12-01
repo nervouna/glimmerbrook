@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n';
-import type { Season, Weather, ZoneId } from '../sim/state';
+import type { Quality, Season, Weather, ZoneId } from '../sim/state';
 import type { SaveSlotId } from './Persistence';
 import {
   type CameraYawIndex,
@@ -44,6 +44,12 @@ export interface QAHarnessBridge {
   enterZone(zoneId: ZoneId): void;
   saveToSlot(slotId: SaveSlotId): Promise<boolean>;
   loadFromSlot(slotId: SaveSlotId): Promise<boolean>;
+  startFishingDemo(): void;
+  completeFishingCatch(perfect?: boolean): {
+    fishId: string;
+    quality: Quality;
+    perfect: boolean;
+  } | null;
   getTelemetry(): QATelemetry;
 }
 
@@ -171,6 +177,16 @@ export class QAHarness implements QAHarnessBridge {
 
   loadFromSlot(slotId: SaveSlotId): Promise<boolean> {
     return this.host.loadFromSlot(slotId);
+  }
+
+  startFishingDemo(): void {
+    this.host.startFishingDemo();
+  }
+
+  completeFishingCatch(
+    perfect = true,
+  ): { fishId: string; quality: Quality; perfect: boolean } | null {
+    return this.host.completeFishingCatch(perfect);
   }
 
   getTelemetry(): QATelemetry {

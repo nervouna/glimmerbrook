@@ -1,7 +1,8 @@
 import type { Quality } from '../sim/state';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
+import { FISH_LIST, type FishId } from './fish';
 
-export type ItemCategory = 'tool' | 'seed' | 'crop' | 'resource' | 'forage';
+export type ItemCategory = 'tool' | 'seed' | 'crop' | 'resource' | 'forage' | 'fish';
 export type ToolKind = 'hoe' | 'watering_can' | 'axe' | 'pickaxe' | 'sickle' | 'fishing_rod';
 
 export interface ItemDefinition {
@@ -14,6 +15,7 @@ export interface ItemDefinition {
   maxStack: number;
   edibleStamina?: number;
   cropId?: CropId;
+  fishId?: FishId;
   toolKind?: ToolKind;
 }
 
@@ -268,12 +270,25 @@ const FORAGE_ITEMS: readonly ItemDefinition[] = [
   },
 ];
 
+const FISH_ITEMS: readonly ItemDefinition[] = FISH_LIST.map((fish) => ({
+  id: fish.id,
+  nameKey: fish.nameKey,
+  category: 'fish' as const,
+  sellable: true,
+  sellPrice: fish.sellPrice,
+  stackable: true,
+  maxStack: 99,
+  edibleStamina: fish.edibleStamina,
+  fishId: fish.id,
+}));
+
 export const ITEM_LIST: readonly ItemDefinition[] = [
   ...TOOL_ITEMS,
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...RESOURCE_ITEMS,
   ...FORAGE_ITEMS,
+  ...FISH_ITEMS,
 ];
 
 export const ITEMS: Record<string, ItemDefinition> = Object.fromEntries(

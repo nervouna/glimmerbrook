@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../content/palette';
+import type { FishingPhase } from '../sim/fishing';
 import type { Direction, ToolTier } from '../sim/state';
 import type { SharedLightingUniforms } from './LightingController';
 import { PixelToonMaterial } from './PixelToonMaterial';
@@ -101,7 +102,8 @@ function buildToolPropGeometry(toolId: string, tier: ToolTier): THREE.BufferGeom
     appendColoredBox(data, 0.06, 0.0, handleLen * 0.9, 0.16, 0.05, 0.07, metal);
     appendColoredBox(data, 0.14, 0.0, handleLen * 0.78, 0.06, 0.05, 0.18, darkMetal);
   } else {
-    appendColoredBox(data, 0, 0.01, handleLen * 0.94, 0.04, 0.04, 0.24, PALETTE.sand);
+    const tipColor = tier >= 1 ? PALETTE.sunflowerGold : PALETTE.sand;
+    appendColoredBox(data, 0, 0.01, handleLen * 0.94, 0.04, 0.04, 0.24, tipColor);
     appendColoredBox(data, 0, -0.04, 0.08, 0.07, 0.07, 0.07, darkMetal);
   }
 
@@ -136,6 +138,10 @@ export class CharacterRig {
   private swingElapsed = 0;
   private swingDuration = 0;
   private swingToolId = '';
+
+  private fishingPhase: FishingPhase = 'idle';
+  private fishingPower = 0;
+  private fishingPhaseElapsed = 0;
 
   constructor(sharedUniforms: SharedLightingUniforms) {
     this.material = new PixelToonMaterial({
@@ -265,6 +271,54 @@ export class CharacterRig {
     return out.set(this.root.position.x, this.root.position.y + 0.62, this.root.position.z);
   }
 
+  setFishingPose(
+    phase: FishingPhase,
+    castPower = 0,
+    targetX?: number,
+    targetZ?: number,
+    toolTier: ToolTier = 0,
+  ): void {
+    if (phase !== this.fishingPhase) {
+      this.fishingPhaseElapsed = 0;
+    }
+    this.fishingPhase = phase;
+    this.fishingPower = castPower;
+
+    const active = phase !== 'idle' && phase !== 'escaped';
+    if (active) {
+      if (targetX !== undefined && targetZ !== undefined) {
+        const dx = targetX - this.root.position.x;
+        const dz = targetZ - this.root.position.z;
+        if (Math.hypot(dx, dz) > 0.05) {
+          this.targetYaw = Math.atan2(dx, dz);
+          this.facingYaw = this.targetYaw;
+          this.bodyPivot.rotation.y = this.facingYaw;
+        }
+      }
+      const cacheKey = `tool_fishing_rod:${toolTier}`;
+      let geom = this.toolGeometries.get(cacheKey);
+      if (!geom) {
+        geom = buildToolPropGeometry('tool_fishing_rod', toolTier);
+        this.toolGeometries.set(cacheKey, geom);
+      }
+      this.handToolMesh.geometry = geom;
+      if (this.handToolMesh.parent !== this.handAnchor) {
+        this.handAnchor.add(this.handToolMesh);
+      }
+    } else if (!this.isSwinging() && this.handToolMesh.parent === this.handAnchor) {
+      this.handAnchor.remove(this.handToolMesh);
+      this.rightArmPivot.rotation.set(0, 0, 0);
+      this.leftArmPivot.rotation.set(0, 0, 0);
+      this.handAnchor.rotation.set(0, 0, 0);
+      this.bodyPivot.rotation.x = 0;
+    }
+  }
+
+  getFishingRodTipWorldPos(out = new THREE.Vector3()): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    return out.set(0, 0.01, 0.78).applyMatrix4(this.handAnchor.matrixWorld);
+  }
+
   triggerToolSwing(
     toolId: string,
     targetX?: number,
@@ -344,7 +398,42 @@ export class CharacterRig {
       this.headPivot.position.y = 0.76 + breath;
     }
 
-    if (this.swingDuration > 0) {
+    const fishingActive = this.fishingPhase !== 'idle' && this.fishingPhase !== 'escaped';
+    if (fishingActive) {
+      this.swingDuration = 0;
+      this.swingElapsed = 0;
+      this.fishingPhaseElapsed += safeDt;
+      if (this.fishingPhase === 'charging') {
+        this.rightArmPivot.rotation.set(-1.55 - this.fishingPower * 0.48, 0, 0);
+        this.leftArmPivot.rotation.set(-0.22, 0, 0);
+        this.handAnchor.rotation.set(-0.2, 0, 0);
+        this.bodyPivot.rotation.x = -0.08 - this.fishingPower * 0.06;
+      } else if (this.fishingPhase === 'casting') {
+        const ct = Math.min(1, this.fishingPhaseElapsed / 0.25);
+        this.rightArmPivot.rotation.set(THREE.MathUtils.lerp(-2.0, -0.82, ct), 0, 0);
+        this.leftArmPivot.rotation.set(-0.22, 0, 0);
+        this.handAnchor.rotation.set(THREE.MathUtils.lerp(-0.1, -0.18, ct), 0, 0);
+        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.1, 0.08, ct);
+      } else if (this.fishingPhase === 'waiting_bite') {
+        this.rightArmPivot.rotation.set(-0.84 + Math.sin(this.fishingPhaseElapsed * 1.8) * 0.025, 0, 0);
+        this.leftArmPivot.rotation.set(-0.18, 0, 0);
+        this.handAnchor.rotation.set(-0.18, 0, 0);
+      } else if (this.fishingPhase === 'bite_alert') {
+        this.rightArmPivot.rotation.set(-1.12 + Math.sin(this.fishingPhaseElapsed * 28) * 0.09, 0, 0);
+        this.leftArmPivot.rotation.set(-0.48, 0, 0);
+        this.handAnchor.rotation.set(-0.25, 0, 0);
+        this.bodyPivot.rotation.x = -0.09;
+      } else if (this.fishingPhase === 'reeling') {
+        this.rightArmPivot.rotation.set(-1.18 + Math.sin(this.fishingPhaseElapsed * 14) * 0.08, 0, 0);
+        this.leftArmPivot.rotation.set(-0.68 + Math.cos(this.fishingPhaseElapsed * 14) * 0.06, 0, 0);
+        this.handAnchor.rotation.set(-0.22, 0, 0);
+        this.bodyPivot.rotation.x = -0.1;
+      } else {
+        this.rightArmPivot.rotation.set(-1.5, 0, 0);
+        this.leftArmPivot.rotation.set(-0.4, 0, 0);
+        this.handAnchor.rotation.set(-0.1, 0, 0);
+      }
+    } else if (this.swingDuration > 0) {
       this.swingElapsed += safeDt;
       const t = Math.min(1, this.swingElapsed / this.swingDuration);
       if (t >= 1) {

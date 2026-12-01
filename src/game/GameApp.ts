@@ -15,12 +15,26 @@ import {
 } from '../sim/economy';
 import type { SimActionResult, SimEvent } from '../sim/events';
 import { harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
+import {
+  BASIC_CATCH_BAR_HEIGHT,
+  type FishingSessionState,
+  beginFishingCharge,
+  cancelFishing,
+  completeFishingCatchNow,
+  createFishingState,
+  dismissFishingResult,
+  hookBitingFish,
+  releaseFishingCast,
+  setFishingReelInput,
+  stepFishing,
+} from '../sim/fishing';
 import { pickupForageOnTile } from '../sim/foraging';
 import {
   createInitialWorldState,
   ensureZone,
   getActiveZone,
   getTile,
+  isInBounds,
   usePortal,
 } from '../sim/grid';
 import {
@@ -33,6 +47,7 @@ import {
 } from '../sim/inventory';
 import type {
   Direction,
+  Quality,
   Season,
   Weather,
   WorldState,
@@ -152,6 +167,8 @@ export class GameApp {
   private lastStoreTelemetrySyncMs = 0;
   private toastTimerId: number | null = null;
   private toastSeq = 0;
+  private fishingState: FishingSessionState = createFishingState();
+  private reelTickTimer = 0;
   private disposed = false;
 
   constructor(container: HTMLElement, seed = 1024) {
@@ -169,7 +186,8 @@ export class GameApp {
       this.sceneManager.cameraRig,
       {
         isPaused: () => this.isGameplayPaused(),
-        onPrimaryAction: () => this.handlePrimaryAction(),
+        onPrimaryAction: (_shiftHeld, source) => this.handlePrimaryAction(source),
+        onPrimaryRelease: () => this.handlePrimaryRelease(),
         onSecondaryInteract: (shiftHeld) => this.handleSecondaryInteract(shiftHeld),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
@@ -194,6 +212,8 @@ export class GameApp {
       enterZone: (zoneId) => this.enterZone(zoneId),
       saveToSlot: (slotId) => this.saveToSlot(slotId),
       loadFromSlot: (slotId) => this.loadFromSlot(slotId),
+      startFishingDemo: () => this.startFishingDemo(),
+      completeFishingCatch: (perfect) => this.completeFishingCatch(perfect),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -230,6 +250,10 @@ export class GameApp {
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
     );
+  }
+
+  private isClockPaused(): boolean {
+    return this.isGameplayPaused() || this.fishingState.phase === 'caught';
   }
 
   setTime(minuteOfDay: number): void {
@@ -298,6 +322,8 @@ export class GameApp {
   }
 
   enterZone(zoneId: ZoneId): void {
+    this.fishingState = createFishingState();
+    this.sceneManager.fishingFX.clear();
     ensureZone(this.world, zoneId);
     this.world.activeZone = zoneId;
     const spawn = getZoneSpawn(zoneId);
@@ -318,10 +344,33 @@ export class GameApp {
   }
 
   triggerSleep(passedOut = false): void {
+    this.fishingState = createFishingState();
+    this.sceneManager.fishingFX.clear();
     this.syncPlayerPositionToWorld();
     const res = sleepAndAdvanceDay(this.world, passedOut);
     this.openDayEndFromEvents(res.events, passedOut);
     this.renderSingleFrame(0);
+  }
+
+  startFishingDemo(): void {
+    this.applyPreset('fishing_demo');
+  }
+
+  completeFishingCatch(
+    perfect = true,
+  ): { fishId: string; quality: Quality; perfect: boolean } | null {
+    this.syncPlayerPositionToWorld();
+    const res = completeFishingCatchNow(this.fishingState, this.world, perfect);
+    this.applySimResult(res);
+    this.renderSingleFrame(0);
+    if (!this.fishingState.caughtFishId) {
+      return null;
+    }
+    return {
+      fishId: this.fishingState.caughtFishId,
+      quality: this.fishingState.caughtQuality,
+      perfect: this.fishingState.caughtPerfect,
+    };
   }
 
   async saveToSlot(slotId: SaveSlotId, isMidDay = true): Promise<boolean> {
@@ -370,6 +419,8 @@ export class GameApp {
 
   applyPreset(name: QAPresetName): void {
     const preset = QA_PRESETS[name];
+    this.fishingState = createFishingState();
+    this.sceneManager.fishingFX.clear();
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
     this.dayEndLedgerOpen = false;
@@ -420,6 +471,10 @@ export class GameApp {
       this.world.player.gold += summary.totalGold;
       this.dayEndLedgerOpen = true;
       gameStore.getState().setDayEndLedger(true, summary, false);
+    } else if (name === 'fishing_demo') {
+      this.setupFishingDemoState(false);
+    } else if (name === 'fishing_caught') {
+      this.setupFishingDemoState(true);
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
@@ -491,6 +546,7 @@ export class GameApp {
         delete this.world.morningNoteKey;
         gameStore.getState().setMorningNoteKey(null);
       },
+      dismissFishingCatch: () => this.dismissFishingCatch(),
       toggleMute: () => this.toggleMute(),
       setMasterVolume: (value) => {
         this.sceneManager.audioEngine.setMasterVolume(value);
@@ -536,6 +592,8 @@ export class GameApp {
   }
 
   private applyLoadedWorld(loaded: WorldState): void {
+    this.fishingState = createFishingState();
+    this.sceneManager.fishingFX.clear();
     this.world = loaded;
     ensureZone(this.world, this.world.activeZone);
     const zone = getActiveZone(this.world);
@@ -556,6 +614,37 @@ export class GameApp {
     gameStore.getState().setMorningNoteKey(this.world.morningNoteKey ?? null);
     this.syncStore(null);
     this.syncQATelemetry(true);
+  }
+
+  private setupFishingDemoState(caughtImmediate = false): void {
+    this.world.player.inventory = createStarterInventory();
+    selectHotbarSlot(this.world.player, 5);
+    this.world.player.facing = 'east';
+    this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('east'));
+
+    this.fishingState = createFishingState();
+    this.fishingState.phase = 'reeling';
+    this.fishingState.zone = 'riverbank';
+    this.fishingState.originX = 16.5;
+    this.fishingState.originZ = 12.5;
+    this.fishingState.targetX = 19;
+    this.fishingState.targetY = 12;
+    this.fishingState.bobberX = 19.6;
+    this.fishingState.bobberZ = 12.5;
+    this.fishingState.isDeepCast = true;
+    this.fishingState.waterDepth = 1.0;
+    this.fishingState.hookedFishId = 'rainbow_trout';
+    this.fishingState.barHeight = BASIC_CATCH_BAR_HEIGHT;
+    this.fishingState.barPos = 0.34;
+    this.fishingState.fishPos = 0.45;
+    this.fishingState.progress = 0.56;
+    this.fishingState.perfectCatch = true;
+    this.sceneManager.fishingFX.seedSplashRipples(19.6, 12.5);
+
+    if (caughtImmediate) {
+      const res = completeFishingCatchNow(this.fishingState, this.world, true);
+      this.sceneManager.handleSimEvents(res.events, this.world);
+    }
   }
 
   private setupFarmingShowcaseWorld(): void {
@@ -696,6 +785,12 @@ export class GameApp {
 
   private selectHotbarSlot(slotIndex: number): void {
     if (this.dayEndLedgerOpen || this.pauseModalOpen) return;
+    if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
+      return;
+    }
+    if (this.fishingState.phase === 'charging') {
+      cancelFishing(this.fishingState, this.world);
+    }
     if (selectHotbarSlot(this.world.player, slotIndex)) {
       void this.sceneManager.audioEngine.unlock();
       this.sceneManager.foleySynth.playUiClick();
@@ -708,6 +803,9 @@ export class GameApp {
 
   private cycleHotbarSlot(delta: number): void {
     if (this.dayEndLedgerOpen || this.pauseModalOpen) return;
+    if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
+      return;
+    }
     const next = ((this.world.player.selectedSlot + delta) % HOTBAR_SIZE + HOTBAR_SIZE) % HOTBAR_SIZE;
     this.selectHotbarSlot(next);
   }
@@ -733,6 +831,16 @@ export class GameApp {
     if (this.dayEndLedgerOpen) {
       return;
     }
+    if (this.fishingState.phase === 'caught') {
+      this.dismissFishingCatch();
+      return;
+    }
+    if (this.fishingState.phase !== 'idle') {
+      this.sceneManager.foleySynth.playUiClick();
+      const res = cancelFishing(this.fishingState, this.world);
+      this.applySimResult(res);
+      return;
+    }
     if (this.worldMapOpen) {
       this.closeWorldMap();
       return;
@@ -746,9 +854,25 @@ export class GameApp {
     }
   }
 
+  private dismissFishingCatch(): void {
+    if (this.fishingState.phase !== 'caught') {
+      return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    dismissFishingResult(this.fishingState);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
   private toggleWorldMap(): void {
     if (this.dayEndLedgerOpen || this.pauseModalOpen) {
       return;
+    }
+    if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
+      return;
+    }
+    if (this.fishingState.phase === 'charging') {
+      cancelFishing(this.fishingState, this.world);
     }
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
@@ -820,10 +944,39 @@ export class GameApp {
     }, 3200);
   }
 
-  private handlePrimaryAction(): void {
+  private handlePrimaryAction(source: 'pointer' | 'keyboard' = 'keyboard'): void {
     if (this.isGameplayPaused()) return;
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
+
+    if (this.fishingState.phase === 'caught') {
+      this.dismissFishingCatch();
+      return;
+    }
+    if (this.fishingState.phase === 'bite_alert') {
+      const res = hookBitingFish(this.fishingState, this.world);
+      setFishingReelInput(this.fishingState, true);
+      this.reelTickTimer = 0.09;
+      this.applySimResult(res);
+      return;
+    }
+    if (this.fishingState.phase === 'reeling') {
+      setFishingReelInput(this.fishingState, true);
+      return;
+    }
+    if (this.fishingState.phase === 'waiting_bite') {
+      if (this.fishingState.phaseElapsed > 0.35) {
+        const res = cancelFishing(this.fishingState, this.world);
+        this.applySimResult(res);
+      }
+      return;
+    }
+    if (this.fishingState.phase === 'charging' || this.fishingState.phase === 'casting') {
+      return;
+    }
+    if (this.fishingState.phase === 'escaped') {
+      dismissFishingResult(this.fishingState);
+    }
 
     const selected = getSelectedItem(this.world.player);
     if (!selected) return;
@@ -842,6 +995,28 @@ export class GameApp {
 
     const zone = getActiveZone(this.world);
     const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+
+    if (itemDef.toolKind === 'fishing_rod') {
+      let castTarget: { x: number; y: number };
+      if (hovered && isInBounds(zone, hovered.x, hovered.y)) {
+        const hoveredTile = getTile(zone, hovered.x, hovered.y);
+        const dist = Math.hypot(hovered.x + 0.5 - this.playerX, hovered.y + 0.5 - this.playerZ);
+        if (source === 'pointer' || (hoveredTile?.ground === 'water' && dist <= 5.0)) {
+          castTarget = { x: hovered.x, y: hovered.y };
+        } else {
+          castTarget = this.getFacingTile(zone);
+        }
+      } else {
+        castTarget = this.getFacingTile(zone);
+      }
+      const res = beginFishingCharge(this.fishingState, this.world, castTarget.x, castTarget.y);
+      if (res.changed) {
+        this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
+      }
+      this.applySimResult(res);
+      return;
+    }
+
     const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
 
     if (itemDef.category === 'seed') {
@@ -852,7 +1027,7 @@ export class GameApp {
 
     if (itemDef.category === 'tool') {
       const res = useToolOnTile(this.world, target.x, target.y, false);
-      if (!res.changed && !res.toastKey && itemDef.toolKind !== 'fishing_rod') {
+      if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
           itemDef.id,
           target.x + 0.5,
@@ -868,8 +1043,20 @@ export class GameApp {
     }
   }
 
+  private handlePrimaryRelease(): void {
+    if (this.fishingState.phase === 'charging') {
+      const res = releaseFishingCast(this.fishingState, this.world);
+      this.applySimResult(res);
+      return;
+    }
+    if (this.fishingState.phase === 'reeling') {
+      setFishingReelInput(this.fishingState, false);
+    }
+  }
+
   private handleSecondaryInteract(shiftHeld = false): void {
     if (this.isGameplayPaused()) return;
+    if (this.fishingState.phase !== 'idle') return;
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
 
@@ -1029,6 +1216,8 @@ export class GameApp {
     this.sceneManager.startZoneTransition(() => {
       const res = usePortal(this.world, portal);
       if (res.changed) {
+        this.fishingState = createFishingState();
+        this.sceneManager.fishingFX.clear();
         this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
         this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
         this.world.player.facing = targetFacing;
@@ -1321,8 +1510,9 @@ export class GameApp {
 
     const zone = getActiveZone(this.world);
     const gameplayPaused = this.isGameplayPaused();
+    const clockPaused = this.isClockPaused();
 
-    if (!gameplayPaused) {
+    if (!clockPaused) {
       const clockStep = advanceClock(this.world.calendar, dt, false);
       this.world.calendar = clockStep.calendar;
       if (clockStep.passedOut) {
@@ -1337,7 +1527,40 @@ export class GameApp {
     let actualVx = 0;
     let actualVz = 0;
 
-    if (!this.isGameplayPaused() && (vx !== 0 || vz !== 0)) {
+    if (!gameplayPaused && this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'caught') {
+      if (this.fishingState.phase === 'charging' && (vx !== 0 || vz !== 0)) {
+        const cancelRes = cancelFishing(this.fishingState, this.world);
+        this.applySimResult(cancelRes);
+      } else {
+        const fishRes = stepFishing(this.fishingState, this.world, dt);
+        if (fishRes.events.length > 0) {
+          for (const ev of fishRes.events) {
+            if (ev.type === 'FISH_ESCAPED') {
+              this.showToast(
+                ev.reason === 'missed_bite' ? 'fishing.escapedMissed' : 'fishing.escapedTension',
+              );
+            }
+          }
+          this.sceneManager.handleSimEvents(fishRes.events, this.world);
+        }
+        if (this.fishingState.phase === 'reeling' && this.fishingState.reelingHoldActive) {
+          this.reelTickTimer -= dt;
+          if (this.reelTickTimer <= 0) {
+            this.reelTickTimer = 0.11;
+            this.sceneManager.foleySynth.playFishingReelTick();
+          }
+        }
+      }
+    }
+
+    if (
+      !this.isGameplayPaused() &&
+      (this.fishingState.phase === 'idle' || this.fishingState.phase === 'escaped') &&
+      (vx !== 0 || vz !== 0)
+    ) {
+      if (this.fishingState.phase === 'escaped') {
+        dismissFishingResult(this.fishingState);
+      }
       const moved = movePlayerWithCollision(
         zone,
         this.playerX,
@@ -1406,6 +1629,7 @@ export class GameApp {
       isStrolling,
       hovered,
       dt,
+      this.fishingState,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(false);
@@ -1423,6 +1647,7 @@ export class GameApp {
       false,
       hovered,
       dt,
+      this.fishingState,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(true);
@@ -1457,6 +1682,24 @@ export class GameApp {
         this.paused || this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen,
         prompt,
       );
+    gameStore.getState().syncFishing(
+      {
+        phase: this.fishingState.phase,
+        castPower: this.fishingState.castPower,
+        hookedFishId: this.fishingState.hookedFishId,
+        fishPos: this.fishingState.fishPos,
+        barPos: this.fishingState.barPos,
+        barHeight: this.fishingState.barHeight,
+        progress: this.fishingState.progress,
+        perfectCatch: this.fishingState.perfectCatch,
+        caughtFishId: this.fishingState.caughtFishId,
+        caughtQuality: this.fishingState.caughtQuality,
+        caughtPerfect: this.fishingState.caughtPerfect,
+        caughtSellPrice: this.fishingState.caughtSellPrice,
+        escapeReason: this.fishingState.escapeReason,
+      },
+      this.sceneManager.getPlayerScreenPos(),
+    );
   }
 
   private getTelemetryBase() {

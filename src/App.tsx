@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
 import { DayEndLedger } from './ui/DayEndLedger';
+import { ConnectedFishingOverlay } from './ui/FishingOverlay';
 import { HUD } from './ui/HUD';
 import { PauseSaveModal } from './ui/PauseSaveModal';
 import { ConnectedWorldMapModal } from './ui/WorldMapModal';
@@ -27,6 +28,7 @@ export function App() {
     >
       <div ref={mountRef} id="glimmer-canvas-mount" className="glimmer-canvas-mount" />
       <HUD />
+      <ConnectedFishingOverlay />
       <DayEndLedger />
       <PauseSaveModal />
       <ConnectedWorldMapModal />

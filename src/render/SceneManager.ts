@@ -3,11 +3,13 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
 import { samplePlayerGroundY } from '../game/collision';
 import type { SimEvent } from '../sim/events';
+import type { FishingSessionState } from '../sim/fishing';
 import { ensureZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { CameraRig } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
 import { CropBatchRenderer } from './CropMeshes';
+import { FishingFX } from './FishingFX';
 import { JuiceFX } from './JuiceFX';
 import { LightingController } from './LightingController';
 import {
@@ -51,6 +53,7 @@ export class SceneManager {
   readonly characterRig: CharacterRig;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
+  readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
   readonly audioEngine: AudioEngine;
@@ -62,7 +65,9 @@ export class SceneManager {
   private readonly webglRendererLabel: string;
 
   private readonly tmpOcclusionVec = new THREE.Vector3();
+  private readonly rodTipVec = new THREE.Vector3();
   private readonly focusPos = new THREE.Vector3();
+  private playerViewportPos = { x: 0.5, y: 0.5 };
 
   private currentSeason: Season;
   private currentWeather: Weather;
@@ -146,6 +151,9 @@ export class SceneManager {
 
     this.juiceFX = new JuiceFX(this.lightingController.sharedUniforms);
     this.scene.add(this.juiceFX.group);
+
+    this.fishingFX = new FishingFX(this.lightingController.sharedUniforms);
+    this.scene.add(this.fishingFX.group);
 
     this.weatherFX = new WeatherFX(this.lightingController.sharedUniforms);
     this.scene.add(this.weatherFX.group);
@@ -242,6 +250,7 @@ export class SceneManager {
         this.foleySynth.playPickupChime();
       },
     });
+    this.fishingFX.handleSimEvents(events);
     this.foleySynth.handleSimEvents(events, { deferPickupChimes: true });
 
     let cropsDirty = false;
@@ -326,6 +335,7 @@ export class SceneManager {
     isStrolling: boolean,
     hoveredTile: { x: number; y: number; inRange: boolean } | null,
     dt: number,
+    fishingState?: FishingSessionState,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -354,6 +364,21 @@ export class SceneManager {
     if (!hitStop) {
       this.characterRig.setPosition(playerX, playerY, playerZ);
       this.characterRig.setMovement(playerVx, playerVz, isStrolling);
+      if (fishingState) {
+        const aimX =
+          fishingState.phase === 'charging' ? fishingState.targetX + 0.5 : fishingState.bobberX;
+        const aimZ =
+          fishingState.phase === 'charging' ? fishingState.targetY + 0.5 : fishingState.bobberZ;
+        this.characterRig.setFishingPose(
+          fishingState.phase,
+          fishingState.castPower,
+          aimX,
+          aimZ,
+          world.player.toolTiers.fishingRod,
+        );
+      } else {
+        this.characterRig.setFishingPose('idle');
+      }
       this.characterRig.update(safeDt, () => {
         this.playFootstepAt(zone, playerX, playerZ);
       });
@@ -367,6 +392,22 @@ export class SceneManager {
     this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
     this.cameraRig.update(safeDt);
     this.cameraRig.getFocusTarget(this.focusPos);
+
+    if (fishingState && fishingState.phase !== 'idle') {
+      this.characterRig.getFishingRodTipWorldPos(this.rodTipVec);
+      this.fishingFX.update(
+        fishingState,
+        this.rodTipVec,
+        playerX,
+        playerY,
+        playerZ,
+        hitStop ? 0 : safeDt,
+        this.elapsedSeconds,
+        THREE.MathUtils.degToRad(this.cameraRig.currentAzimuthDeg),
+      );
+    } else {
+      this.fishingFX.clear();
+    }
 
     this.lightingController.update({
       minuteOfDay: world.calendar.minuteOfDay,
@@ -387,6 +428,10 @@ export class SceneManager {
       this.tmpOcclusionVec.y <= 1.1;
     const screenX = this.tmpOcclusionVec.x * 0.5 + 0.5;
     const screenY = this.tmpOcclusionVec.y * 0.5 + 0.5;
+    this.playerViewportPos = {
+      x: Math.max(0.08, Math.min(0.92, screenX)),
+      y: Math.max(0.12, Math.min(0.88, 1 - screenY)),
+    };
     this.lightingController.setPlayerOcclusion(
       screenX,
       screenY,
@@ -438,6 +483,10 @@ export class SceneManager {
     this.cameraRig.snapToTarget(playerX, playerY + 0.45, playerZ);
   }
 
+  getPlayerScreenPos(): { x: number; y: number } {
+    return this.playerViewportPos;
+  }
+
   getTelemetry(): RenderTelemetry {
     return {
       drawCalls: this.lastDrawCalls,
@@ -456,6 +505,7 @@ export class SceneManager {
     this.outdoorZones.clear();
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
+    this.fishingFX.dispose();
     this.juiceFX.dispose();
     this.weatherFX.dispose();
     this.characterRig.dispose();
@@ -474,6 +524,7 @@ export class SceneManager {
   private syncWorldVisuals(world: WorldState): void {
     const prevZone = this.currentZone;
     this.currentZone = world.activeZone;
+    this.fishingFX.clear();
     this.juiceFX.clear();
     this.applyActiveZoneVisibility(world);
     this.syncZoneState(world);
