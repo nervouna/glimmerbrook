@@ -1,12 +1,15 @@
-import { getCropDef } from '../content/crops';
+import { COOKING_RECIPES } from '../content/cooking';
+import { CROP_LIST, getCropDef } from '../content/crops';
 import {
   FESTIVAL_DAY,
   FESTIVAL_START_MINUTE,
   type FestivalId,
   getFestivalForSeason,
 } from '../content/festivals';
-import { getHeartEventById } from '../content/heartEvents';
+import { FISH_LIST } from '../content/fish';
+import { HEART_EVENT_LIST, getHeartEventById } from '../content/heartEvents';
 import { getItemDef, isEdibleItem } from '../content/items';
+import { MASTERY_PILLARS, MASTERY_PILLAR_IDS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
 import { HOMESTEAD_SPAWN_X, HOMESTEAD_SPAWN_Y } from '../content/zones/homestead';
@@ -121,6 +124,7 @@ import {
   recordItemDiscovery,
   selectHotbarSlot,
 } from '../sim/inventory';
+import { claimMasteryPillar } from '../sim/mastery';
 import {
   getNpcHearts,
   giftSelectedItemToNpc,
@@ -720,10 +724,11 @@ export class GameApp {
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setToast(null);
+    delete this.world.morningNoteKey;
 
     const targetZone = preset.activeZone ?? 'homestead';
     this.world.calendar = createCalendarState(
-      this.world.calendar.year,
+      preset.year ?? this.world.calendar.year,
       preset.season,
       preset.day,
       preset.minuteOfDay,
@@ -967,6 +972,10 @@ export class GameApp {
       }
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'mastery_showcase') {
+      this.setupMasteryShowcaseWorld();
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
@@ -1175,6 +1184,27 @@ export class GameApp {
         const res = craftRecipe(this.world, recipeId);
         if (res.changed) {
           this.sceneManager.foleySynth.playPlaceablePlace();
+        }
+        this.applySimResult(res);
+      },
+      claimMasteryPillar: (pillarId) => {
+        const res = claimMasteryPillar(this.world, pillarId);
+        if (res.changed) {
+          this.sceneManager.musicSequencer.playFanfare('mastery');
+          this.sceneManager.foleySynth.playMasteryBell();
+          const pillarDef = MASTERY_PILLARS[pillarId];
+          const locale = gameStore.getState().locale;
+          const isGrandMaster = this.world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length;
+          this.showToast(
+            isGrandMaster ? 'mastery.grandMasterClaimedToast' : 'mastery.pillarClaimedToast',
+            {
+              pillar: translateKey(locale, pillarDef.titleKey),
+              maxStamina: this.world.player.maxStamina,
+            },
+          );
+          this.sceneManager.syncZoneState(this.world);
+          this.applySimResult({ ...res, toastKey: undefined });
+          return;
         }
         this.applySimResult(res);
       },
@@ -2291,6 +2321,82 @@ export class GameApp {
         { itemId: 'wool', count: 3, quality: 0 },
       ],
     };
+  }
+
+  private setupMasteryShowcaseWorld(): void {
+    this.world.objectiveDismissed = true;
+    this.world.restorationStage = 4;
+    this.world.shrineOfferings = {
+      artisan: true,
+      fish: true,
+      hearth: true,
+      harvest: true,
+    };
+
+    this.world.coop = createInitialCoopState();
+    buildCoop(this.world, 'Pip', 'golden');
+    this.world.barn = createInitialBarnState();
+    buildBarn(this.world, 'Bramble');
+
+    this.world.discoveredItems = [];
+    this.world.discoveredStarItems = [];
+    for (const crop of CROP_LIST) {
+      this.world.discoveredItems.push(crop.id);
+    }
+    for (const crop of CROP_LIST.slice(0, 6)) {
+      this.world.discoveredStarItems.push(crop.id);
+    }
+    for (const fish of FISH_LIST) {
+      this.world.discoveredItems.push(fish.id);
+    }
+    for (const fish of FISH_LIST.slice(0, 4)) {
+      this.world.discoveredStarItems.push(fish.id);
+    }
+    for (const itemId of [
+      'glimmer_bar',
+      'quartz_crystal',
+      'amber_relic',
+      'moonstone_gem',
+      'glimmer_shard',
+      'golden_egg',
+      'artisan_cheese',
+      'woven_cloth',
+      'artisan_flour',
+    ]) {
+      this.world.discoveredItems.push(itemId);
+    }
+
+    for (const npcId of NPC_IDS) {
+      this.world.npcs[npcId].friendshipPoints = 450;
+    }
+    this.world.seenHeartEvents = HEART_EVENT_LIST.map((evt) => evt.id);
+    this.world.unlockedRecipes = COOKING_RECIPES.map((r) => r.id);
+    this.world.cookedRecipes = COOKING_RECIPES.map((r) => r.id);
+    this.world.cavern.deepestFloor = 10;
+    this.world.cavern.unlockedElevatorFloors = [1, 4, 7, 10];
+
+    this.world.claimedMasteryPillars = [
+      'farming',
+      'fishing',
+      'community',
+      'culinary',
+      'cavern',
+    ];
+    this.world.totalCropsHarvested = 48;
+    this.world.totalFishCaught = 16;
+    this.world.totalGoldEarned = 14800;
+    this.world.player.maxStamina = 150;
+    this.world.player.stamina = 150;
+    this.world.player.gold = 6500;
+    this.world.player.toolTiers = {
+      hoe: 2,
+      wateringCan: 2,
+      axe: 2,
+      pickaxe: 2,
+      fishingRod: 1,
+    };
+    this.world.player.wateringCanMax = 64;
+    this.world.player.wateringCanWater = 64;
   }
 
   private applyShowcasePlots(
@@ -3444,8 +3550,7 @@ export class GameApp {
         this.openKitchenModal();
         break;
       case 'farmhouse_trophy_shelf':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.trophyProgress', { stage: this.world.restorationStage });
+        this.openJournal('mastery');
         break;
       case 'workbench':
         this.openJournal('crafting');

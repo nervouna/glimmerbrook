@@ -37,12 +37,14 @@ export type QAPresetName =
   | 'kitchen_preview'
   | 'cavern_strata'
   | 'ranch_barn_showcase'
-  | 'winter_automation';
+  | 'winter_automation'
+  | 'mastery_showcase';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
 export interface QAPresetConfig {
   name: QAPresetName;
+  year?: number;
   season: Season;
   day: number;
   minuteOfDay: number;
@@ -439,6 +441,19 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 11.5, z: 16.5 },
     paused: true,
     restorationStage: 3,
+  },
+  mastery_showcase: {
+    name: 'mastery_showcase',
+    year: 2,
+    season: 'spring',
+    day: 1,
+    minuteOfDay: 480,
+    weather: 'sunny',
+    activeZone: 'farmhouse',
+    cameraYawIndex: 0,
+    playerPosition: { x: 9.5, z: 2.5 },
+    paused: false,
+    restorationStage: 4,
   },
 };
 

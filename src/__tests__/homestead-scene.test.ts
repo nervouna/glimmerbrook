@@ -113,6 +113,7 @@ describe('QA query param and preset parsing', () => {
       'cavern_strata',
       'ranch_barn_showcase',
       'winter_automation',
+      'mastery_showcase',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);

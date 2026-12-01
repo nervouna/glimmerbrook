@@ -7,6 +7,7 @@ import { t, translateKey } from '../i18n';
 import { BARN_COMMISSION_COST, MAX_BARN_ANIMALS } from '../sim/barn';
 import { GEODE_CRACK_COST } from '../sim/cavern';
 import { countTotalItem } from '../sim/crafting';
+import { getMasterySellMultiplier } from '../sim/mastery';
 import { getMinaStoreStock, getSmithyUpgradeOptions } from '../sim/shop';
 import type { UpgradeableTool } from '../sim/state';
 import { ItemIcon } from './ItemIcon';
@@ -39,7 +40,9 @@ export function ConnectedShopModal() {
   const pendingUpgrade = useGameStore((s) => s.pendingUpgrade);
   const restorationStage = useGameStore((s) => s.restorationStage);
   const lastCrackedGeode = useGameStore((s) => s.lastCrackedGeode);
+  const claimedMasteryPillars = useGameStore((s) => s.claimedMasteryPillars);
   const actions = useGameStore((s) => s.actions);
+  const sellMultiplier = getMasterySellMultiplier({ claimedMasteryPillars });
 
   const [minaTab, setMinaTab] = useState<'buy' | 'sell'>('buy');
   const [bramTab, setBramTab] = useState<'upgrades' | 'commissions'>('upgrades');
@@ -308,7 +311,9 @@ export function ConnectedShopModal() {
               ) : (
                 sellableSlots.map(({ stack, slotIndex }) => {
                   const def = getItemDef(stack.itemId);
-                  const unitPrice = getItemSellPrice(stack.itemId, stack.quality);
+                  const unitPrice = Math.round(
+                    getItemSellPrice(stack.itemId, stack.quality) * sellMultiplier,
+                  );
                   return (
                     <div
                       key={`${slotIndex}_${stack.itemId}_${stack.quality}`}

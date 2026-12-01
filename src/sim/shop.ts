@@ -13,6 +13,7 @@ import {
   recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
+import { getMasterySellMultiplier } from './mastery';
 import {
   type ToolTier,
   type UpgradeableTool,
@@ -234,10 +235,11 @@ export function sellInventoryItemToStore(
     return { changed: false, events: [], toastKey: 'toasts.cannotShip' };
   }
 
-  const unitPrice = getItemSellPrice(slot.itemId, slot.quality);
-  if (unitPrice <= 0) {
+  const baseUnitPrice = getItemSellPrice(slot.itemId, slot.quality);
+  if (baseUnitPrice <= 0) {
     return { changed: false, events: [], toastKey: 'toasts.cannotShip' };
   }
+  const unitPrice = Math.round(baseUnitPrice * getMasterySellMultiplier(world));
 
   const requested = count === undefined ? slot.count : Math.max(0, Math.floor(count));
   const removed = removeItemFromInventory(world.player.inventory, slotIndex, requested);
@@ -245,7 +247,9 @@ export function sellInventoryItemToStore(
     return { changed: false, events: [] };
   }
 
-  world.player.gold += unitPrice * removed.removed.count;
+  const earned = unitPrice * removed.removed.count;
+  world.player.gold += earned;
+  world.totalGoldEarned += earned;
   return { changed: true, events: [], toastKey: 'shop.soldToast' };
 }
 

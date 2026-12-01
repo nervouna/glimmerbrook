@@ -18,6 +18,22 @@ export default defineConfig({
               name: 'vendor',
               test: /node_modules/,
             },
+            {
+              name: 'render',
+              test: /src[\\/]render/,
+            },
+            {
+              name: 'audio',
+              test: /src[\\/]audio/,
+            },
+            {
+              name: 'ui',
+              test: /src[\\/]ui/,
+            },
+            {
+              name: 'i18n',
+              test: /src[\\/]i18n/,
+            },
           ],
         },
       },

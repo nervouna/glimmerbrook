@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
 import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
+import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { SimEvent } from '../sim/events';
@@ -143,6 +144,7 @@ export class SceneManager {
   private currentZone: ZoneId;
   private builtCavernFloor = 0;
   private lastRestorationStage: number;
+  private lastGrandMaster: boolean;
   private celebrationActive = false;
   private titleScreenActive = false;
   private photoModeActive = false;
@@ -161,6 +163,7 @@ export class SceneManager {
     this.currentWeather = world.weather;
     this.currentZone = world.activeZone;
     this.lastRestorationStage = world.restorationStage;
+    this.lastGrandMaster = world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length;
 
     const width = Math.max(1, container.clientWidth || window.innerWidth || 1280);
     const height = Math.max(1, container.clientHeight || window.innerHeight || 720);
@@ -462,7 +465,10 @@ export class SceneManager {
       activeOutdoor.syncForage(zone);
     }
     if (this.farmhouseObjects) {
+      const isGrandMaster = world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length;
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
+      this.farmhouseObjects.setGrandMaster(isGrandMaster);
+      this.lastGrandMaster = isGrandMaster;
     }
     this.applyRestorationStageToZones(world.restorationStage);
     this.festivalRenderer.sync(world);
@@ -592,6 +598,11 @@ export class SceneManager {
           shadowDirty = true;
           queueFanfare('restoration');
           break;
+        case 'MASTERY_PILLAR_CLAIMED':
+          this.lastGrandMaster = ev.isGrandMaster;
+          this.farmhouseObjects?.setGrandMaster(ev.isGrandMaster);
+          shadowDirty = true;
+          break;
         case 'FESTIVAL_COMPLETED':
           if (ev.festivalId === 'lantern_night') {
             this.triggerFestivalLanterns(14.0);
@@ -673,6 +684,12 @@ export class SceneManager {
       this.lastRestorationStage = world.restorationStage;
       this.applyRestorationStageToZones(world.restorationStage);
       this.refreshPointLights(world, this.outdoorZones.get(world.activeZone));
+      this.pipeline.invalidateShadowMap();
+    }
+    const isGrandMaster = world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length;
+    if (isGrandMaster !== this.lastGrandMaster) {
+      this.lastGrandMaster = isGrandMaster;
+      this.farmhouseObjects?.setGrandMaster(isGrandMaster);
       this.pipeline.invalidateShadowMap();
     }
     if (this.festivalRenderer.sync(world)) {
@@ -948,6 +965,7 @@ export class SceneManager {
           bundle,
           this.lightingController.sharedUniforms,
           world.restorationStage,
+          world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length,
         );
         this.scene.add(this.farmhouseObjects.group);
       }
@@ -1003,6 +1021,9 @@ export class SceneManager {
     if (this.farmhouseObjects) {
       this.farmhouseObjects.group.visible = isIndoor;
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
+      this.farmhouseObjects.setGrandMaster(
+        world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length,
+      );
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;

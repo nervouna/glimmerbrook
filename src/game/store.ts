@@ -20,6 +20,7 @@ import {
   type BulletinRequest,
   type ChickenState,
   type ItemStack,
+  type MasteryPillarId,
   type NpcExpression,
   type NpcId,
   type PendingToolUpgrade,
@@ -111,7 +112,13 @@ export interface FishingOverlaySnapshot {
 }
 
 export type ShopModalKind = 'mina' | 'bram';
-export type JournalTabKind = 'inventory' | 'crafting' | 'almanac' | 'restoration' | 'villagers';
+export type JournalTabKind =
+  | 'inventory'
+  | 'crafting'
+  | 'almanac'
+  | 'restoration'
+  | 'villagers'
+  | 'mastery';
 
 export type FestivalAudioCue =
   | { kind: 'petal_catch'; itemKind: 'pink_petal' | 'golden_blossom' | 'twig' }
@@ -157,6 +164,7 @@ export interface GameUIActions {
   closeJournal: () => void;
   swapInventorySlots: (fromIndex: number, toIndex: number) => void;
   craftItem: (recipeId: string) => void;
+  claimMasteryPillar: (pillarId: MasteryPillarId) => void;
   closeChest: () => void;
   depositChestSlot: (playerSlotIndex: number, count?: number) => void;
   withdrawChestSlot: (chestIndex: number, count?: number) => void;
@@ -309,6 +317,10 @@ export interface GameUIState {
   cavernUnlockedElevatorFloors: number[];
   cavernElevatorOpen: boolean;
   lastCrackedGeode: { itemId: string; count: number; seq: number } | null;
+  claimedMasteryPillars: MasteryPillarId[];
+  totalCropsHarvested: number;
+  totalFishCaught: number;
+  totalGoldEarned: number;
 
   fishing: FishingOverlaySnapshot;
   playerScreenPos: { x: number; y: number };
@@ -696,6 +708,10 @@ export function createGameStore() {
     cavernUnlockedElevatorFloors: [1],
     cavernElevatorOpen: false,
     lastCrackedGeode: null,
+    claimedMasteryPillars: [],
+    totalCropsHarvested: 0,
+    totalFishCaught: 0,
+    totalGoldEarned: 0,
 
     fishing: createIdleFishingSnapshot(),
     playerScreenPos: { x: 0.5, y: 0.5 },
@@ -923,6 +939,11 @@ export function createGameStore() {
           state.cavernUnlockedElevatorFloors.every(
             (f, i) => world.cavern.unlockedElevatorFloors[i] === f,
           );
+        const sameMastery =
+          state.totalCropsHarvested === world.totalCropsHarvested &&
+          state.totalFishCaught === world.totalFishCaught &&
+          state.totalGoldEarned === world.totalGoldEarned &&
+          areStringArraysEqual(state.claimedMasteryPillars, world.claimedMasteryPillars);
 
         if (
           state.year === world.calendar.year &&
@@ -966,7 +987,8 @@ export function createGameStore() {
           sameCookedRecipes &&
           sameActiveBuffs &&
           sameFriendships &&
-          sameCavern
+          sameCavern &&
+          sameMastery
         ) {
           return state;
         }
@@ -1027,6 +1049,10 @@ export function createGameStore() {
           cavernCurrentFloor: world.cavern.currentFloor,
           cavernDeepestFloor: world.cavern.deepestFloor,
           cavernUnlockedElevatorFloors: [...world.cavern.unlockedElevatorFloors],
+          claimedMasteryPillars: [...world.claimedMasteryPillars],
+          totalCropsHarvested: world.totalCropsHarvested,
+          totalFishCaught: world.totalFishCaught,
+          totalGoldEarned: world.totalGoldEarned,
         };
       }),
   }));

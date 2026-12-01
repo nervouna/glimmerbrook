@@ -421,6 +421,7 @@ export interface Dictionary {
       almanac: string;
       restoration: string;
       villagers: string;
+      mastery: string;
     };
     villagers: {
       subtitle: string;
@@ -735,6 +736,7 @@ export interface Dictionary {
     geodeCracked: string;
     alreadyFertilized: string;
     winterBrazierWarm: string;
+    yearTwoWelcome: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1199,6 +1201,34 @@ export interface Dictionary {
     rotateLeft: string;
     rotateRight: string;
   };
+  mastery: {
+    hallTitle: string;
+    hallSubtitle: string;
+    yearBadge: string;
+    claimedProgress: string;
+    activeBlessingsLabel: string;
+    staminaBonusChip: string;
+    sellBonusChip: string;
+    grandMasterTitle: string;
+    grandMasterSubtitle: string;
+    claimBtn: string;
+    claimedBadge: string;
+    inProgressBadge: string;
+    grantPreview: string;
+    grandGrantPreview: string;
+    pillarClaimedToast: string;
+    grandMasterClaimedToast: string;
+    notReadyToast: string;
+    statsSummary: string;
+    pillars: {
+      farming: { title: string; desc: string; criteria: string };
+      fishing: { title: string; desc: string; criteria: string };
+      community: { title: string; desc: string; criteria: string };
+      culinary: { title: string; desc: string; criteria: string };
+      cavern: { title: string; desc: string; criteria: string };
+      ranching: { title: string; desc: string; criteria: string };
+    };
+  };
 }
 
 export const zh: Dictionary = {
@@ -1624,6 +1654,7 @@ export const zh: Dictionary = {
       almanac: '溪谷图鉴',
       restoration: '溪谷复兴',
       villagers: '乡邻情谊',
+      mastery: '溪谷精通',
     },
     villagers: {
       subtitle: '与溪谷邻里结下深厚情谊，解锁心之事件、专属料理配方与往日回忆。',
@@ -1950,6 +1981,7 @@ export const zh: Dictionary = {
     geodeCracked: '布拉姆敲开晶洞，获得了 {item} ×{count}！',
     alreadyFertilized: '这格耕地已经施过肥啦',
     winterBrazierWarm: '暖冬火盆散发着稳定的融融暖意，周围 5×5 作物四季无霜',
+    yearTwoWelcome: '新岁春晓到来！日志已开启「溪谷精通」殿堂，点亮六大精通支柱赢取永久体力与全谷物价祝福！',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2587,5 +2619,57 @@ export const zh: Dictionary = {
     gift: '赠礼',
     rotateLeft: '左转视角',
     rotateRight: '右转视角',
+  },
+  mastery: {
+    hallTitle: '微光溪谷 · 大师殿堂',
+    hallSubtitle: '攀登第二年及往后的六大精通巅峰，每领悟一柱即获永久 +10 体力上限、+3% 全谷物价加成与溪谷嘉奖。',
+    yearBadge: '第 {year} 年',
+    claimedProgress: '已领悟支柱：{claimed} / {total}',
+    activeBlessingsLabel: '已激活永久祝福',
+    staminaBonusChip: '+{stamina} 体力上限',
+    sellBonusChip: '+{percent}% 全谷售价',
+    grandMasterTitle: '微光大宗师',
+    grandMasterSubtitle: '六大支柱圆满贯通！农舍奖杯架顶已加冕金光璀璨的「微光溪谷大师皇冠」。',
+    claimBtn: '领取精通祝福',
+    claimedBadge: '已领悟',
+    inProgressBadge: '修行中',
+    grantPreview: '领悟赏赐：+10 体力上限 · +3% 售价 · 500g',
+    grandGrantPreview: '大宗师加冕：+10 体力上限 · +3% 售价 · 2000g · 3D 金冠',
+    pillarClaimedToast: '领悟「{pillar}」！体力上限永久提升至 {maxStamina}',
+    grandMasterClaimedToast: '加冕「微光大宗师」！六大支柱圆满，农舍奖杯架已献上金色大师皇冠！',
+    notReadyToast: '该精通支柱的修行条件尚未全部达成',
+    statsSummary: '累计收获作物 {crops} · 累计钓起鱼获 {fish} · 累计出货与售卖 {gold} g',
+    pillars: {
+      farming: {
+        title: '农耕宗师',
+        desc: '集齐四季耕作图鉴并积累丰沛收获',
+        criteria: '作物图鉴 {c0}/{t0} · ★作物 {c1}/{t1} · 收获作物 {c2}/{t2}',
+      },
+      fishing: {
+        title: '垂钓宗师',
+        desc: '走遍溪畔石桥与深潭钓起全鱼种',
+        criteria: '鱼类图鉴 {c0}/{t0} · ★品质鱼 {c1}/{t1}',
+      },
+      community: {
+        title: '溪谷之心',
+        desc: '与四位邻里缔结深厚羁绊与完整回忆',
+        criteria: '4♥ 以上邻里 {c0}/{t0} · 心之事件 {c1}/{t1}',
+      },
+      culinary: {
+        title: '暖炉大厨',
+        desc: '在农舍厨房烹制溪谷全部十二道佳肴',
+        criteria: '已烹制农家佳肴 {c0}/{t0}',
+      },
+      cavern: {
+        title: '深渊探灯者',
+        desc: '深入微光洞窟第 10 层并发掘秘境瑰宝',
+        criteria: '最深矿层 {c0}/{t0} · 秘境矿晶 {c1}/{t1}',
+      },
+      ranching: {
+        title: '牧野大师',
+        desc: '建成鸡舍与畜棚并产齐四大牧场珍品',
+        criteria: '农舍畜舍 {c0}/{t0} · 四大牧场珍品 {c1}/{t1}',
+      },
+    },
   },
 };

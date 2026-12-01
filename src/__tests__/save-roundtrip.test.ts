@@ -320,4 +320,39 @@ describe('save serialization, validation, and round-trips', () => {
     rawTile.fertilized = 'yes';
     expect(() => deserializeSave(JSON.stringify(parsed))).toThrow(SaveValidationError);
   });
+
+  it('round-trips mastery tracking fields and upgrades legacy v1.3.0 saves without mastery fields', () => {
+    const world = createInitialWorldState(921);
+    world.claimedMasteryPillars = ['farming', 'fishing'];
+    world.totalCropsHarvested = 45;
+    world.totalFishCaught = 14;
+    world.totalGoldEarned = 3250;
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T22:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.claimedMasteryPillars).toEqual(['farming', 'fishing']);
+    expect(restored.world.totalCropsHarvested).toBe(45);
+    expect(restored.world.totalFishCaught).toBe(14);
+    expect(restored.world.totalGoldEarned).toBe(3250);
+    expect(restored.world).toEqual(world);
+
+    const legacyParsed = JSON.parse(raw) as { world: Record<string, unknown> };
+    delete legacyParsed.world.claimedMasteryPillars;
+    delete legacyParsed.world.totalCropsHarvested;
+    delete legacyParsed.world.totalFishCaught;
+    delete legacyParsed.world.totalGoldEarned;
+
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.claimedMasteryPillars).toEqual([]);
+    expect(migrated.world.totalCropsHarvested).toBe(0);
+    expect(migrated.world.totalFishCaught).toBe(0);
+    expect(migrated.world.totalGoldEarned).toBe(0);
+
+    legacyParsed.world.claimedMasteryPillars = ['not_a_pillar'];
+    expect(() => deserializeSave(JSON.stringify(legacyParsed))).toThrow(SaveValidationError);
+
+    legacyParsed.world.claimedMasteryPillars = [];
+    legacyParsed.world.totalGoldEarned = -1;
+    expect(() => deserializeSave(JSON.stringify(legacyParsed))).toThrow(SaveValidationError);
+  });
 });

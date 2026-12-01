@@ -234,6 +234,7 @@ export function harvestCropOnTile(
   }
 
   const dropEvent = deliverDropToPlayer(world, targetX, targetY, cropDef.id, count, quality);
+  world.totalCropsHarvested += count;
 
   return {
     changed: true,

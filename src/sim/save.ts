@@ -1,3 +1,4 @@
+import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
@@ -13,6 +14,7 @@ import {
   type ChickenVariant,
   type CoopState,
   type ItemStack,
+  type MasteryPillarId,
   type NpcId,
   type NpcRuntimeState,
   type ObstacleKind,
@@ -64,6 +66,7 @@ const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
 const VALID_BUFF_KINDS = new Set<BuffKind>(['speed', 'luck', 'fishing', 'stamina_saver', 'blessing']);
 const VALID_CHICKEN_VARIANTS = new Set<ChickenVariant>(['cream', 'chestnut', 'silkie', 'golden']);
 const VALID_BARN_SPECIES = new Set<BarnAnimalSpecies>(['sheep', 'goat']);
+const VALID_MASTERY_PILLARS = new Set<MasteryPillarId>(MASTERY_PILLAR_IDS);
 const VALID_UPGRADEABLE_TOOLS = new Set<UpgradeableTool>([
   'hoe',
   'wateringCan',
@@ -632,6 +635,36 @@ function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undef
   };
 }
 
+function validateClaimedMasteryPillars(rawValue: unknown): MasteryPillarId[] {
+  if (rawValue === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.claimedMasteryPillars');
+  }
+  const seen = new Set<MasteryPillarId>();
+  const result: MasteryPillarId[] = [];
+  for (let i = 0; i < rawValue.length; i += 1) {
+    const entry = rawValue[i];
+    if (typeof entry !== 'string' || !VALID_MASTERY_PILLARS.has(entry as MasteryPillarId)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid claimedMasteryPillars[${i}]`);
+    }
+    const pillarId = entry as MasteryPillarId;
+    if (!seen.has(pillarId)) {
+      seen.add(pillarId);
+      result.push(pillarId);
+    }
+  }
+  return result;
+}
+
+function validateNonNegativeIntCounter(rawValue: unknown, label: string): number {
+  if (rawValue === undefined) {
+    return 0;
+  }
+  return assertIntInRange(rawValue, 0, 1000000000, label);
+}
+
 function validateBulletinRequests(
   rawRequests: unknown,
   seed: number,
@@ -880,6 +913,19 @@ function validateWorldState(raw: unknown): WorldState {
   const cookedRecipes = validateStringArray(raw.cookedRecipes, 'cookedRecipes');
   const activeBuffs = validateActiveBuffs(raw.activeBuffs);
   const cavern = validateCavernState(raw.cavern);
+  const claimedMasteryPillars = validateClaimedMasteryPillars(raw.claimedMasteryPillars);
+  const totalCropsHarvested = validateNonNegativeIntCounter(
+    raw.totalCropsHarvested,
+    'world.totalCropsHarvested',
+  );
+  const totalFishCaught = validateNonNegativeIntCounter(
+    raw.totalFishCaught,
+    'world.totalFishCaught',
+  );
+  const totalGoldEarned = validateNonNegativeIntCounter(
+    raw.totalGoldEarned,
+    'world.totalGoldEarned',
+  );
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -932,6 +978,10 @@ function validateWorldState(raw: unknown): WorldState {
     cookedRecipes,
     activeBuffs,
     cavern,
+    claimedMasteryPillars,
+    totalCropsHarvested,
+    totalFishCaught,
+    totalGoldEarned,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

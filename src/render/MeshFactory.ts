@@ -787,7 +787,9 @@ export interface FarmhouseSceneObjects {
   readonly hoverReticleMaterial: THREE.MeshBasicMaterial;
   applySeasonBundle(bundle: SeasonalTextureBundle): void;
   setRestorationStage(stage: number): void;
+  setGrandMaster(active: boolean): void;
   getVisibleTrophyCount(): number;
+  isMasteryCrownVisible(): boolean;
   update(dt: number, elapsedSeconds: number, lighting: LightingState): void;
   updateHoverReticle(zone: ZoneState, hovered: { x: number; y: number; inRange: boolean } | null, time: number): void;
   dispose(): void;
@@ -3471,6 +3473,7 @@ export function buildFarmhouseScene(
   bundle: SeasonalTextureBundle,
   sharedUniforms: SharedLightingUniforms,
   initialRestorationStage = 0,
+  initialGrandMaster = false,
 ): FarmhouseSceneObjects {
   const group = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
@@ -4006,6 +4009,41 @@ export function buildFarmhouseScene(
   };
   applyRestorationStage(initialRestorationStage);
 
+  // 7. Radiant 3D Golden Valley Mastery Crown atop Trophy Shelf (6/6 Grand Master)
+  const crownBuilder = new GeometryBuilder();
+  crownBuilder.addTiledBox(0, 0.04, 0, 0.56, 0.08, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.mapleCrimson);
+  crownBuilder.addTiledBox(0, 0.13, 0, 0.42, 0.1, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
+  crownBuilder.addTiledBox(0, 0.22, 0, 0.28, 0.08, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.mapleCrimson);
+  for (const [cx, cz] of [
+    [-0.17, -0.13],
+    [0.17, -0.13],
+    [-0.17, 0.13],
+    [0.17, 0.13],
+  ] as const) {
+    crownBuilder.addTiledBox(cx, 0.24, cz, 0.08, 0.14, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
+    crownBuilder.addTiledBox(cx, 0.33, cz, 0.06, 0.06, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
+  }
+  crownBuilder.addTiledBox(0, 0.27, 0.14, 0.1, 0.18, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
+  crownBuilder.addTiledBox(0, 0.38, 0.14, 0.08, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
+  crownBuilder.addTiledBox(0, 0.31, 0, 0.12, 0.14, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
+
+  const crownGeom = crownBuilder.build();
+  geometries.push(crownGeom);
+  const crownMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 45,
+    emissive: PALETTE.fireflyGlow,
+    emissiveIntensity: 0.9,
+    emissiveNightScaled: false,
+  });
+  materials.push(crownMat);
+  const crownMesh = new THREE.Mesh(crownGeom, crownMat);
+  crownMesh.name = 'farmhouse_mastery_crown';
+  crownMesh.position.set(10.0, floorY + 1.7625, 1.4);
+  crownMesh.castShadow = true;
+  crownMesh.visible = initialGrandMaster;
+  assignRenderLayers(crownMesh, [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE]);
+  group.add(crownMesh);
+
   const hearthPointLight: PointLightSource = {
     id: 'farmhouse_hearth_fire',
     position: new THREE.Vector3(7.0, floorY + 0.85, 2.05),
@@ -4040,12 +4078,19 @@ export function buildFarmhouseScene(
       wallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
       cutawayWallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
       furnMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
+      crownMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
     },
     setRestorationStage(stage: number) {
       applyRestorationStage(stage);
     },
+    setGrandMaster(active: boolean) {
+      crownMesh.visible = active;
+    },
     getVisibleTrophyCount(): number {
       return trophyMeshes.filter((m) => m.visible).length;
+    },
+    isMasteryCrownVisible(): boolean {
+      return crownMesh.visible;
     },
     update(_dt: number, elapsedSeconds: number, lighting: LightingState) {
       const flicker =
@@ -4054,6 +4099,9 @@ export function buildFarmhouseScene(
         Math.cos(elapsedSeconds * 19.3) * 0.05;
       flameMesh.scale.set(1.0 + (flicker - 1) * 0.4, flicker, 1.0);
       hearthPointLight.intensity = 1.18 + (flicker - 1.0) * 0.85;
+      if (crownMesh.visible && crownMat.uniforms['uEmissiveIntensity']) {
+        crownMat.uniforms['uEmissiveIntensity'].value = 0.86 + Math.sin(elapsedSeconds * 2.8) * 0.14;
+      }
 
       const isNight = lighting.minuteOfDay >= 1170 || lighting.minuteOfDay < 360;
       const isRain = lighting.weather === 'rainy';

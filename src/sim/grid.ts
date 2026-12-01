@@ -285,6 +285,10 @@ export function createInitialWorldState(seed = 1024): WorldState {
     cookedRecipes: [],
     activeBuffs: [],
     cavern: createInitialCavernState(),
+    claimedMasteryPillars: [],
+    totalCropsHarvested: 0,
+    totalFishCaught: 0,
+    totalGoldEarned: 0,
   };
 
   regenerateZoneForage(world, world.zones.homestead);

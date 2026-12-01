@@ -1,6 +1,7 @@
 import type {
   BarnAnimalSpecies,
   BuffKind,
+  MasteryPillarId,
   NpcId,
   ObstacleKind,
   Quality,
@@ -116,6 +117,12 @@ export type SimEvent =
   | { type: 'ZONE_CHANGED'; fromZone: ZoneId; toZone: ZoneId; x: number; y: number }
   | { type: 'CAVERN_LADDER_FOUND'; floor: number; x: number; y: number }
   | { type: 'GEODE_CRACKED'; rewardItemId: string; count: number }
+  | {
+      type: 'MASTERY_PILLAR_CLAIMED';
+      pillarId: MasteryPillarId;
+      isGrandMaster: boolean;
+      newMaxStamina: number;
+    }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };
 
 export interface SimActionResult {

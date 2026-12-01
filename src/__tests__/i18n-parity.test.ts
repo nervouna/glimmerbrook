@@ -197,4 +197,21 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].touch.gift.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M11-C Mastery Hall and Year 2 Dawn keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].journal.tabs.mastery.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.yearTwoWelcome.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.hallTitle.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.grandMasterTitle.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.claimBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.claimedBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.farming.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.fishing.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.community.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.culinary.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.cavern.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].mastery.pillars.ranching.title.trim().length).toBeGreaterThan(0);
+    }
+  });
 });
