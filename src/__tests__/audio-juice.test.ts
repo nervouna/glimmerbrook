@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { AudioEngine, generateStereoReverbIR } from '../audio/AudioEngine';
+import { AudioEngine, type ReverbPreset, generateStereoReverbIR } from '../audio/AudioEngine';
 import {
   FoleySynth,
   PENTATONIC_PICKUP_FREQS,
+  computeHumanizedPitch,
   resolveFootstepSurface,
 } from '../audio/FoleySynth';
 import { PORCH_HEIGHT } from '../game/collision';
@@ -213,6 +214,91 @@ describe('AudioEngine & stereo reverb IR', () => {
     engine.dispose();
     expect(mock.ctx.close).toHaveBeenCalledTimes(1);
   });
+
+  it('produces distinct finite non-clipping stereo IRs for pastoral, cavern, and hearth presets', () => {
+    const presets: ReverbPreset[] = ['pastoral', 'cavern', 'hearth'];
+    const irs = presets.map((preset) => generateStereoReverbIR(44100, undefined, undefined, preset));
+
+    expect(irs[0]!.length).toBe(Math.round(44100 * 1.15));
+    expect(irs[1]!.length).toBe(Math.round(44100 * 2.1));
+    expect(irs[2]!.length).toBe(Math.round(44100 * 0.72));
+
+    for (const ir of irs) {
+      let allFinite = true;
+      let maxAbs = 0;
+      for (let i = 0; i < ir.length; i += 1) {
+        const l = ir.left[i]!;
+        const r = ir.right[i]!;
+        if (!Number.isFinite(l) || !Number.isFinite(r)) {
+          allFinite = false;
+        }
+        maxAbs = Math.max(maxAbs, Math.abs(l), Math.abs(r));
+      }
+      expect(allFinite).toBe(true);
+      expect(maxAbs).toBeLessThanOrEqual(1);
+      expect(maxAbs).toBeGreaterThan(0.05);
+    }
+
+    const tailEnergy = (ir: ReturnType<typeof generateStereoReverbIR>, startSec: number) => {
+      const startIdx = Math.min(ir.length, Math.round(startSec * ir.sampleRate));
+      let sum = 0;
+      for (let i = startIdx; i < ir.length; i += 1) {
+        sum += ir.left[i]! * ir.left[i]! + ir.right[i]! * ir.right[i]!;
+      }
+      return sum;
+    };
+    expect(tailEnergy(irs[1]!, 0.65)).toBeGreaterThan(tailEnergy(irs[0]!, 0.65));
+    expect(tailEnergy(irs[0]!, 0.4)).toBeGreaterThan(tailEnergy(irs[2]!, 0.4));
+  });
+
+  it('builds 3-stage acoustic mastering chain, switches reverb presets, and falls back without createBiquadFilter', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+
+    expect(engine.getReverbPreset()).toBe('pastoral');
+    expect(engine.getMasteringState().initialized).toBe(false);
+
+    await engine.unlock();
+    const state = engine.getMasteringState();
+    expect(state.initialized).toBe(true);
+    expect(state.eqEnabled).toBe(true);
+    expect(state.lowShelfHz).toBe(120);
+    expect(state.lowShelfGainDb).toBeCloseTo(1.8, 2);
+    expect(state.highShelfHz).toBe(8500);
+    expect(state.highShelfGainDb).toBeCloseTo(-1.5, 2);
+    expect(state.compressorThresholdDb).toBe(-14);
+    expect(state.compressorKneeDb).toBe(12);
+    expect(state.compressorRatio).toBe(3);
+    expect(state.compressorAttackSec).toBeCloseTo(0.008, 4);
+    expect(state.compressorReleaseSec).toBeCloseTo(0.18, 3);
+    expect(state.ceilingGain).toBeLessThanOrEqual(0.94);
+    expect(state.ceilingGain).toBeGreaterThan(0.8);
+
+    engine.setReverbPreset('cavern');
+    expect(engine.getReverbPreset()).toBe('cavern');
+    expect(engine.getMasteringState().sfxReverbWet).toBeGreaterThan(0.2);
+
+    engine.setReverbPreset('hearth');
+    expect(engine.getReverbPreset()).toBe('hearth');
+    expect(engine.getMasteringState().sfxReverbWet).toBeLessThan(0.2);
+
+    engine.dispose();
+
+    const noFilterMock = createMockAudioContext();
+    const noFilterCtx = { ...noFilterMock.ctx } as Record<string, unknown>;
+    delete noFilterCtx.createBiquadFilter;
+    const fallbackEngine = new AudioEngine({
+      contextFactory: () => noFilterCtx as unknown as AudioContext,
+    });
+    expect(await fallbackEngine.unlock()).toBe(true);
+    expect(fallbackEngine.getMasteringState().initialized).toBe(true);
+    expect(fallbackEngine.getMasteringState().eqEnabled).toBe(false);
+    fallbackEngine.setReverbPreset('cavern');
+    expect(fallbackEngine.getReverbPreset()).toBe('cavern');
+    fallbackEngine.dispose();
+  });
 });
 
 describe('FoleySynth surface footsteps, rising pickup ladder, and SimEvent dispatch', () => {
@@ -281,6 +367,41 @@ describe('FoleySynth surface footsteps, rising pickup ladder, and SimEvent dispa
     expect(mock.createdOscillators.length).toBeGreaterThan(10);
     expect(mock.createdSources.length).toBeGreaterThan(5);
     expect(foley.getLastPlayedSound()).toBe('door_creak');
+
+    engine.dispose();
+  });
+
+  it('bounds computeHumanizedPitch strictly within ±4% and synthesizes crystal chime & mastery bell cues', async () => {
+    const baseFreq = 440;
+    const seen = new Set<number>();
+    for (let seq = 0; seq < 64; seq += 1) {
+      const pitch = computeHumanizedPitch(baseFreq, seq);
+      expect(pitch).toBeGreaterThanOrEqual(baseFreq * 0.96);
+      expect(pitch).toBeLessThanOrEqual(baseFreq * 1.04);
+      expect(pitch).toBe(computeHumanizedPitch(baseFreq, seq));
+      seen.add(pitch);
+    }
+    expect(seen.size).toBeGreaterThan(10);
+
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+    await engine.unlock();
+    const foley = new FoleySynth(engine);
+
+    foley.playCrystalChime();
+    expect(foley.getLastPlayedSound()).toBe('crystal_chime');
+    foley.playMasteryBell();
+    expect(foley.getLastPlayedSound()).toBe('mastery_bell');
+
+    const oscBefore = mock.createdOscillators.length;
+    foley.handleSimEvents([
+      { type: 'CAVERN_LADDER_FOUND', floor: 3, x: 5, y: 5 },
+      { type: 'GEODE_CRACKED', rewardItemId: 'glimmer_crystal', count: 1 },
+    ]);
+    expect(mock.createdOscillators.length).toBeGreaterThan(oscBefore);
+    expect(foley.getLastPlayedSound()).toBe('crystal_chime');
 
     engine.dispose();
   });

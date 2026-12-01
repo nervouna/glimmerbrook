@@ -45,8 +45,10 @@ export const TITLE_DIORAMA_WORLD_HEIGHT = 17.8;
 const FANFARE_PRIORITY: Record<FanfareKind, number> = {
   star_harvest: 1,
   rare_fish: 2,
-  tool_upgrade: 3,
-  restoration: 4,
+  heart_event: 3,
+  tool_upgrade: 4,
+  mastery: 5,
+  restoration: 6,
 };
 
 function createAoeTileBorderGeometry(): THREE.BufferGeometry {
@@ -840,6 +842,7 @@ export class SceneManager {
       minuteOfDay: world.calendar.minuteOfDay,
       weather: world.weather,
       zone: world.activeZone,
+      cavernFloor: world.cavern.currentFloor,
       festivalActive: activeFestivalId !== null,
       celebrationActive: this.celebrationActive,
       paused: paused && !this.titleScreenActive,
