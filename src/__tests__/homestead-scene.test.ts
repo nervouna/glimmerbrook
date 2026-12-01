@@ -19,8 +19,10 @@ import { CharacterRig } from '../render/CharacterRig';
 import { AnimalRenderer } from '../render/AnimalRenderer';
 import { CropBatchRenderer } from '../render/CropMeshes';
 import { LightingController } from '../render/LightingController';
-import { buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
+import { buildFarmhouseScene, buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
+import { NpcRenderer } from '../render/NpcRenderer';
 import { PlaceableRenderer } from '../render/PlaceableRenderer';
+import { buildRiverbankScene, buildSquareScene } from '../render/ZoneBuilders';
 import {
   ARCH_ATLAS_SPEC,
   ARCH_SLOTS,
@@ -33,7 +35,7 @@ import { PixelToonMaterial } from '../render/PixelToonMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER } from '../render/layers';
 import { buildCoop, addChickenToCoop } from '../sim/animals';
-import { createInitialWorldState, getTile } from '../sim/grid';
+import { createInitialWorldState, ensureZone, getTile } from '../sim/grid';
 import type { Season } from '../sim/state';
 
 describe('homestead collision & locomotion bounds', () => {
@@ -314,6 +316,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
 
     built.updateHoverReticle(world.zones.homestead, { x: 17, y: 7, inRange: true }, 0.5);
     expect(built.hoverReticle.visible).toBe(true);
+    expect(built.hoverReticleMaterial.vertexColors).toBe(true);
+    expect(built.hoverReticleMaterial.color.getHexString()).toBe('ffd966');
     let reticleFxCount = 0;
     built.hoverReticle.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.layers.isEnabled(LAYER_FX)) {
@@ -334,6 +338,9 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(rigMeshes).toBe(6);
     expect(rig.material.outlineObjectId).toBe(200);
 
+    const npc = new NpcRenderer(lighting.sharedUniforms);
+    expect(npc.getMeshCount()).toBe(5);
+    npc.dispose();
     rig.dispose();
     built.dispose();
     water.dispose();
@@ -573,6 +580,322 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     placeableRenderer.dispose();
     cropRenderer.dispose();
     built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+});
+
+function measurePassTriangles(root: THREE.Object3D): {
+  rawMeshTriangles: number;
+  opaqueTriangles: number;
+  outlineTriangles: number;
+  shadowTriangles: number;
+  waterFxTriangles: number;
+  allPassTriangles: number;
+} {
+  let rawMeshTriangles = 0;
+  let opaqueTriangles = 0;
+  let outlineTriangles = 0;
+  let shadowTriangles = 0;
+  let waterFxTriangles = 0;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+    let ancestorsVisible = true;
+    let p = obj.parent;
+    while (p) {
+      if (!p.visible) {
+        ancestorsVisible = false;
+        break;
+      }
+      p = p.parent;
+    }
+    if (!ancestorsVisible) return;
+
+    const geom = obj.geometry;
+    const index = geom.getIndex();
+    const pos = geom.getAttribute('position');
+    const baseTris = index ? index.count / 3 : pos ? pos.count / 3 : 0;
+    const instanceCount = obj instanceof THREE.InstancedMesh ? obj.count : 1;
+    const tris = baseTris * instanceCount;
+    if (tris <= 0) return;
+
+    rawMeshTriangles += tris;
+    if (obj.layers.isEnabled(LAYER_OPAQUE)) opaqueTriangles += tris;
+    if (obj.layers.isEnabled(LAYER_OUTLINE)) outlineTriangles += tris;
+    if (obj.layers.isEnabled(LAYER_OPAQUE) && obj.castShadow) shadowTriangles += tris;
+    if (obj.layers.isEnabled(LAYER_WATER) || obj.layers.isEnabled(LAYER_FX)) {
+      waterFxTriangles += tris;
+    }
+  });
+
+  return {
+    rawMeshTriangles,
+    opaqueTriangles,
+    outlineTriangles,
+    shadowTriangles,
+    waterFxTriangles,
+    allPassTriangles: opaqueTriangles + outlineTriangles + shadowTriangles + waterFxTriangles,
+  };
+}
+
+function getVisibleInstancedPositionsInTile(
+  root: THREE.Object3D,
+  meshName: string,
+  tx: number,
+  ty: number,
+): THREE.Vector3[] {
+  const results: THREE.Vector3[] = [];
+  const mat = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.InstancedMesh) || obj.name !== meshName || !obj.visible) return;
+    for (let i = 0; i < obj.count; i += 1) {
+      obj.getMatrixAt(i, mat);
+      mat.decompose(pos, quat, scale);
+      if (scale.x <= 0.01 || scale.y <= 0.01 || scale.z <= 0.01) continue;
+      if (pos.x >= tx && pos.x < tx + 1 && pos.z >= ty && pos.z < ty + 1) {
+        results.push(pos.clone());
+      }
+    }
+  });
+  return results;
+}
+
+function meshHasVertexInsideBox(
+  root: THREE.Object3D,
+  meshName: string,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  minZ: number,
+  maxZ: number,
+): boolean {
+  let found = false;
+  root.traverse((obj) => {
+    if (found || !(obj instanceof THREE.Mesh) || obj.name !== meshName || !obj.visible) return;
+    const pos = obj.geometry.getAttribute('position');
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i += 1) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      if (vx >= minX && vx <= maxX && vy >= minY && vy <= maxY && vz >= minZ && vz <= maxZ) {
+        found = true;
+        return;
+      }
+    }
+  });
+  return found;
+}
+
+describe('visual craft polish, dynamic props, and GPU triangle budget', () => {
+  it('suppresses decorative grass instances on tilled tiles and restores them when untilled', () => {
+    const world = createInitialWorldState(1024);
+    const homestead = world.zones.homestead;
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const built = buildHomesteadScene(
+      homestead,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      water,
+    );
+
+    const occupiedTiles: Array<{ x: number; y: number }> = [];
+    for (let y = 10; y <= 22; y += 1) {
+      for (let x = 10; x <= 22; x += 1) {
+        if (getVisibleInstancedPositionsInTile(built.group, 'clutter_grass', x, y).length > 0) {
+          occupiedTiles.push({ x, y });
+        }
+      }
+    }
+    expect(occupiedTiles.length).toBeGreaterThan(5);
+
+    const sampleTiles = occupiedTiles.slice(0, 6);
+    for (const coord of sampleTiles) {
+      getTile(homestead, coord.x, coord.y)!.tilled = true;
+    }
+    built.syncTilledTiles?.(homestead);
+
+    for (const coord of sampleTiles) {
+      expect(
+        getVisibleInstancedPositionsInTile(built.group, 'clutter_grass', coord.x, coord.y),
+        `expected grass suppressed on tilled tile (${coord.x},${coord.y})`,
+      ).toHaveLength(0);
+    }
+
+    for (const coord of sampleTiles) {
+      getTile(homestead, coord.x, coord.y)!.tilled = false;
+    }
+    built.syncTilledTiles?.(homestead);
+
+    for (const coord of sampleTiles) {
+      expect(
+        getVisibleInstancedPositionsInTile(built.group, 'clutter_grass', coord.x, coord.y).length,
+        `expected grass restored on untilled tile (${coord.x},${coord.y})`,
+      ).toBeGreaterThan(0);
+    }
+
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('builds Homestead signposts, Riverbank stepping stones/signposts, and Square lanterns/planters dynamically from zone.props', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const bundle = textures.getSeasonBundle('spring');
+
+    const customHomestead = structuredClone(world.zones.homestead);
+    customHomestead.props.push(
+      { id: 'homestead_signpost_north', kind: 'signpost', x: 21, y: 9, width: 1, height: 1, walkable: false },
+      { id: 'homestead_signpost_east', kind: 'signpost', x: 26, y: 12, width: 1, height: 1, walkable: false },
+    );
+    const builtHomestead = buildHomesteadScene(customHomestead, bundle, lighting.sharedUniforms, water);
+    expect(meshHasVertexInsideBox(builtHomestead.group, 'prop_signposts', 21.1, 21.9, 0.2, 1.5, 9.1, 9.9)).toBe(true);
+    expect(meshHasVertexInsideBox(builtHomestead.group, 'prop_signposts', 26.1, 26.9, 0.2, 1.5, 12.1, 12.9)).toBe(true);
+
+    const customRiverbank = structuredClone(ensureZone(world, 'riverbank'));
+    const stonesProp = customRiverbank.props.find((p) => p.kind === 'stepping_stones')!;
+    stonesProp.x = 11;
+    stonesProp.width = 10;
+    const rbSignpost = customRiverbank.props.find((p) => p.kind === 'signpost')!;
+    rbSignpost.x = 8;
+    rbSignpost.y = 10;
+    const builtRiverbank = buildRiverbankScene(customRiverbank, bundle, lighting.sharedUniforms, water);
+    for (let x = 11; x <= 20; x += 1) {
+      expect(
+        meshHasVertexInsideBox(builtRiverbank.group, 'prop_stepping_stones', x + 0.05, x + 0.95, -0.5, 0.2, 18.05, 18.95),
+        `missing stepping stone at x=${x}`,
+      ).toBe(true);
+    }
+    expect(meshHasVertexInsideBox(builtRiverbank.group, 'prop_signposts', 8.1, 8.9, 0.2, 1.5, 10.1, 10.9)).toBe(true);
+    expect(meshHasVertexInsideBox(builtRiverbank.group, 'prop_signposts', 7.1, 7.9, 0.2, 1.5, 11.1, 11.9)).toBe(false);
+
+    const customSquare = structuredClone(ensureZone(world, 'square'));
+    const movedLantern = customSquare.props.find((p) => p.id === 'sq_lantern_nw')!;
+    movedLantern.x = 11;
+    movedLantern.y = 12;
+    const movedPlanter = customSquare.props.find((p) => p.id === 'sq_planter_nw')!;
+    movedPlanter.x = 12;
+    movedPlanter.y = 12;
+    const builtSquare = buildSquareScene(customSquare, bundle, lighting.sharedUniforms, water);
+    expect(builtSquare.pointLights.some((l) => l.id === 'sq_lantern_nw' && Math.abs(l.position.x - 11.75) < 0.05 && Math.abs(l.position.z - 12.5) < 0.05)).toBe(true);
+    expect(meshHasVertexInsideBox(builtSquare.group, 'square_props', 12.1, 12.9, 0.0, 0.6, 12.1, 12.9)).toBe(true);
+    expect(builtSquare.group.getObjectByName('square_buildings')).toBeDefined();
+    const roofsObj = builtSquare.group.getObjectByName('square_roofs') as THREE.Mesh;
+    expect(roofsObj).toBeDefined();
+    const roofColors = roofsObj.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const distinctRoofTints = new Set<string>();
+    for (let i = 0; i < roofColors.count; i += 1) {
+      distinctRoofTints.add(
+        `${Math.round(roofColors.getX(i) * 20)},${Math.round(roofColors.getY(i) * 20)},${Math.round(roofColors.getZ(i) * 20)}`,
+      );
+    }
+    expect(distinctRoofTints.size).toBeGreaterThanOrEqual(5);
+    expect(builtSquare.group.getObjectByName('prop_lantern_posts')).toBeDefined();
+
+    builtSquare.dispose();
+    builtRiverbank.dispose();
+    builtHomestead.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('keeps multi-pass GPU triangle counts for Homestead and Brookside Square within the <=150k optimized budget', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const bundle = textures.getSeasonBundle('spring');
+    const squareZone = ensureZone(world, 'square');
+
+    const homesteadBuilt = buildHomesteadScene(world.zones.homestead, bundle, lighting.sharedUniforms, water);
+    const squareBuilt = buildSquareScene(squareZone, bundle, lighting.sharedUniforms, water);
+    const cropRenderer = new CropBatchRenderer(lighting.sharedUniforms, bundle);
+    const placeableRenderer = new PlaceableRenderer(lighting.sharedUniforms);
+    const animalRenderer = new AnimalRenderer(lighting.sharedUniforms);
+    const rig = new CharacterRig(lighting.sharedUniforms);
+    const npcRenderer = new NpcRenderer(lighting.sharedUniforms);
+
+    cropRenderer.syncFromZone(world.zones.homestead);
+    placeableRenderer.syncFromZone(world.zones.homestead, 'spring', world.calendar.totalMinutes);
+    animalRenderer.syncFromWorld(world);
+    npcRenderer.update(world, 0.016, 0);
+
+    const hsZoneStats = measurePassTriangles(homesteadBuilt.group);
+    const sqZoneStats = measurePassTriangles(squareBuilt.group);
+    const sharedCharsAndActors =
+      measurePassTriangles(cropRenderer.group).allPassTriangles +
+      measurePassTriangles(placeableRenderer.group).allPassTriangles +
+      measurePassTriangles(animalRenderer.group).allPassTriangles +
+      measurePassTriangles(rig.root).allPassTriangles +
+      measurePassTriangles(npcRenderer.group).allPassTriangles;
+
+    const homesteadTotalAllPass = hsZoneStats.allPassTriangles + sharedCharsAndActors;
+    const squareTotalAllPass = sqZoneStats.allPassTriangles + measurePassTriangles(npcRenderer.group).allPassTriangles + measurePassTriangles(rig.root).allPassTriangles;
+
+    expect(homesteadTotalAllPass).toBeLessThan(150_000);
+    expect(squareTotalAllPass).toBeLessThan(150_000);
+
+    npcRenderer.dispose();
+    rig.dispose();
+    animalRenderer.dispose();
+    placeableRenderer.dispose();
+    cropRenderer.dispose();
+    squareBuilt.dispose();
+    homesteadBuilt.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('disables occlusion cutout dither on farmhouse interior cutaway front walls and softens shoreline foam', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+
+    expect(water.material.uniforms['uFoamDepth']?.value as number).toBeLessThanOrEqual(0.14);
+
+    const fhZone = ensureZone(world, 'farmhouse');
+    const fh = buildFarmhouseScene(fhZone, textures.getSeasonBundle('spring'), lighting.sharedUniforms);
+    const cutawayWall = fh.group.getObjectByName('farmhouse_cutaway_walls') as THREE.Mesh | undefined;
+    expect(cutawayWall).toBeDefined();
+    expect((cutawayWall!.material as PixelToonMaterial).uniforms['uOcclusionCutout']?.value).toBe(0);
+
+    const rbZone = structuredClone(ensureZone(world, 'riverbank'));
+    const forageTile = getTile(rbZone, 9, 10)!;
+    forageTile.forage = { itemId: 'wild_daffodil', quality: 0 };
+    const rbBuilt = buildRiverbankScene(rbZone, textures.getSeasonBundle('spring'), lighting.sharedUniforms, water);
+    const forageSparkles = rbBuilt.group.getObjectByName('forage_sparkles') as THREE.InstancedMesh | undefined;
+    expect(forageSparkles).toBeDefined();
+    expect(forageSparkles!.layers.isEnabled(LAYER_FX)).toBe(true);
+    rbBuilt.update(0.016, 0.4);
+    expect(forageSparkles!.visible).toBe(true);
+    expect(forageSparkles!.count).toBeGreaterThan(0);
+
+    const forageInst = rbBuilt.group.getObjectByName('clutter_forage') as THREE.InstancedMesh;
+    const matA = new THREE.Matrix4();
+    const matB = new THREE.Matrix4();
+    forageInst.getMatrixAt(0, matA);
+    rbBuilt.update(0.016, 1.1);
+    forageInst.getMatrixAt(0, matB);
+    expect(matA.elements[13]).not.toBeCloseTo(matB.elements[13]!, 4);
+
+    rbBuilt.dispose();
+    fh.dispose();
     water.dispose();
     lighting.dispose();
     textures.dispose();

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../content/palette';
 import { riverCenterX, riverHalfWidth } from '../content/zones/riverbank';
 import { WATERFALL_POOL_CENTER_X, WATERFALL_POOL_CENTER_Z, WATERFALL_POOL_RADIUS } from '../content/zones/quarry';
-import { ELEVATION_HEIGHT, PORCH_HEIGHT, findStairRunAt } from '../game/collision';
+import { ELEVATION_HEIGHT, PORCH_HEIGHT } from '../game/collision';
 import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { ObstacleKind, TileGround, ZoneState } from '../sim/state';
@@ -12,21 +12,27 @@ import {
   BASIN_SHALLOW_Y,
   GeometryBuilder,
   type OutdoorZoneSceneObjects,
+  type TrackedClutterEntry,
   VALLEY_SKIRT_MARGIN,
-  type Vec3Tuple,
   addRoofRidgeSnowCap,
+  buildBroadleafCanopyGeometry,
   buildForageClusterRenderer,
-  buildZoneStairGeometry,
+  buildLowProfileFlowerGeometry,
+  buildMergedZoneTerrainGeometry,
+  buildPineCanopyGeometry,
+  buildTreeTrunkGeometry,
+  buildZoneSignposts,
   clamp01,
+  createClutterSuppressionSync,
   createHoverReticle,
-  groundSlotFor,
-  lerpRgbHex,
   makeToonMaterial,
+  updateTileHoverReticle,
   v3,
 } from './MeshFactory';
 import {
   ARCH_ATLAS_SPEC,
   ARCH_SLOTS,
+  type AtlasSlot,
   EMISSIVE_ATLAS_SPEC,
   EMISSIVE_SLOTS,
   FOLIAGE_ATLAS_SPEC,
@@ -34,7 +40,6 @@ import {
   type SeasonalTextureBundle,
   TERRAIN_ATLAS_SPEC,
   TERRAIN_SLOTS,
-  TEXELS_PER_TILE,
   computeAtlasUVRect,
 } from './PixelTextures';
 import { PixelToonMaterial } from './PixelToonMaterial';
@@ -45,16 +50,6 @@ interface TerrainSkirtCell {
   ground: TileGround;
   elevation: number;
   waterDepth?: number;
-}
-
-interface PlacedTree {
-  x: number;
-  y: number;
-  z: number;
-  scale: number;
-  rot: number;
-  tx?: number;
-  ty?: number;
 }
 
 interface CommonShellOptions {
@@ -131,166 +126,20 @@ function buildOutdoorZoneFromShell(
     return cell.elevation * ELEVATION_HEIGHT;
   };
 
-  // 1. Merged Terrain + 20-tile Valley Skirt + Cliffs + Stairs + Basins (1 draw call)
-  const terrainBuilder = new GeometryBuilder();
-  for (let ty = minGridY; ty < maxGridY; ty += 1) {
-    for (let tx = minGridX; tx < maxGridX; tx += 1) {
-      const cell = getCell(tx, ty);
-      if (!cell) continue;
-
-      if (isWaterTileInChannel(tx, cell)) {
-        const uv = computeAtlasUVRect(
-          TERRAIN_ATLAS_SPEC,
-          TERRAIN_SLOTS.basin,
-          (tx & 1) * 16,
-          (ty & 1) * 16,
-          16,
-          16,
-        );
-        const n = v3(0, 1, 0);
-        const uSpan = uv.u1 - uv.u0;
-        const vSpan = uv.v1 - uv.v0;
-        const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
-        const sub = inPlayable ? 4 : 2;
-        const step = 1 / sub;
-        const depthSpan = BASIN_SHALLOW_Y - BASIN_DEEP_Y;
-        for (let sz = 0; sz < sub; sz += 1) {
-          for (let sx = 0; sx < sub; sx += 1) {
-            const x0 = tx + sx * step;
-            const z0 = ty + sz * step;
-            const x1 = x0 + step;
-            const z1 = z0 + step;
-            const y00 = options.sampleBasinY(x0, z0);
-            const y10 = options.sampleBasinY(x1, z0);
-            const y11 = options.sampleBasinY(x1, z1);
-            const y01 = options.sampleBasinY(x0, z1);
-            terrainBuilder.addShadedQuad(
-              v3(x0, y00, z0),
-              v3(x1, y10, z0),
-              v3(x1, y11, z1),
-              v3(x0, y01, z1),
-              n,
-              uv.u0 + sx * step * uSpan,
-              uv.v0 + sz * step * vSpan,
-              uv.u0 + (sx + 1) * step * uSpan,
-              uv.v0 + (sz + 1) * step * vSpan,
-              lerpRgbHex((BASIN_SHALLOW_Y - y00) / depthSpan),
-              lerpRgbHex((BASIN_SHALLOW_Y - y10) / depthSpan),
-              lerpRgbHex((BASIN_SHALLOW_Y - y11) / depthSpan),
-              lerpRgbHex((BASIN_SHALLOW_Y - y01) / depthSpan),
-            );
-          }
-        }
-        continue;
-      }
-
-      if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height && buildZoneStairGeometry(terrainBuilder, zone, tx, ty)) {
-        continue;
-      }
-
-      const yTop = cell.ground === 'water' && cell.elevation > 0
+  // 1. Merged 2x2 Coalesced Terrain + Valley Skirt + Cliffs + Stairs + Basins (1 draw call)
+  const terrainGeom = buildMergedZoneTerrainGeometry(zone, {
+    getCell,
+    isChannel: (tx, _ty, cell) => isWaterTileInChannel(tx, cell),
+    getSurfaceY: (tx, ty, cell) =>
+      cell.ground === 'water' && cell.elevation > 0
         ? cell.elevation * ELEVATION_HEIGHT - 0.56
-        : cellY(tx, ty);
-      const slot = cell.ground === 'water' ? TERRAIN_SLOTS.basin : groundSlotFor(cell.ground);
-      const uv = computeAtlasUVRect(
-        TERRAIN_ATLAS_SPEC,
-        slot,
-        (tx & 1) * 16,
-        (ty & 1) * 16,
-        16,
-        16,
-      );
-      const tileTint = cell.ground === 'water' && cell.elevation > 0 ? lerpRgbHex(0.75) : 0xffffff;
-      terrainBuilder.addQuad(
-        v3(tx, yTop, ty),
-        v3(tx + 1, yTop, ty),
-        v3(tx + 1, yTop, ty + 1),
-        v3(tx, yTop, ty + 1),
-        v3(0, 1, 0),
-        uv.u0,
-        uv.v0,
-        uv.u1,
-        uv.v1,
-        tileTint,
-      );
-
-      const cardinals: Array<{
-        dx: number;
-        dy: number;
-        p0: Vec3Tuple;
-        p1: Vec3Tuple;
-        normal: Vec3Tuple;
-      }> = [
-        { dx: 0, dy: -1, p0: v3(tx + 1, yTop, ty), p1: v3(tx, yTop, ty), normal: v3(0, 0, -1) },
-        { dx: 0, dy: 1, p0: v3(tx, yTop, ty + 1), p1: v3(tx + 1, yTop, ty + 1), normal: v3(0, 0, 1) },
-        { dx: 1, dy: 0, p0: v3(tx + 1, yTop, ty + 1), p1: v3(tx + 1, yTop, ty), normal: v3(1, 0, 0) },
-        { dx: -1, dy: 0, p0: v3(tx, yTop, ty), p1: v3(tx, yTop, ty + 1), normal: v3(-1, 0, 0) },
-      ];
-
-      for (const side of cardinals) {
-        const nx = tx + side.dx;
-        const ny = ty + side.dy;
-        const neighbor = getCell(nx, ny);
-        if (!neighbor) {
-          const skirtUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.cliff, 0, 0, 16, 16);
-          terrainBuilder.addQuad(
-            side.p0,
-            side.p1,
-            v3(side.p1.x, -2.0, side.p1.z),
-            v3(side.p0.x, -2.0, side.p0.z),
-            side.normal,
-            skirtUv.u0,
-            skirtUv.v0,
-            skirtUv.u1,
-            skirtUv.v1,
-          );
-          continue;
-        }
-
-        if (
-          nx >= 0 &&
-          nx < zone.width &&
-          ny >= 0 &&
-          ny < zone.height &&
-          findStairRunAt(zone, nx, ny) !== undefined &&
-          side.dy === 1
-        ) {
-          continue;
-        }
-
-        const nY = neighbor.ground === 'water' && neighbor.elevation > 0
-          ? neighbor.elevation * ELEVATION_HEIGHT - 0.56
-          : cellY(nx, ny);
-        if (yTop > nY + 0.01) {
-          const drop = yTop - nY;
-          const wallSlot = isWaterTileInChannel(nx, neighbor) || (neighbor.ground === 'water' && neighbor.elevation > 0)
-            ? TERRAIN_SLOTS.basin
-            : TERRAIN_SLOTS.cliff;
-          const wallUv = computeAtlasUVRect(
-            TERRAIN_ATLAS_SPEC,
-            wallSlot,
-            0,
-            0,
-            16,
-            Math.max(2, Math.min(32, drop * TEXELS_PER_TILE)),
-          );
-          terrainBuilder.addQuad(
-            side.p0,
-            side.p1,
-            v3(side.p1.x, nY, side.p1.z),
-            v3(side.p0.x, nY, side.p0.z),
-            side.normal,
-            wallUv.u0,
-            wallUv.v0,
-            wallUv.u1,
-            wallUv.v1,
-          );
-        }
-      }
-    }
-  }
-
-  const terrainGeom = terrainBuilder.build();
+        : cellY(tx, ty),
+    sampleBasinY: options.sampleBasinY,
+    getWallSlot: (_cell, neighbor, nx) =>
+      isWaterTileInChannel(nx, neighbor) || (neighbor.ground === 'water' && neighbor.elevation > 0)
+        ? TERRAIN_SLOTS.basin
+        : TERRAIN_SLOTS.cliff,
+  });
   geometries.push(terrainGeom);
   const terrainMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
     outlineObjectId: 1,
@@ -303,7 +152,7 @@ function buildOutdoorZoneFromShell(
   assignRenderLayers(terrainMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(terrainMesh);
 
-  // 2. Zone Water Surfaces (LAYER_WATER)
+  // 2. Zone Water Surfaces (LAYER_WATER) — merged 1 quad per tile with soft organic shoreline foam
   const waterMeshes: THREE.Mesh[] = [];
   const wb = new GeometryBuilder();
   let hasWaterQuads = false;
@@ -316,28 +165,17 @@ function buildOutdoorZoneFromShell(
       }
       hasWaterQuads = true;
       const waterY = cell.elevation > 0 ? cell.elevation * ELEVATION_HEIGHT - 0.08 : -0.1;
-      const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
-      const sub = inPlayable ? 2 : 1;
-      const step = 1 / sub;
-      for (let sz = 0; sz < sub; sz += 1) {
-        for (let sx = 0; sx < sub; sx += 1) {
-          const x0 = tx + sx * step;
-          const z0 = ty + sz * step;
-          const x1 = x0 + step;
-          const z1 = z0 + step;
-          wb.addQuad(
-            v3(x0, waterY, z0),
-            v3(x1, waterY, z0),
-            v3(x1, waterY, z1),
-            v3(x0, waterY, z1),
-            v3(0, 1, 0),
-            0,
-            0,
-            1,
-            1,
-          );
-        }
-      }
+      wb.addQuad(
+        v3(tx, waterY, ty),
+        v3(tx + 1, waterY, ty),
+        v3(tx + 1, waterY, ty + 1),
+        v3(tx, waterY, ty + 1),
+        v3(0, 1, 0),
+        0,
+        0,
+        1,
+        1,
+      );
     }
   }
   if (hasWaterQuads) {
@@ -346,9 +184,9 @@ function buildOutdoorZoneFromShell(
     const waterMat = waterRenderer.createMaterial({
       flowDirection: options.waterFlowDirection,
       flowSpeed: options.waterFlowSpeed,
-      foamDepth: 0.19,
-      midDepth: 0.48,
-      deepDepth: 0.92,
+      foamDepth: 0.11,
+      midDepth: 0.45,
+      deepDepth: 0.9,
     });
     materials.push(waterMat);
     const waterMesh = new THREE.Mesh(waterGeom, waterMat);
@@ -357,7 +195,7 @@ function buildOutdoorZoneFromShell(
     waterMeshes.push(waterMesh);
   }
 
-  // 3. Handcrafted Zone Buildings / Landmarks + Winter Snow Cap
+  // 3. Handcrafted Zone Buildings / Landmarks + Winter Snow Cap + Dynamic Signposts
   const snowBuilder = new GeometryBuilder();
   populateCustomStructures({
     group,
@@ -373,6 +211,8 @@ function buildOutdoorZoneFromShell(
     registerSeasonSwitch: (fn) => seasonHandlers.push(fn),
     registerStageSwitch: (fn) => stageHandlers.push(fn),
   });
+
+  buildZoneSignposts(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
 
   const snowGeom = snowBuilder.build();
   const hasSnowGeo = (snowGeom.getAttribute('position')?.count ?? 0) > 0;
@@ -411,6 +251,7 @@ function buildOutdoorZoneFromShell(
     materials.push(postMat);
     archMaterials.push(postMat);
     const postInst = new THREE.InstancedMesh(postGeom, postMat, lanternProps.length);
+    postInst.name = 'prop_lantern_posts';
     postInst.castShadow = true;
     postInst.receiveShadow = true;
     assignRenderLayers(postInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -427,6 +268,7 @@ function buildOutdoorZoneFromShell(
     });
     materials.push(glassMat);
     const glassInst = new THREE.InstancedMesh(glassGeom, glassMat, lanternProps.length);
+    glassInst.name = 'prop_lantern_glass';
     assignRenderLayers(glassInst, [LAYER_OPAQUE, LAYER_EMISSIVE]);
 
     lanternProps.forEach((prop, idx) => {
@@ -454,10 +296,10 @@ function buildOutdoorZoneFromShell(
     group.add(postInst, glassInst);
   }
 
-  // 5. Layered Trees (Pines, Broadleaf, Seasonal Accent) + Skirt Groves
-  const pineTrees: PlacedTree[] = [];
-  const leafTrees: PlacedTree[] = [];
-  const accentTrees: PlacedTree[] = [];
+  // 5. Layered Trees (Pines, Broadleaf, Seasonal Accent) + Bounded Skirt Groves
+  const pineTrees: TrackedClutterEntry[] = [];
+  const leafTrees: TrackedClutterEntry[] = [];
+  const accentTrees: TrackedClutterEntry[] = [];
 
   for (let ty = minGridY + 1; ty < maxGridY - 1; ty += 1) {
     for (let tx = minGridX + 1; tx < maxGridX - 1; tx += 1) {
@@ -471,7 +313,7 @@ function buildOutdoorZoneFromShell(
           const wx = tx + 0.5 + (treeRng.next() - 0.5) * 0.16;
           const wz = ty + 0.5 + (treeRng.next() - 0.5) * 0.16;
           const wy = tile.elevation * ELEVATION_HEIGHT;
-          const entry: PlacedTree = { x: wx, y: wy, z: wz, scale, rot, tx, ty };
+          const entry: TrackedClutterEntry = { x: wx, y: wy, z: wz, scale, rot, tx, ty };
           const roll = treeRng.next();
           if (zone.id === 'quarry' || roll < 0.52) {
             pineTrees.push(entry);
@@ -485,10 +327,16 @@ function buildOutdoorZoneFromShell(
       }
 
       if ((tx + ty) % 2 !== 0) continue;
+      const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
+      const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
+      const distOut = Math.hypot(dxOut, dzOut);
+      if (distOut > 12) continue;
+
       const cell = getCell(tx, ty);
       if (!cell || !options.allowSkirtTree(tx, ty, cell)) continue;
       const skirtRng = createRng(hashSeed(tx, ty, zone.id.charCodeAt(0), 0x534b5452));
-      if (skirtRng.next() > 0.42) continue;
+      const skirtDensity = distOut <= 4 ? 0.34 : 0.24;
+      if (skirtRng.next() > skirtDensity) continue;
       const scale = 0.88 + skirtRng.next() * 0.34;
       const rot = skirtRng.next() * Math.PI * 2;
       const wx = tx + 0.5 + (skirtRng.next() - 0.5) * 0.24;
@@ -508,10 +356,7 @@ function buildOutdoorZoneFromShell(
   const allTrunks = [...pineTrees, ...leafTrees, ...accentTrees];
   let trunkInst: THREE.InstancedMesh | null = null;
   if (allTrunks.length > 0) {
-    const trunkB = new GeometryBuilder();
-    trunkB.addOctagonPrism(0, 0, 0.35, 0, 0.34, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-    trunkB.addOctagonPrism(0, 0.35, 1.55, 0, 0.24, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-    const trunkGeom = trunkB.build();
+    const trunkGeom = buildTreeTrunkGeometry();
     geometries.push(trunkGeom);
     const trunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
       outlineObjectId: 48,
@@ -538,7 +383,7 @@ function buildOutdoorZoneFromShell(
   }
 
   const buildCanopyGroup = (
-    trees: PlacedTree[],
+    trees: TrackedClutterEntry[],
     geom: THREE.BufferGeometry,
     outlineIdBase: number,
   ): THREE.InstancedMesh | null => {
@@ -577,55 +422,27 @@ function buildOutdoorZoneFromShell(
     return inst;
   };
 
-  let pineInst: THREE.InstancedMesh | null = null;
-  if (pineTrees.length > 0) {
-    const pb = new GeometryBuilder();
-    pb.addOctagonPrism(0, 1.05, 1.85, 0, 1.02, 0.42, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-      capTop: true,
-      capBottom: true,
-      windBaseY: 1.05,
-    });
-    pb.addOctagonPrism(0, 1.65, 2.5, 0, 0.82, 0.3, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-      capTop: true,
-      capBottom: true,
-      windBaseY: 1.05,
-    });
-    pb.addOctagonPrism(0, 2.25, 3.1, 0, 0.54, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-      capTop: true,
-      capBottom: true,
-      windBaseY: 1.05,
-    });
-    pineInst = buildCanopyGroup(pineTrees, pb.build(), 108);
-  }
-
-  const buildBroadleafGeometry = (slot: (typeof FOLIAGE_SLOTS)['leafCanopy' | 'accentCanopy']): THREE.BufferGeometry => {
-    const b = new GeometryBuilder();
-    b.addVoxelPuff(0, 2.25, 0, 0.95, 0.68, FOLIAGE_ATLAS_SPEC, slot, 0xffffff, 1.2);
-    b.addVoxelPuff(-0.48, 2.05, 0.25, 0.56, 0.44, FOLIAGE_ATLAS_SPEC, slot, 0xf6f6f6, 1.2);
-    b.addVoxelPuff(0.46, 2.1, -0.22, 0.54, 0.42, FOLIAGE_ATLAS_SPEC, slot, 0xfcfcfc, 1.2);
-    b.addVoxelPuff(0.08, 2.8, 0.05, 0.58, 0.44, FOLIAGE_ATLAS_SPEC, slot, 0xffffff, 1.2);
-    return b.build();
-  };
-
+  const pineInst =
+    pineTrees.length > 0 ? buildCanopyGroup(pineTrees, buildPineCanopyGeometry(), 108) : null;
   const leafInst =
     leafTrees.length > 0
-      ? buildCanopyGroup(leafTrees, buildBroadleafGeometry(FOLIAGE_SLOTS.leafCanopy), 145)
+      ? buildCanopyGroup(leafTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.leafCanopy), 145)
       : null;
   const accentInst =
     accentTrees.length > 0
-      ? buildCanopyGroup(accentTrees, buildBroadleafGeometry(FOLIAGE_SLOTS.accentCanopy), 175)
+      ? buildCanopyGroup(accentTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.accentCanopy), 175)
       : null;
 
-  // 6. Clutter: Grass Tufts, Wildflowers, Shoreline Reeds & Lily Pads (castShadow = false!)
-  const grassPositions: PlacedTree[] = [];
-  const flowerPositions: PlacedTree[] = [];
+  // 6. Clutter: Grass Tufts, Low-Profile Wildflowers, Shoreline Reeds & Lily Pads (castShadow = false!)
+  const grassPositions: TrackedClutterEntry[] = [];
+  const flowerPositions: TrackedClutterEntry[] = [];
   for (const prop of zone.props) {
     if (prop.kind !== 'flower_cluster') continue;
     for (let py = prop.y; py < prop.y + prop.height; py += 1) {
       for (let px = prop.x; px < prop.x + prop.width; px += 1) {
         const elevY = (getTile(zone, px, py)?.elevation ?? 0) * ELEVATION_HEIGHT;
-        flowerPositions.push({ x: px + 0.32, y: elevY, z: py + 0.38, scale: 1.05, rot: 0.2 });
-        flowerPositions.push({ x: px + 0.72, y: elevY, z: py + 0.68, scale: 0.92, rot: 1.4 });
+        flowerPositions.push({ x: px + 0.32, y: elevY, z: py + 0.38, scale: 0.82, rot: 0.2, tx: px, ty: py });
+        flowerPositions.push({ x: px + 0.72, y: elevY, z: py + 0.68, scale: 0.74, rot: 1.4, tx: px, ty: py });
       }
     }
   }
@@ -634,20 +451,22 @@ function buildOutdoorZoneFromShell(
   for (let ty = 1; ty < zone.height - 1; ty += 1) {
     for (let tx = 1; tx < zone.width - 1; tx += 1) {
       const tile = getTile(zone, tx, ty);
-      if (!tile || tile.ground !== 'grass' || tile.obstacle || tile.placeable) continue;
+      if (!tile || tile.ground !== 'grass' || tile.obstacle) continue;
       const blocked = zone.props.some(
         (p) => !p.walkable && tx >= p.x && tx < p.x + p.width && ty >= p.y && ty < p.y + p.height,
       );
       if (blocked) continue;
       const elevY = tile.elevation * ELEVATION_HEIGHT;
       const roll = scatterRng.next();
-      if (roll < 0.48) {
+      if (roll < 0.45) {
         grassPositions.push({
           x: tx + 0.2 + scatterRng.next() * 0.6,
           y: elevY,
           z: ty + 0.2 + scatterRng.next() * 0.6,
           scale: 0.76 + scatterRng.next() * 0.42,
           rot: scatterRng.next() * Math.PI,
+          tx,
+          ty,
         });
       }
       if (scatterRng.next() < 0.08) {
@@ -655,18 +474,20 @@ function buildOutdoorZoneFromShell(
           x: tx + 0.25 + scatterRng.next() * 0.5,
           y: elevY,
           z: ty + 0.25 + scatterRng.next() * 0.5,
-          scale: 0.8 + scatterRng.next() * 0.28,
+          scale: 0.72 + scatterRng.next() * 0.22,
           rot: scatterRng.next() * Math.PI,
+          tx,
+          ty,
         });
       }
     }
   }
-  for (let ty = -8; ty < zone.height + 8; ty += 1) {
-    for (let tx = -8; tx < zone.width + 8; tx += 1) {
+  for (let ty = -5; ty < zone.height + 5; ty += 1) {
+    for (let tx = -5; tx < zone.width + 5; tx += 1) {
       if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height) continue;
       const cell = getCell(tx, ty);
       if (!cell || cell.ground !== 'grass') continue;
-      if (scatterRng.next() < 0.26) {
+      if (scatterRng.next() < 0.18) {
         grassPositions.push({
           x: tx + 0.25 + scatterRng.next() * 0.5,
           y: cell.elevation * ELEVATION_HEIGHT,
@@ -678,6 +499,7 @@ function buildOutdoorZoneFromShell(
     }
   }
 
+  let gInst: THREE.InstancedMesh | null = null;
   if (grassPositions.length > 0) {
     const gb = new GeometryBuilder();
     const guv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
@@ -712,7 +534,7 @@ function buildOutdoorZoneFromShell(
     });
     materials.push(gMat);
     foliageMaterials.push(gMat);
-    const gInst = new THREE.InstancedMesh(gGeom, gMat, grassPositions.length);
+    gInst = new THREE.InstancedMesh(gGeom, gMat, grassPositions.length);
     gInst.name = 'clutter_grass';
     gInst.castShadow = false;
     gInst.receiveShadow = true;
@@ -722,36 +544,25 @@ function buildOutdoorZoneFromShell(
       dummy.rotation.set(0, p.rot, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
-      gInst.setMatrixAt(idx, dummy.matrix);
+      gInst!.setMatrixAt(idx, dummy.matrix);
     });
     gInst.instanceMatrix.needsUpdate = true;
     group.add(gInst);
   }
 
+  let flInst: THREE.InstancedMesh | null = null;
   if (flowerPositions.length > 0) {
-    const flB = new GeometryBuilder();
-    flB.addTiledBox(-0.08, 0.06, 0, 0.08, 0.12, 0.08, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0xffffff, {
-      windBaseY: 0,
-    });
-    flB.addTiledBox(0.08, 0.08, 0.05, 0.08, 0.16, 0.08, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0xffffff, {
-      windBaseY: 0,
-    });
-    flB.addTiledBox(-0.08, 0.16, 0, 0.16, 0.1, 0.16, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, 0xffffff, {
-      windBaseY: 0,
-    });
-    flB.addTiledBox(0.08, 0.2, 0.05, 0.16, 0.1, 0.16, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, 0xffffff, {
-      windBaseY: 0,
-    });
-    const flGeom = flB.build();
+    const flGeom = buildLowProfileFlowerGeometry();
     geometries.push(flGeom);
     const flMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
-      windAmp: 0.04,
-      windFreq: 2.7,
+      side: THREE.DoubleSide,
+      windAmp: 0.028,
+      windFreq: 2.5,
       useWindAttribute: true,
     });
     materials.push(flMat);
     foliageMaterials.push(flMat);
-    const flInst = new THREE.InstancedMesh(flGeom, flMat, flowerPositions.length);
+    flInst = new THREE.InstancedMesh(flGeom, flMat, flowerPositions.length);
     flInst.name = 'clutter_flower';
     flInst.castShadow = false;
     flInst.receiveShadow = true;
@@ -761,11 +572,19 @@ function buildOutdoorZoneFromShell(
       dummy.rotation.set(0, p.rot, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
-      flInst.setMatrixAt(idx, dummy.matrix);
+      flInst!.setMatrixAt(idx, dummy.matrix);
     });
     flInst.instanceMatrix.needsUpdate = true;
     group.add(flInst);
   }
+
+  const syncTilledTiles = createClutterSuppressionSync(
+    zone,
+    gInst,
+    grassPositions,
+    flInst,
+    flowerPositions,
+  );
 
   if (options.shoreReeds && options.shoreReeds.length > 0) {
     const rb = new GeometryBuilder();
@@ -834,7 +653,7 @@ function buildOutdoorZoneFromShell(
 
   if (options.lilySpots && options.lilySpots.length > 0) {
     const lb = new GeometryBuilder();
-    lb.addOctagonPrism(0, 0, 0.03, 0, 0.28, 0.28, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xffffff, {
+    lb.addHexPrism(0, 0, 0.03, 0, 0.28, 0.28, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xffffff, {
       capTop: true,
       windBaseY: 0,
     });
@@ -884,10 +703,10 @@ function buildOutdoorZoneFromShell(
       outlineId: number,
     ) => {
       const b = new GeometryBuilder();
-      b.addOctagonPrism(0, 0, 0.32 * scale, 0, 0.38 * scale, 0.27 * scale, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, baseColor, {
+      b.addHexPrism(0, 0, 0.32 * scale, 0, 0.38 * scale, 0.27 * scale, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, baseColor, {
         capTop: true,
       });
-      b.addOctagonPrism(0.16 * scale, 0, 0.2 * scale, 0.12 * scale, 0.2 * scale, 0.13 * scale, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, baseColor, {
+      b.addHexPrism(0.16 * scale, 0, 0.2 * scale, 0.12 * scale, 0.2 * scale, 0.13 * scale, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, baseColor, {
         capTop: true,
       });
       if (veinColor) {
@@ -918,7 +737,7 @@ function buildOutdoorZoneFromShell(
 
     // Tall Hardwood Pines (1 trunk + 1 crown pool)
     const hwB = new GeometryBuilder();
-    hwB.addOctagonPrism(0, 0, 1.85, 0, 0.38, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, '#8c563a');
+    hwB.addHexPrism(0, 0, 1.85, 0, 0.38, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, '#8c563a');
     const hwTrunkGeom = hwB.build();
     geometries.push(hwTrunkGeom);
     const hwTrunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
@@ -935,19 +754,19 @@ function buildOutdoorZoneFromShell(
     group.add(hwTrunkInst);
 
     const hwCrownB = new GeometryBuilder();
-    hwCrownB.addOctagonPrism(0, 1.35, 2.35, 0, 1.15, 0.45, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#82b66c', {
+    hwCrownB.addHexPrism(0, 1.35, 2.35, 0, 1.15, 0.45, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#82b66c', {
       capTop: true,
       capBottom: true,
       windBaseY: 1.3,
     });
-    hwCrownB.addOctagonPrism(0, 2.05, 3.05, 0, 0.9, 0.3, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#92c478', {
+    hwCrownB.addHexPrism(0, 2.05, 3.05, 0, 0.9, 0.3, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#92c478', {
       capTop: true,
-      capBottom: true,
+      capBottom: false,
       windBaseY: 1.3,
     });
-    hwCrownB.addOctagonPrism(0, 2.75, 3.65, 0, 0.56, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#a2d288', {
+    hwCrownB.addHexPrism(0, 2.75, 3.65, 0, 0.56, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#a2d288', {
       capTop: true,
-      capBottom: true,
+      capBottom: false,
       windBaseY: 1.3,
     });
     const hwCrownGeom = hwCrownB.build();
@@ -992,7 +811,7 @@ function buildOutdoorZoneFromShell(
     dirZ: number;
   }
   const trackedTrees = new Map<string, TrackedTree>();
-  const registerTrees = (trees: PlacedTree[], offset: number, canopyMesh: THREE.InstancedMesh | null) => {
+  const registerTrees = (trees: TrackedClutterEntry[], offset: number, canopyMesh: THREE.InstancedMesh | null) => {
     for (let i = 0; i < trees.length; i += 1) {
       const tr = trees[i]!;
       if (tr.tx === undefined || tr.ty === undefined) continue;
@@ -1106,7 +925,7 @@ function buildOutdoorZoneFromShell(
   // 8. Pooled Forageable Cluster Renderer
   const forageRenderer = buildForageClusterRenderer(sharedUniforms, 16);
   forageRenderer.sync(zone);
-  group.add(forageRenderer.mesh);
+  group.add(forageRenderer.mesh, forageRenderer.sparkleMesh);
 
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
@@ -1152,6 +971,7 @@ function buildOutdoorZoneFromShell(
       }
     },
     syncObstacles,
+    syncTilledTiles,
     syncForage(targetZone: ZoneState) {
       if (targetZone.id === zone.id) {
         forageRenderer.sync(targetZone);
@@ -1190,6 +1010,7 @@ function buildOutdoorZoneFromShell(
       tr.animDuration = 0.56;
     },
     update(dt: number, elapsedSeconds: number) {
+      forageRenderer.update(elapsedSeconds);
       for (const fn of tickHandlers) {
         fn(dt, elapsedSeconds);
       }
@@ -1222,27 +1043,7 @@ function buildOutdoorZoneFromShell(
       }
     },
     updateHoverReticle(targetZone, hovered, time) {
-      if (!hovered) {
-        hoverReticle.visible = false;
-        return;
-      }
-      const tile = getTile(targetZone, hovered.x, hovered.y);
-      if (!tile) {
-        hoverReticle.visible = false;
-        return;
-      }
-      const baseY =
-        tile.ground === 'water'
-          ? -0.06
-          : tile.ground === 'wood' && tile.elevation === 0
-            ? PORCH_HEIGHT
-            : tile.elevation * ELEVATION_HEIGHT;
-      const pulse = 1 + Math.sin(time * 5.0) * 0.03;
-      hoverReticle.visible = true;
-      hoverReticle.position.set(hovered.x + 0.5, baseY + 0.04, hovered.y + 0.5);
-      hoverReticle.scale.set(pulse, 1, pulse);
-      hoverReticleMaterial.color.set(hovered.inRange ? PALETTE.springGrassLight : PALETTE.creamPlaster);
-      hoverReticleMaterial.opacity = hovered.inRange ? 0.92 : 0.45;
+      updateTileHoverReticle(hoverReticle, hoverReticleMaterial, targetZone, hovered, time);
     },
     dispose() {
       forageRenderer.dispose();
@@ -1270,15 +1071,19 @@ function addPitchedBuilding(
     depth: number;
     wallHeight: number;
     ridgeHeight: number;
+    wallSlot?: AtlasSlot;
+    roofSlot?: AtlasSlot;
     wallColor?: string;
     roofTint?: string;
-    doorSide?: 'south' | 'east';
+    shutterColor?: string;
     windowsSouth?: number;
   },
 ): void {
   const { cx, cz, width, depth, wallHeight, ridgeHeight } = cfg;
   const hw = width * 0.5;
   const hd = depth * 0.5;
+  const wallSlot = cfg.wallSlot ?? ARCH_SLOTS.plasterTimber;
+  const roofSlot = cfg.roofSlot ?? ARCH_SLOTS.roofTerracotta;
   const wallTint = cfg.wallColor ?? '#ffffff';
   const roofColor = cfg.roofTint ?? '#ffffff';
   const baseH = 0.3125;
@@ -1286,16 +1091,16 @@ function addPitchedBuilding(
 
   // Stone plinth foundation
   bodyB.addTiledBox(cx, baseH * 0.5, cz, width + 0.125, baseH, depth + 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  // Half-timber plaster walls
-  bodyB.addTiledBox(cx, baseH + wallHeight * 0.5, cz, width, wallHeight, depth, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, wallTint);
-  // Gables
-  bodyB.addGableTriangle(cx + hw, wallTopY, wallTopY + ridgeHeight, cz - hd, cz + hd, 1, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, wallTint);
-  bodyB.addGableTriangle(cx - hw, wallTopY, wallTopY + ridgeHeight, cz - hd, cz + hd, -1, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, wallTint);
-  // Front door + stoop
+  // Textured exterior walls + gables
+  bodyB.addTiledBox(cx, baseH + wallHeight * 0.5, cz, width, wallHeight, depth, ARCH_ATLAS_SPEC, wallSlot, wallTint);
+  bodyB.addGableTriangle(cx + hw, wallTopY, wallTopY + ridgeHeight, cz - hd, cz + hd, 1, ARCH_ATLAS_SPEC, wallSlot, wallTint);
+  bodyB.addGableTriangle(cx - hw, wallTopY, wallTopY + ridgeHeight, cz - hd, cz + hd, -1, ARCH_ATLAS_SPEC, wallSlot, wallTint);
+  // Front door + stoop + cedar door frame
   bodyB.addTiledBox(cx, baseH + 0.72, cz + hd + 0.05, 0.85, 1.44, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.timberDoor);
+  bodyB.addTiledBox(cx, baseH + 1.48, cz + hd + 0.08, 1.04, 0.1, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   bodyB.addTiledBox(cx, 0.1, cz + hd + 0.28, 1.35, 0.2, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
 
-  // Sloped roof planes
+  // Sloped roof planes + ridge beam
   const overhangX = 0.35;
   const overhangZ = 0.42;
   const x0 = cx - hw - overhangX;
@@ -1313,7 +1118,7 @@ function addPitchedBuilding(
       rSlope,
       v3(0, ny, nz),
       ARCH_ATLAS_SPEC,
-      ARCH_SLOTS.roofTerracotta,
+      roofSlot,
       roofColor,
     );
   };
@@ -1332,16 +1137,16 @@ function addPitchedBuilding(
     cz + hd + overhangZ,
   );
 
-  // Glowing front & side windows + window boxes
+  // Glowing front & side windows + shutters + window boxes
   const winCount = cfg.windowsSouth ?? 2;
-  if (winCount >= 2) {
-    for (const wx of [cx - hw * 0.58, cx + hw * 0.58]) {
-      winB.addTiledBox(wx, baseH + 0.96, cz + hd + 0.03, 0.72, 0.68, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.windowPane);
-      fbB.addTiledBox(wx, baseH + 0.48, cz + hd + 0.12, 0.82, 0.26, 0.22, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+  const windowXs = winCount >= 2 ? [cx - hw * 0.58, cx + hw * 0.58] : [cx - hw * 0.55];
+  for (const wx of windowXs) {
+    winB.addTiledBox(wx, baseH + 0.96, cz + hd + 0.03, 0.72, 0.68, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.windowPane);
+    fbB.addTiledBox(wx, baseH + 0.48, cz + hd + 0.12, 0.82, 0.26, 0.22, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+    if (cfg.shutterColor) {
+      bodyB.addTiledBox(wx - 0.44, baseH + 0.96, cz + hd + 0.04, 0.16, 0.72, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, cfg.shutterColor);
+      bodyB.addTiledBox(wx + 0.44, baseH + 0.96, cz + hd + 0.04, 0.16, 0.72, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, cfg.shutterColor);
     }
-  } else {
-    winB.addTiledBox(cx - hw * 0.55, baseH + 0.96, cz + hd + 0.03, 0.72, 0.68, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.windowPane);
-    fbB.addTiledBox(cx - hw * 0.55, baseH + 0.48, cz + hd + 0.12, 0.82, 0.26, 0.22, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
   }
   winB.addTiledBox(cx + hw + 0.03, baseH + 0.96, cz, 0.1, 0.68, 0.72, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.windowPane);
 }
@@ -1393,7 +1198,7 @@ export function buildSquareScene(
         if (tx >= zone.width && ty >= 12 && ty <= 17) return false;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
-        return Math.hypot(dxOut, dzOut) <= 18;
+        return Math.hypot(dxOut, dzOut) <= 12;
       },
     },
     ({ group, geometries, materials, archMaterials, foliageMaterials, waterMeshes, pointLights, chimneyOrigins, snowBuilder, registerTick, registerStageSwitch }) => {
@@ -1403,70 +1208,105 @@ export function buildSquareScene(
       const propsB = new GeometryBuilder();
       const fbB = new GeometryBuilder();
 
-      // 1. Mina's Seed & General Store (x: 7..12, y: 3..6 -> center x=10, z=5)
+      // 1. Mina's Seed & Grocery Shop (warm sage-cream facade, awning brackets, seed sign, harvest crates)
+      const storeProp = zone.props.find((p) => p.kind === 'mina_store');
+      const storeX0 = storeProp?.x ?? 7;
+      const storeZ0 = storeProp?.y ?? 3;
+      const storeW = storeProp?.width ?? 6;
+      const storeH = storeProp?.height ?? 4;
+      const storeCx = storeX0 + storeW * 0.5;
+      const storeCz = storeZ0 + storeH * 0.5;
+      const storeAwningZ = storeZ0 + storeH + 0.22;
+
       addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 10.0,
-        cz: 5.0,
+        cx: storeCx,
+        cz: storeCz,
         width: 5.5,
         depth: 3.5,
-        wallHeight: 1.85,
+        wallHeight: 1.88,
         ridgeHeight: 1.55,
+        wallColor: '#eef3e0',
         roofTint: '#d87058',
+        shutterColor: PALETTE.springGrassMid,
         windowsSouth: 2,
       });
-      // Striped Sage-Cream Fabric Awning & wooden seed crates
-      for (let i = 0; i < 6; i += 1) {
-        const ax = 7.75 + i * 0.9;
-        const stripeCol = i % 2 === 0 ? PALETTE.springGrassMid : PALETTE.creamPlaster;
-        roofB.addTiledBox(ax, 1.98, 7.22, 0.9, 0.16, 1.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, stripeCol);
+      // Shop porch deck, striped market awning with cedar posts, & hanging seed sign
+      propsB.addTiledBox(storeCx, 0.08, storeAwningZ - 0.1, 5.4, 0.16, 1.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      for (const postX of [storeCx - 2.45, storeCx + 2.45]) {
+        propsB.addTiledBox(postX, 1.0, storeAwningZ + 0.36, 0.14, 1.84, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
       }
-      snowBuilder.addTiledBox(10.0, 2.1, 7.22, 5.4, 0.1, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      for (const [cx, cz, col] of [
-        [8.0, 7.25, PALETTE.sunflowerGold],
-        [8.65, 7.25, PALETTE.blossomPink],
-        [11.35, 7.25, PALETTE.springGrassLight],
-        [12.0, 7.25, PALETTE.autumnOchre],
+      for (let i = 0; i < 6; i += 1) {
+        const ax = storeCx - 2.25 + i * 0.9;
+        const stripeCol = i % 2 === 0 ? PALETTE.springGrassMid : PALETTE.creamPlaster;
+        roofB.addTiledBox(ax, 1.98, storeAwningZ, 0.9, 0.16, 1.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, stripeCol);
+      }
+      snowBuilder.addTiledBox(storeCx, 2.1, storeAwningZ, 5.4, 0.1, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+      // Shop hanging wooden sign with sprout emblem
+      propsB.addTiledBox(storeCx, 2.48, storeCz + 1.88, 1.45, 0.42, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      propsB.addTiledBox(storeCx, 2.48, storeCz + 1.94, 0.26, 0.26, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassLight);
+      for (const [ox, col] of [
+        [-2.0, PALETTE.sunflowerGold],
+        [-1.35, PALETTE.blossomPink],
+        [1.35, PALETTE.springGrassLight],
+        [2.0, PALETTE.autumnOchre],
       ] as const) {
-        propsB.addTiledBox(cx, 0.25, cz, 0.56, 0.5, 0.56, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-        propsB.addTiledBox(cx, 0.52, cz, 0.44, 0.12, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, col);
+        propsB.addTiledBox(storeCx + ox, 0.3, storeAwningZ + 0.04, 0.56, 0.44, 0.56, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+        propsB.addTiledBox(storeCx + ox, 0.54, storeAwningZ + 0.04, 0.44, 0.14, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, col);
       }
       pointLights.push({
         id: 'mina_store_glow',
-        position: new THREE.Vector3(10.0, 1.65, 7.25),
+        position: new THREE.Vector3(storeCx, 1.65, storeAwningZ + 0.05),
         color: PALETTE.warmLantern,
         radius: 7.0,
         intensity: 1.05,
         emissiveScaled: true,
       });
 
-      // 2. Bram's Smithy (x: 20..25, y: 3..6 -> center x=22.5, z=5) + Forge Hearth & Anvil
+      // 2. Bram's Smithy (slate stone masonry, steep charcoal-slate gable, covered outdoor forge, anvil & quench barrel)
+      const smithyProp = zone.props.find((p) => p.kind === 'bram_smithy');
+      const smX0 = smithyProp?.x ?? 20;
+      const smZ0 = smithyProp?.y ?? 3;
+      const smW = smithyProp?.width ?? 6;
+      const smH = smithyProp?.height ?? 4;
+      const smHallCx = smX0 + smW * 0.415;
+      const smCz = smZ0 + smH * 0.5;
+      const smForgeX = smX0 + smW - 0.85;
+      const smForgeZ = smZ0 + smH - 1.0;
+
       addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 22.5,
-        cz: 5.0,
-        width: 4.75,
+        cx: smHallCx,
+        cz: smCz,
+        width: 4.65,
         depth: 3.5,
-        wallHeight: 1.95,
-        ridgeHeight: 1.45,
-        wallColor: '#e2d7c8',
-        roofTint: PALETTE.slate,
+        wallHeight: 1.9,
+        ridgeHeight: 1.82,
+        wallSlot: ARCH_SLOTS.dressedStone,
+        roofSlot: ARCH_SLOTS.slateTrim,
+        wallColor: '#7b8290',
+        roofTint: '#4d5768',
         windowsSouth: 1,
       });
-      // Tall Stone Forge Chimney (x: 25.0, z: 4.5)
-      const smithyChimney = new THREE.Vector3(25.1, 4.95, 4.4);
+      // Tall Stone Forge Chimney + Covered Lean-To Roof
+      const smithyChimney = new THREE.Vector3(smForgeX, 4.95, smZ0 + 1.4);
       chimneyOrigins.push(smithyChimney);
-      propsB.addTiledBox(25.1, 2.15, 4.4, 1.15, 4.3, 1.15, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-      propsB.addTiledBox(25.1, 4.5, 4.4, 1.28, 0.4, 1.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-      snowBuilder.addTiledBox(25.1, 4.76, 4.4, 1.32, 0.1, 1.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      // Forge Hearth Hood & Stone Base (x: 25.25, z: 6.1) + Iron Anvil
-      propsB.addTiledBox(25.25, 0.5, 5.95, 1.25, 1.0, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-      propsB.addTiledBox(25.25, 1.4, 5.95, 1.35, 0.35, 1.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-      propsB.addTiledBox(23.85, 0.25, 7.1, 0.65, 0.32, 0.38, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-      propsB.addTiledBox(23.85, 0.52, 7.1, 0.82, 0.22, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#6e7382');
+      propsB.addTiledBox(smForgeX, 2.15, smZ0 + 1.4, 1.15, 4.3, 1.15, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+      propsB.addTiledBox(smForgeX, 4.5, smZ0 + 1.4, 1.28, 0.4, 1.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+      snowBuilder.addTiledBox(smForgeX, 4.76, smZ0 + 1.4, 1.32, 0.1, 1.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+      roofB.addTiledBox(smForgeX, 2.02, smForgeZ + 0.22, 1.65, 0.14, 1.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#4d5768');
+      propsB.addTiledBox(smForgeX + 0.65, 1.0, smForgeZ + 0.9, 0.14, 1.95, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      // Forge Hearth Base, Anvil & Water Quench Trough
+      propsB.addTiledBox(smForgeX, 0.5, smForgeZ, 1.25, 1.0, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+      propsB.addTiledBox(smForgeX, 1.4, smForgeZ, 1.35, 0.35, 1.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+      propsB.addTiledBox(smX0 + 3.85, 0.24, smZ0 + smH + 0.1, 0.64, 0.34, 0.4, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+      propsB.addTiledBox(smX0 + 3.85, 0.52, smZ0 + smH + 0.1, 0.86, 0.22, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#6e7382');
+      propsB.addTiledBox(smX0 + 3.85, 0.64, smZ0 + smH + 0.1, 0.54, 0.08, 0.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#8c94a6');
+      propsB.addTiledBox(smX0 + 5.15, 0.28, smZ0 + smH + 0.12, 0.54, 0.56, 0.54, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      propsB.addTiledBox(smX0 + 5.15, 0.57, smZ0 + smH + 0.12, 0.42, 0.04, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.waterMid);
       // Glowing red-orange forge coal hearth (LAYER_EMISSIVE)
-      winB.addTiledBox(25.25, 0.85, 6.25, 0.78, 0.38, 0.42, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
+      winB.addTiledBox(smForgeX, 0.85, smForgeZ + 0.3, 0.78, 0.38, 0.42, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
       const forgePointLight: PointLightSource = {
         id: 'bram_forge_hearth',
-        position: new THREE.Vector3(25.25, 1.15, 6.65),
+        position: new THREE.Vector3(smForgeX, 1.15, smForgeZ + 0.68),
         color: PALETTE.hearthOrange,
         radius: 8.0,
         intensity: 1.35,
@@ -1474,81 +1314,121 @@ export function buildSquareScene(
       };
       pointLights.push(forgePointLight);
 
-      // 3. Four Cozy Villager Cottages
-      addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 5.0,
-        cz: 11.0,
-        width: 3.6,
-        depth: 3.4,
-        wallHeight: 1.65,
-        ridgeHeight: 1.35,
-        roofTint: PALETTE.blossomPink,
-      });
-      addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 28.0,
-        cz: 11.0,
-        width: 3.6,
-        depth: 3.4,
-        wallHeight: 1.65,
-        ridgeHeight: 1.35,
-        roofTint: PALETTE.slate,
-      });
-      addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 6.0,
-        cz: 21.0,
-        width: 3.6,
-        depth: 3.4,
-        wallHeight: 1.65,
-        ridgeHeight: 1.35,
-        roofTint: PALETTE.waterMid,
-      });
-      addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
-        cx: 25.0,
-        cz: 21.0,
-        width: 3.6,
-        depth: 3.4,
-        wallHeight: 1.65,
-        ridgeHeight: 1.35,
-        roofTint: PALETTE.autumnOchre,
-      });
-
-      // 4. Community Bulletin Board (x: 15..16, y: 7 -> center x=16, z=7.5)
-      propsB.addTiledBox(15.25, 0.68, 7.5, 0.16, 1.36, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      propsB.addTiledBox(16.75, 0.68, 7.5, 0.16, 1.36, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      propsB.addTiledBox(16.0, 0.96, 7.5, 1.65, 0.82, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      propsB.addTiledBox(16.0, 1.52, 7.5, 1.9, 0.22, 0.62, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
-      snowBuilder.addTiledBox(16.0, 1.67, 7.5, 1.94, 0.1, 0.64, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      // Pinned parchment notes
-      for (const nx of [15.5, 16.0, 16.5]) {
-        propsB.addTiledBox(nx, 0.98, 7.58, 0.36, 0.44, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-        propsB.addTiledBox(nx, 1.14, 7.61, 0.08, 0.08, 0.03, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.mapleCrimson);
+      // 3. Four Individually Styled Villager Cottages read dynamically from zone.props
+      const cottageProps = zone.props.filter((p) => p.kind === 'villager_cottage');
+      for (const cot of cottageProps) {
+        const cx = cot.x + cot.width * 0.5;
+        const cz = cot.y + cot.height * 0.5;
+        const frontZ = cz + 1.7 + 0.34;
+        if (cot.id.includes('mina')) {
+          addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
+            cx,
+            cz,
+            width: 3.6,
+            depth: 3.4,
+            wallHeight: 1.65,
+            ridgeHeight: 1.35,
+            wallColor: '#fff6e4',
+            roofTint: '#c96b6e',
+            shutterColor: PALETTE.warmCedar,
+          });
+          propsB.addTiledBox(cx - 1.35, 0.22, frontZ, 0.78, 0.36, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+          fbB.addTiledBox(cx - 1.35, 0.48, frontZ, 0.68, 0.22, 0.36, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+        } else if (cot.id.includes('bram')) {
+          addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
+            cx,
+            cz,
+            width: 3.6,
+            depth: 3.4,
+            wallHeight: 1.7,
+            ridgeHeight: 1.45,
+            wallColor: '#dcd0bc',
+            roofSlot: ARCH_SLOTS.slateTrim,
+            roofTint: '#62748b',
+          });
+          // Stacked firewood pile + round chopping block
+          propsB.addTiledBox(cx - 1.3, 0.2, frontZ, 0.85, 0.4, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+          propsB.addTiledBox(cx - 1.3, 0.46, frontZ, 0.62, 0.16, 0.4, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+          propsB.addHexPrism(cx + 1.35, 0, 0.38, frontZ, 0.24, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, 0xffffff, {
+            capTop: true,
+          });
+        } else if (cot.id.includes('sora')) {
+          addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
+            cx,
+            cz,
+            width: 3.6,
+            depth: 3.4,
+            wallHeight: 1.65,
+            ridgeHeight: 1.42,
+            wallColor: '#f4ecda',
+            roofTint: '#4d7c68',
+            shutterColor: '#4d7c68',
+          });
+          // Painter's palette sign + propped canvas by doorway
+          propsB.addTiledBox(cx - 1.1, 1.05, cz + 1.74, 0.52, 0.42, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+          propsB.addTiledBox(cx - 1.22, 1.1, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
+          propsB.addTiledBox(cx - 1.08, 1.02, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.blossomPink);
+          propsB.addTiledBox(cx - 0.95, 1.12, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
+          propsB.addTiledBox(cx + 1.25, 0.48, frontZ, 0.56, 0.68, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+        } else {
+          addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
+            cx,
+            cz,
+            width: 3.6,
+            depth: 3.4,
+            wallHeight: 1.68,
+            ridgeHeight: 1.38,
+            wallColor: '#eadcc2',
+            roofSlot: ARCH_SLOTS.cedarPlanks,
+            roofTint: '#c88446',
+          });
+          // Brass roof weathervane spire + glowing porch lantern
+          propsB.addTiledBox(cx, 3.55, cz, 0.12, 0.42, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
+          propsB.addTiledBox(cx, 3.74, cz, 0.46, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
+          winB.addTiledBox(cx + 0.72, 1.48, cz + 1.78, 0.2, 0.24, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+        }
       }
 
-      // 5. Central Stone Fountain (x: 14..17, y: 12..15 -> center x=16.0, z=14.0)
-      propsB.addOctagonPrism(16.0, 0, 0.16, 14.0, 1.95, 1.88, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      // 4. Community Bulletin Board read dynamically from zone.props
+      const boardProp = zone.props.find((p) => p.kind === 'bulletin_board');
+      const boardCx = boardProp ? boardProp.x + boardProp.width * 0.5 : 16.0;
+      const boardCz = boardProp ? boardProp.y + boardProp.height * 0.5 : 7.5;
+      propsB.addTiledBox(boardCx - 0.75, 0.68, boardCz, 0.16, 1.36, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      propsB.addTiledBox(boardCx + 0.75, 0.68, boardCz, 0.16, 1.36, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      propsB.addTiledBox(boardCx, 0.96, boardCz, 1.65, 0.82, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      propsB.addTiledBox(boardCx, 1.52, boardCz, 1.9, 0.22, 0.62, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+      snowBuilder.addTiledBox(boardCx, 1.67, boardCz, 1.94, 0.1, 0.64, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+      for (const nx of [boardCx - 0.5, boardCx, boardCx + 0.5]) {
+        propsB.addTiledBox(nx, 0.98, boardCz + 0.08, 0.36, 0.44, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+        propsB.addTiledBox(nx, 1.14, boardCz + 0.11, 0.08, 0.08, 0.03, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.mapleCrimson);
+      }
+
+      // 5. Central Stone Fountain read dynamically from zone.props
+      const fountainProp = zone.props.find((p) => p.kind === 'stone_fountain');
+      const fCx = fountainProp ? fountainProp.x + fountainProp.width * 0.5 : 16.0;
+      const fCz = fountainProp ? fountainProp.y + fountainProp.height * 0.5 : 14.0;
+      propsB.addHexPrism(fCx, 0, 0.16, fCz, 1.95, 1.88, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
-      // Outer octagonal basin parapet (4 thick curved segments)
-      propsB.addOctagonPrism(16.0, 0.16, 0.56, 14.0, 1.68, 1.68, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      propsB.addHexPrism(fCx, 0.16, 0.56, fCz, 1.68, 1.68, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: false,
       });
-      // Inner recessed dark basin floor + central sculpted spire
-      propsB.addOctagonPrism(16.0, 0.16, 0.28, 14.0, 1.46, 1.46, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, '#4a6878', {
+      propsB.addHexPrism(fCx, 0.16, 0.28, fCz, 1.46, 1.46, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, '#4a6878', {
         capTop: true,
       });
-      propsB.addOctagonPrism(16.0, 0.28, 0.98, 14.0, 0.42, 0.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      propsB.addHexPrism(fCx, 0.28, 0.98, fCz, 0.42, 0.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
-      propsB.addOctagonPrism(16.0, 0.92, 1.12, 14.0, 0.68, 0.78, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      propsB.addHexPrism(fCx, 0.92, 1.12, fCz, 0.68, 0.78, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
-      propsB.addOctagonPrism(16.0, 1.12, 1.56, 14.0, 0.22, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      propsB.addHexPrism(fCx, 1.12, 1.56, fCz, 0.22, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
 
       // Fountain Water Basin Surface (LAYER_WATER) + Animated Rising Jet & Plume (LAYER_FX)
       const fWaterB = new GeometryBuilder();
-      fWaterB.addOctagonPrism(16.0, 0.45, 0.52, 14.0, 1.52, 1.52, TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.basin, 0xffffff, {
+      fWaterB.addHexPrism(fCx, 0.45, 0.52, fCz, 1.52, 1.52, TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.basin, 0xffffff, {
         capTop: true,
       });
       const fWaterGeom = fWaterB.build();
@@ -1556,7 +1436,7 @@ export function buildSquareScene(
       const fWaterMat = waterRenderer.createMaterial({
         flowDirection: [0.0, 0.0],
         flowSpeed: 0.45,
-        foamDepth: 0.22,
+        foamDepth: 0.11,
         midDepth: 0.4,
         deepDepth: 0.7,
       });
@@ -1588,15 +1468,13 @@ export function buildSquareScene(
           const phase = ((elapsed * 1.45 + i / 14) % 1);
           const angle = (i * 2.399) + elapsed * 0.6;
           if (i < 4) {
-            // Central rising jet column
             const y = 1.54 + phase * 0.42;
-            fDummy.position.set(16.0, y, 14.0);
+            fDummy.position.set(fCx, y, fCz);
             fDummy.scale.set(1.2, 1.8 - phase * 0.8, 1.2);
           } else {
-            // Cascading water droplets into basin
             const r = 0.2 + phase * 0.85;
             const y = 1.85 - phase * phase * 1.32;
-            fDummy.position.set(16.0 + Math.cos(angle) * r, y, 14.0 + Math.sin(angle) * r);
+            fDummy.position.set(fCx + Math.cos(angle) * r, y, fCz + Math.sin(angle) * r);
             fDummy.scale.setScalar(0.8 + (1 - phase) * 0.55);
           }
           fDummy.rotation.set(0, angle, 0);
@@ -1657,24 +1535,29 @@ export function buildSquareScene(
       foliageMaterials.push(fbMat);
 
       const bodyMesh = new THREE.Mesh(bodyGeom, bodyMat);
+      bodyMesh.name = 'square_buildings';
       bodyMesh.castShadow = true;
       bodyMesh.receiveShadow = true;
       assignRenderLayers(bodyMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
 
       const roofMesh = new THREE.Mesh(roofGeom, roofMat);
+      roofMesh.name = 'square_roofs';
       roofMesh.castShadow = true;
       roofMesh.receiveShadow = true;
       assignRenderLayers(roofMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
 
       const propsMesh = new THREE.Mesh(propsGeom, propsMat);
+      propsMesh.name = 'square_props';
       propsMesh.castShadow = true;
       propsMesh.receiveShadow = true;
       assignRenderLayers(propsMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
 
       const winMesh = new THREE.Mesh(winGeom, winMat);
+      winMesh.name = 'square_windows';
       assignRenderLayers(winMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
 
       const fbMesh = new THREE.Mesh(fbGeom, fbMat);
+      fbMesh.name = 'square_flower_boxes';
       fbMesh.castShadow = false;
       fbMesh.receiveShadow = true;
       assignRenderLayers(fbMesh, [LAYER_OPAQUE]);
@@ -1787,7 +1670,6 @@ export function buildRiverbankScene(
         ) {
           return undefined;
         }
-        // Extend river continuously north and south across the 20-tile valley skirt
         const cx = riverCenterX(ty + 0.5);
         const hw = riverHalfWidth(ty + 0.5);
         const dist = Math.abs(tx + 0.5 - cx);
@@ -1820,28 +1702,36 @@ export function buildRiverbankScene(
         if (tx < 0 && ((ty >= 10 && ty <= 15) || (ty >= 3 && ty <= 8))) return false;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
-        return Math.hypot(dxOut, dzOut) <= 18;
+        return Math.hypot(dxOut, dzOut) <= 12;
       },
     },
     ({ group, geometries, materials, archMaterials, pointLights, snowBuilder }) => {
       const pierB = new GeometryBuilder();
 
-      // 1. Sturdy Wooden Fishing Pier (x: 13..17, y: 12..13) over deep pool
-      pierB.addTiledBox(15.5, PORCH_HEIGHT - 0.06, 13.0, 5.0, 0.14, 1.95, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      for (const px of [13.4, 15.0, 16.5, 17.8]) {
-        for (const pz of [12.18, 13.82]) {
+      // 1. Sturdy Wooden Fishing Pier anchored dynamically to zone.props
+      const pierProp = zone.props.find((p) => p.kind === 'fishing_pier');
+      const pierX0 = pierProp?.x ?? 13;
+      const pierZ0 = pierProp?.y ?? 12;
+      const pierW = pierProp?.width ?? 5;
+      const pierH = pierProp?.height ?? 2;
+      const pierCx = pierX0 + pierW * 0.5;
+      const pierCz = pierZ0 + pierH * 0.5;
+      const pierEndX = pierX0 + pierW - 0.3;
+
+      pierB.addTiledBox(pierCx, PORCH_HEIGHT - 0.06, pierCz, pierW, 0.14, pierH - 0.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      for (const px of [pierX0 + 0.4, pierX0 + pierW * 0.4, pierX0 + pierW * 0.7, pierEndX + 0.1]) {
+        for (const pz of [pierZ0 + 0.18, pierZ0 + pierH - 0.18]) {
           pierB.addTiledBox(px, -0.45, pz, 0.24, 1.38, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
           pierB.addTiledBox(px, 0.34, pz, 0.26, 0.38, 0.26, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
         }
       }
-      // Pier end tackle crate & lantern post
-      pierB.addTiledBox(17.55, PORCH_HEIGHT + 0.22, 12.42, 0.45, 0.44, 0.45, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(17.7, PORCH_HEIGHT + 0.72, 13.78, 0.16, 1.44, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(17.7, PORCH_HEIGHT + 1.38, 13.78, 0.28, 0.12, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-      snowBuilder.addTiledBox(15.5, PORCH_HEIGHT + 0.05, 12.18, 4.9, 0.06, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+      pierB.addTiledBox(pierEndX - 0.15, PORCH_HEIGHT + 0.22, pierZ0 + 0.42, 0.45, 0.44, 0.45, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 0.72, pierZ0 + pierH - 0.22, 0.16, 1.44, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.38, pierZ0 + pierH - 0.22, 0.28, 0.12, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+      snowBuilder.addTiledBox(pierCx, PORCH_HEIGHT + 0.05, pierZ0 + 0.18, pierW - 0.1, 0.06, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
 
       const pierGlassB = new GeometryBuilder();
-      pierGlassB.addTiledBox(17.7, PORCH_HEIGHT + 1.18, 13.78, 0.22, 0.24, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass);
+      pierGlassB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.18, pierZ0 + pierH - 0.22, 0.22, 0.24, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass);
       const pierGlassGeom = pierGlassB.build();
       geometries.push(pierGlassGeom);
       const pierGlassMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
@@ -1856,41 +1746,57 @@ export function buildRiverbankScene(
       group.add(pierGlassMesh);
       pointLights.push({
         id: 'riverbank_pier_lantern',
-        position: new THREE.Vector3(17.7, 1.3, 13.78),
+        position: new THREE.Vector3(pierEndX, 1.3, pierZ0 + pierH - 0.22),
         color: PALETTE.warmLantern,
         radius: 7.5,
         intensity: 1.25,
         emissiveScaled: true,
       });
 
-      // 2. Mossy River Stepping Stones across the southern ford (x: 13..18, y: 18)
-      for (let x = 13; x <= 18; x += 1) {
-        const sx = x + 0.5;
-        const sz = 18.5 + (x % 2 === 0 ? -0.08 : 0.08);
-        pierB.addOctagonPrism(sx, -0.45, 0.05, sz, 0.44, 0.38, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
-          capTop: true,
+      // 2. Dynamic River Stepping Stones across every tile spanned by kind === 'stepping_stones'
+      const steppingProps = zone.props.filter((p) => p.kind === 'stepping_stones');
+      if (steppingProps.length > 0) {
+        const stepB = new GeometryBuilder();
+        for (const prop of steppingProps) {
+          for (let py = prop.y; py < prop.y + prop.height; py += 1) {
+            for (let px = prop.x; px < prop.x + prop.width; px += 1) {
+              const sx = px + 0.5;
+              const sz = py + 0.5 + (px % 2 === 0 ? -0.08 : 0.08);
+              stepB.addHexPrism(sx, -0.45, 0.05, sz, 0.44, 0.38, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
+                capTop: true,
+              });
+            }
+          }
+        }
+        const stepGeom = stepB.build();
+        geometries.push(stepGeom);
+        const stepMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+          outlineObjectId: 17,
         });
+        materials.push(stepMat);
+        archMaterials.push(stepMat);
+        const stepMesh = new THREE.Mesh(stepGeom, stepMat);
+        stepMesh.name = 'prop_stepping_stones';
+        stepMesh.castShadow = false;
+        stepMesh.receiveShadow = true;
+        assignRenderLayers(stepMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+        group.add(stepMesh);
       }
 
-      // 3. Sora's Wooden Painting Easel Overlook (x: 11..12, y: 7 -> x=11.6, z=7.5)
-      // Tripod legs + crossbar
-      pierB.addTiledBox(11.6, 0.55, 7.38, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(11.42, 0.55, 7.66, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(11.78, 0.55, 7.66, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(11.6, 0.52, 7.52, 0.65, 0.08, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      // Framed Canvas with tiny river sunset landscape
-      pierB.addTiledBox(11.6, 0.96, 7.5, 0.68, 0.56, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-      pierB.addTiledBox(11.6, 1.06, 7.55, 0.54, 0.2, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
-      pierB.addTiledBox(11.6, 0.86, 7.55, 0.54, 0.18, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
-      // Artist stool & paint crate
-      pierB.addTiledBox(11.1, 0.22, 7.55, 0.24, 0.44, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-      pierB.addTiledBox(11.1, 0.44, 7.55, 0.42, 0.1, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(12.25, 0.2, 7.65, 0.36, 0.36, 0.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-
-      // 4. Fork Wooden Signpost (x: 7, y: 11)
-      pierB.addTiledBox(7.5, 0.65, 11.5, 0.16, 1.3, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-      pierB.addTiledBox(7.35, 1.08, 11.5, 0.68, 0.18, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(7.5, 0.84, 11.35, 0.08, 0.18, 0.64, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      // 3. Sora's Wooden Painting Easel Overlook read dynamically from zone.props
+      const easelProp = zone.props.find((p) => p.kind === 'sora_easel');
+      const ex = easelProp ? easelProp.x + 0.6 : 11.6;
+      const ez = easelProp ? easelProp.y + 0.5 : 7.5;
+      pierB.addTiledBox(ex, 0.55, ez - 0.12, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(ex - 0.18, 0.55, ez + 0.16, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(ex + 0.18, 0.55, ez + 0.16, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(ex, 0.52, ez + 0.02, 0.65, 0.08, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(ex, 0.96, ez, 0.68, 0.56, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+      pierB.addTiledBox(ex, 1.06, ez + 0.05, 0.54, 0.2, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
+      pierB.addTiledBox(ex, 0.86, ez + 0.05, 0.54, 0.18, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
+      pierB.addTiledBox(ex - 0.5, 0.22, ez + 0.05, 0.24, 0.44, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+      pierB.addTiledBox(ex - 0.5, 0.44, ez + 0.05, 0.42, 0.1, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(ex + 0.65, 0.2, ez + 0.15, 0.36, 0.36, 0.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
 
       const pierGeom = pierB.build();
       geometries.push(pierGeom);
@@ -1969,7 +1875,7 @@ export function buildQuarryScene(
         if (ty < 0 && tx >= 12 && tx <= 17) return false;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
-        return Math.hypot(dxOut, dzOut) <= 18;
+        return Math.hypot(dxOut, dzOut) <= 12;
       },
     },
     ({ group, geometries, materials, archMaterials, pointLights, snowBuilder, registerTick, registerStageSwitch }) => {
@@ -1977,10 +1883,9 @@ export function buildQuarryScene(
       const plinthY = ELEVATION_HEIGHT;
 
       // 1. Ancient Glimmer Lantern Shrine on Sanctuary Plinth (x: 19..20, y: 4..5 -> center 20.0, 5.0)
-      shrineB.addOctagonPrism(20.0, plinthY, plinthY + 0.24, 5.0, 0.92, 0.84, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
+      shrineB.addHexPrism(20.0, plinthY, plinthY + 0.24, 5.0, 0.92, 0.84, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
         capTop: true,
       });
-      // Four carved corner lantern pillars
       for (const [px, pz] of [
         [19.56, 4.56],
         [20.44, 4.56],
@@ -1989,18 +1894,16 @@ export function buildQuarryScene(
       ] as const) {
         shrineB.addTiledBox(px, plinthY + 0.72, pz, 0.22, 0.96, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
       }
-      // Tiered ancient pagoda stone cap
-      shrineB.addOctagonPrism(20.0, plinthY + 1.18, plinthY + 1.44, 5.0, 1.05, 0.72, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, 0xffffff, {
+      shrineB.addHexPrism(20.0, plinthY + 1.18, plinthY + 1.44, 5.0, 1.05, 0.72, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, 0xffffff, {
         capTop: true,
       });
-      shrineB.addOctagonPrism(20.0, plinthY + 1.44, plinthY + 1.78, 5.0, 0.65, 0.18, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+      shrineB.addHexPrism(20.0, plinthY + 1.44, plinthY + 1.78, 5.0, 0.65, 0.18, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
-      snowBuilder.addOctagonPrism(20.0, plinthY + 1.42, plinthY + 1.54, 5.0, 1.08, 0.74, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight, {
+      snowBuilder.addHexPrism(20.0, plinthY + 1.42, plinthY + 1.54, 5.0, 1.08, 0.74, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight, {
         capTop: true,
       });
 
-      // Shrine Glowing Mystical Core (LAYER_OPAQUE + LAYER_EMISSIVE)
       const shrineCoreB = new GeometryBuilder();
       shrineCoreB.addTiledBox(20.0, plinthY + 0.72, 5.0, 0.48, 0.56, 0.48, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
       const shrineCoreGeom = shrineCoreB.build();
@@ -2016,7 +1919,6 @@ export function buildQuarryScene(
       assignRenderLayers(shrineCoreMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
       group.add(shrineCoreMesh);
 
-      // Stage 4 Radiant Floating Golden Crystal Flame above Shrine Apex (LAYER_OPAQUE + LAYER_EMISSIVE)
       const crystalFlameB = new GeometryBuilder();
       crystalFlameB.addTiledBox(0, 0, 0, 0.38, 0.54, 0.38, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
       crystalFlameB.addTiledBox(0, 0.36, 0, 0.2, 0.22, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
@@ -2056,11 +1958,10 @@ export function buildQuarryScene(
         shrineLight.intensity = shrineIgnited ? 1.55 : 0.32;
       });
 
-      // 2. Flanking Cliffside Waterfall Lip Boulders & Mossy Shrine Offerings Altar
-      shrineB.addOctagonPrism(22.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
+      shrineB.addHexPrism(22.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
         capTop: true,
       });
-      shrineB.addOctagonPrism(25.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
+      shrineB.addHexPrism(25.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
         capTop: true,
       });
 

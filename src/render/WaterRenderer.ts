@@ -100,20 +100,35 @@ void main() {
 
   float causticMask = smoothstep(0.60, 0.88, ripple * 0.5 + 0.5) *
     (1.0 - smoothstep(uMidDepth * 0.8, uDeepDepth * 1.1, waterDepth));
-  waterAlbedo = mix(waterAlbedo, uWaterFoam, causticMask * 0.24);
+  waterAlbedo = mix(waterAlbedo, uWaterFoam, causticMask * 0.22);
 
-  float foamBand = uFoamDepth + ripple * 0.032;
-  bool isFoam = waterDepth < foamBand;
-  if (isFoam) {
-    waterAlbedo = uWaterFoam;
+  float shoreBand = max(uFoamDepth, 0.02);
+  float shoreProx = 1.0 - smoothstep(0.0, shoreBand * 1.35, waterDepth);
+  float shoreRipple =
+    sin(pixelXZ.x * 5.7 - pixelXZ.y * 4.3 + uTime * 1.35 * uFlowSpeed) * 0.5 + 0.5;
+  float shoreNoise = clamp(
+    (1.0 - smoothstep(0.0, shoreBand, waterDepth)) * 0.78 +
+      ripple * 0.22 +
+      (shoreRipple - 0.5) * 0.26 +
+      (bayer4x4(gl_FragCoord.xy) - 0.5) * 0.34,
+    0.0,
+    1.0
+  );
+  float foamFleck = step(0.60, shoreNoise) * smoothstep(0.0, 0.028, waterDepth + 0.01);
+  vec3 warmShallowTint = mix(uWaterShallow, uWaterFoam, 0.32);
+  waterAlbedo = mix(waterAlbedo, warmShallowTint, shoreProx * 0.44);
+  vec3 softFoamAlbedo = mix(uWaterShallow, uWaterFoam, 0.62);
+  if (foamFleck > 0.5) {
+    waterAlbedo = mix(waterAlbedo, softFoamAlbedo, 0.85);
   }
 
   float waveTilt = clamp(ripple * 0.5 + 0.5, 0.0, 1.0);
   float nightWaterScale = mix(0.48, 1.0, 1.0 - uNightFactor * 0.58);
   vec3 moonIndigo = vec3(0.11, 0.18, 0.36);
   vec3 shadedAlbedo = mix(waterAlbedo, moonIndigo, uNightFactor * 0.42);
-  if (isFoam) {
-    shadedAlbedo = mix(shadedAlbedo, mix(uWaterFoam, vec3(0.46, 0.58, 0.80), uNightFactor * 0.55), 0.92);
+  if (foamFleck > 0.5) {
+    vec3 nightFoam = mix(softFoamAlbedo, vec3(0.42, 0.54, 0.74), uNightFactor * 0.55);
+    shadedAlbedo = mix(shadedAlbedo, nightFoam, 0.82);
   }
   vec3 lightFill =
     (uAmbientColor * uAmbientIntensity + uSunColor * uSunIntensity * 0.65) * nightWaterScale;
@@ -121,7 +136,7 @@ void main() {
 
   float sparkleTick = floor(uTime * 3.0);
   float glintHash = fract(sin(dot(pixelXZ + sparkleTick * 0.07, vec2(12.9898, 78.233))) * 43758.5453);
-  if (!isFoam && w1 * w2 > 0.65 && glintHash > 0.84) {
+  if (foamFleck < 0.5 && w1 * w2 > 0.65 && glintHash > 0.84) {
     vec3 glintColor = mix(uSunColor, vec3(0.88, 0.94, 1.0), uNightFactor * 0.72);
     color += glintColor * mix(max(uSunIntensity, 0.28), 0.75, uNightFactor) * 0.92;
   }
@@ -150,7 +165,12 @@ void main() {
   float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 1.2), 0.0, uMistMax);
   color = mix(color, uFogColor, mistFactor);
 
-  float alpha = isFoam ? 0.96 : mix(0.84, 0.97, clamp(waterDepth / max(uDeepDepth, 0.01), 0.0, 1.0));
+  float shoreAlpha = smoothstep(0.0, 0.055, waterDepth);
+  float baseAlpha = mix(0.84, 0.97, clamp(waterDepth / max(uDeepDepth, 0.01), 0.0, 1.0));
+  float alpha = mix(0.54, baseAlpha, shoreAlpha);
+  if (foamFleck > 0.5) {
+    alpha = max(alpha, 0.86);
+  }
   gl_FragColor = vec4(color, alpha);
 }
 `;
@@ -196,7 +216,7 @@ export class WaterRenderer {
         uTime: shared.uTime,
         uFlowDirection: { value: flowDir },
         uFlowSpeed: { value: options.flowSpeed ?? 0.45 },
-        uFoamDepth: { value: options.foamDepth ?? 0.18 },
+        uFoamDepth: { value: options.foamDepth ?? 0.11 },
         uMidDepth: { value: options.midDepth ?? 0.48 },
         uDeepDepth: { value: options.deepDepth ?? 0.95 },
         uWaterShallow: shared.uWaterShallow,

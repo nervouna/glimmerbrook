@@ -50,17 +50,30 @@ const FANFARE_PRIORITY: Record<FanfareKind, number> = {
 
 function createAoeTileBorderGeometry(): THREE.BufferGeometry {
   const b = new GeometryBuilder();
-  const outer = 0.46;
-  const inner = 0.36;
-  const bars: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-outer, outer, -outer, -inner],
-    [-outer, outer, inner, outer],
-    [-outer, -inner, -inner, inner],
-    [inner, outer, -inner, inner],
-  ];
-  for (const [x0, x1, z0, z1] of bars) {
-    b.addQuad(v3(x0, 0, z0), v3(x1, 0, z0), v3(x1, 0, z1), v3(x0, 0, z1), v3(0, 1, 0), 0, 0, 1, 1);
-  }
+  const addRing = (inner: number, outer: number, colorHex: string | number) => {
+    const bars: ReadonlyArray<readonly [number, number, number, number]> = [
+      [-outer, outer, -outer, -inner],
+      [-outer, outer, inner, outer],
+      [-outer, -inner, -inner, inner],
+      [inner, outer, -inner, inner],
+    ];
+    for (const [x0, x1, z0, z1] of bars) {
+      b.addQuad(
+        v3(x0, 0, z0),
+        v3(x1, 0, z0),
+        v3(x1, 0, z1),
+        v3(x0, 0, z1),
+        v3(0, 1, 0),
+        0,
+        0,
+        1,
+        1,
+        colorHex,
+      );
+    }
+  };
+  addRing(0.45, 0.495, '#3b251b');
+  addRing(0.365, 0.445, '#ffb84d');
   return b.build();
 }
 
@@ -214,9 +227,10 @@ export class SceneManager {
 
     this.aoeReticleGeom = createAoeTileBorderGeometry();
     this.aoeReticleMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(PALETTE.warmLantern),
+      color: new THREE.Color(0xffffff),
+      vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       depthWrite: false,
     });
     this.aoeReticleInst = new THREE.InstancedMesh(
@@ -440,6 +454,7 @@ export class SceneManager {
     const activeOutdoor = this.outdoorZones.get(zone.id);
     if (activeOutdoor) {
       activeOutdoor.syncObstacles(zone);
+      activeOutdoor.syncTilledTiles?.(zone);
       activeOutdoor.syncForage(zone);
     }
     if (this.farmhouseObjects) {
@@ -458,6 +473,7 @@ export class SceneManager {
     this.placeableRenderer.group.visible = !isIndoor;
     if (!isIndoor) {
       this.placeableRenderer.syncFromZone(zone, world.calendar.season, world.calendar.totalMinutes);
+      this.outdoorZones.get(zone.id)?.syncTilledTiles?.(zone);
     }
     this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
     this.animalRenderer.syncFromWorld(world);
@@ -593,6 +609,9 @@ export class SceneManager {
         if (activeOutdoor.syncObstacles(zone)) {
           shadowDirty = true;
         }
+      }
+      if ((cropsDirty || placeablesDirty || obstaclesDirty) && activeOutdoor) {
+        activeOutdoor.syncTilledTiles?.(zone);
       }
       if (forageDirty && activeOutdoor) {
         activeOutdoor.syncForage(zone);
