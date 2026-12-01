@@ -10,7 +10,10 @@ import type {
   ZoneId,
 } from './state';
 
-export type RockKind = Extract<ObstacleKind, 'stone' | 'coal_rock' | 'copper_ore' | 'gold_ore'>;
+export type RockKind = Extract<
+  ObstacleKind,
+  'stone' | 'coal_rock' | 'copper_ore' | 'gold_ore' | 'geode_node' | 'glimmer_crystal_ore'
+>;
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 
 export type SimEvent =
@@ -106,6 +109,8 @@ export type SimEvent =
     }
   | { type: 'DAY_ENDED'; totalDay: number; goldEarned: number }
   | { type: 'ZONE_CHANGED'; fromZone: ZoneId; toZone: ZoneId; x: number; y: number }
+  | { type: 'CAVERN_LADDER_FOUND'; floor: number; x: number; y: number }
+  | { type: 'GEODE_CRACKED'; rewardItemId: string; count: number }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };
 
 export interface SimActionResult {

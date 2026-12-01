@@ -1,6 +1,6 @@
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'sunny' | 'breezy' | 'rainy';
-export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarry';
+export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarry' | 'cavern';
 export type ToolTier = 0 | 1 | 2;
 export type Quality = 0 | 1;
 export type Direction = 'north' | 'south' | 'east' | 'west';
@@ -123,7 +123,9 @@ export type ObstacleKind =
   | 'tree'
   | 'hardwood'
   | 'copper_ore'
-  | 'gold_ore';
+  | 'gold_ore'
+  | 'geode_node'
+  | 'glimmer_crystal_ore';
 
 export interface ObstacleState {
   kind: ObstacleKind;
@@ -191,7 +193,29 @@ export type ZoneLayoutPropKind =
   | 'waterfall'
   | 'stepping_stones'
   | 'flower_planter'
-  | 'signpost';
+  | 'signpost'
+  | 'cavern_entrance'
+  | 'cavern_ladder_up'
+  | 'cavern_ladder_down'
+  | 'cavern_elevator'
+  | 'cavern_lantern_pillar';
+
+export interface CavernState {
+  currentFloor: number;
+  deepestFloor: number;
+  unlockedElevatorFloors: number[];
+  ladderDownRevealed: boolean;
+  ladderDownTile?: { x: number; y: number };
+}
+
+export function createInitialCavernState(): CavernState {
+  return {
+    currentFloor: 1,
+    deepestFloor: 1,
+    unlockedElevatorFloors: [1],
+    ladderDownRevealed: false,
+  };
+}
 
 export interface ZoneLayoutProp {
   id: string;
@@ -339,6 +363,7 @@ export interface WorldState {
   unlockedRecipes: string[];
   cookedRecipes: string[];
   activeBuffs: ActiveBuff[];
+  cavern: CavernState;
   pendingUpgrade?: PendingToolUpgrade;
 }
 

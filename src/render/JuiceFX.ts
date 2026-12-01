@@ -346,11 +346,15 @@ export class JuiceFX {
           1.0,
         );
         const sparkColors =
-          ev.kind === 'gold_ore'
-            ? [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.creamPlaster]
-            : ev.kind === 'copper_ore'
-              ? [PALETTE.hearthOrange, PALETTE.warmLantern, PALETTE.creamPlaster]
-              : [PALETTE.creamPlaster, PALETTE.warmLantern];
+          ev.kind === 'glimmer_crystal_ore'
+            ? [PALETTE.fireflyGlow, PALETTE.waterShallow, PALETTE.sunflowerGold]
+            : ev.kind === 'geode_node'
+              ? [PALETTE.waterShallow, PALETTE.duskViolet, PALETTE.snowHighlight]
+              : ev.kind === 'gold_ore'
+                ? [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.creamPlaster]
+                : ev.kind === 'copper_ore'
+                  ? [PALETTE.hearthOrange, PALETTE.warmLantern, PALETTE.creamPlaster]
+                  : [PALETTE.creamPlaster, PALETTE.warmLantern];
         this.spawnBurst(
           this.sparkles,
           MAX_SPARKLES,
@@ -367,6 +371,24 @@ export class JuiceFX {
         );
         this.hitStopRemaining = Math.max(this.hitStopRemaining, HIT_STOP_DURATION_SEC);
         options.cameraRig?.triggerShake(wx - playerX, wz - playerZ, 0.09, 0.13);
+      } else if (ev.type === 'CAVERN_LADDER_FOUND') {
+        const wx = ev.x + 0.5;
+        const wz = ev.y + 0.5;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 0.4,
+          wz,
+          14,
+          [PALETTE.warmLantern, PALETTE.sunflowerGold, PALETTE.waterShallow],
+          2.6,
+          3.4,
+          7.0,
+          0.55,
+          1.1,
+        );
       } else if (ev.type === 'WEED_CLEARED') {
         const wx = ev.x + 0.5;
         const wz = ev.y + 0.5;

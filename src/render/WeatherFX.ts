@@ -399,7 +399,7 @@ export class WeatherFX {
       this.configureForZone(zone);
     }
 
-    const isIndoor = zone.id === 'farmhouse';
+    const isIndoor = zone.id === 'farmhouse' || zone.id === 'cavern';
     if (isIndoor) {
       this.hideAllMeshes();
       return;

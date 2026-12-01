@@ -9,6 +9,7 @@ import { getItemDef, type ToolKind } from '../content/items';
 import type { QATelemetry } from '../game/QAHarness';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
+import { getCavernStratum } from '../sim/cavern';
 import { getFestivalParticipationKey } from '../sim/festivals';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
@@ -287,6 +288,30 @@ export function HudBuffPills({
   );
 }
 
+export function CavernHudBadge({
+  locale,
+  floor,
+}: {
+  locale: Locale;
+  floor: number;
+}) {
+  const stratum = getCavernStratum(floor);
+  return (
+    <div
+      className={`glimmer-cavern-pill is-${stratum}`}
+      data-testid="hud-cavern-pill"
+    >
+      <span className="glimmer-cavern-pill-dot" aria-hidden="true" />
+      <span>
+        {translateKey(locale, 'cavern.hudPill', {
+          floor,
+          stratum: t(locale, `cavern.strata.${stratum}`),
+        })}
+      </span>
+    </div>
+  );
+}
+
 export function HUD() {
   const locale = useGameStore((s) => s.locale);
   const hudVisible = useGameStore((s) => s.hudVisible);
@@ -298,6 +323,7 @@ export function HUD() {
   const totalMinutes = useGameStore((s) => s.totalMinutes);
   const weather = useGameStore((s) => s.weather);
   const zone = useGameStore((s) => s.zone);
+  const cavernCurrentFloor = useGameStore((s) => s.cavernCurrentFloor);
   const gold = useGameStore((s) => s.gold);
   const stamina = useGameStore((s) => s.stamina);
   const maxStamina = useGameStore((s) => s.maxStamina);
@@ -321,6 +347,7 @@ export function HUD() {
   const journalOpen = useGameStore((s) => s.journalOpen);
   const chestOpen = useGameStore((s) => s.chestModal !== null);
   const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
+  const cavernElevatorOpen = useGameStore((s) => s.cavernElevatorOpen);
   const windmillOpen = useGameStore((s) => s.windmillModalOpen);
   const kitchenOpen = useGameStore((s) => s.kitchenModalOpen);
   const celebrationOpen = useGameStore((s) => s.celebrationOpen);
@@ -375,6 +402,7 @@ export function HUD() {
     journalOpen ||
     chestOpen ||
     restorationOpen ||
+    cavernElevatorOpen ||
     windmillOpen ||
     kitchenOpen ||
     celebrationOpen ||
@@ -572,6 +600,10 @@ export function HUD() {
                 </button>
               </div>
             </div>
+
+            {zone === 'cavern' && (
+              <CavernHudBadge locale={locale} floor={cavernCurrentFloor} />
+            )}
 
             <FestivalHudBadge
               locale={locale}

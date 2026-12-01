@@ -4,6 +4,7 @@ import { NPCS } from '../content/npcs';
 import { RESTORATION_REQUIREMENTS } from '../content/recipes';
 import { useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
+import { GEODE_CRACK_COST } from '../sim/cavern';
 import { countTotalItem } from '../sim/crafting';
 import { getMinaStoreStock, getSmithyUpgradeOptions } from '../sim/shop';
 import type { UpgradeableTool } from '../sim/state';
@@ -34,6 +35,7 @@ export function ConnectedShopModal() {
   const coopChickens = useGameStore((s) => s.coopChickens);
   const pendingUpgrade = useGameStore((s) => s.pendingUpgrade);
   const restorationStage = useGameStore((s) => s.restorationStage);
+  const lastCrackedGeode = useGameStore((s) => s.lastCrackedGeode);
   const actions = useGameStore((s) => s.actions);
 
   const [minaTab, setMinaTab] = useState<'buy' | 'sell'>('buy');
@@ -430,6 +432,62 @@ export function ConnectedShopModal() {
                   </div>
                 );
               })}
+
+              {(() => {
+                const ownedGeodes = countTotalItem(inventory, 'geode');
+                const canCrack = ownedGeodes > 0 && gold >= GEODE_CRACK_COST;
+                const crackedDef = lastCrackedGeode
+                  ? getItemDef(lastCrackedGeode.itemId)
+                  : undefined;
+                return (
+                  <div className="glimmer-shop-row glimmer-geode-row" data-testid="smithy-geode-row">
+                    <div className="glimmer-shop-item-info">
+                      <span className="glimmer-ledger-icon-box">
+                        <ItemIcon itemId="geode" size={28} />
+                      </span>
+                      <div className="glimmer-shop-item-text">
+                        <strong>{t(locale, 'shop.crackGeodeTitle')}</strong>
+                        <span className="glimmer-shop-item-sub">
+                          {t(locale, 'shop.crackGeodeDesc')}
+                        </span>
+                        <span className="glimmer-geode-owned">
+                          {translateKey(locale, 'shop.ownedGeodes', { count: ownedGeodes })}
+                        </span>
+                        {lastCrackedGeode && crackedDef && (
+                          <span className="glimmer-geode-result" data-testid="smithy-geode-result">
+                            <ItemIcon itemId={lastCrackedGeode.itemId} size={14} />
+                            <span>
+                              {translateKey(locale, 'shop.geodeResultLabel', {
+                                item: translateKey(locale, crackedDef.nameKey),
+                                count: lastCrackedGeode.count,
+                              })}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="glimmer-shop-row-actions">
+                      <span className="glimmer-gold-pill">
+                        <span className="glimmer-coin-dot" aria-hidden="true" />
+                        <span>{t(locale, 'shop.crackGeodeFee')}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="glimmer-primary-btn glimmer-btn-compact"
+                        disabled={!canCrack}
+                        data-testid="smithy-crack-geode-btn"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          actions?.crackSmithyGeode();
+                        }}
+                      >
+                        {t(locale, 'shop.crackGeodeBtn')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

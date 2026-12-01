@@ -5,6 +5,7 @@ import {
   SEASONAL_PRESETS,
   sampleLightingState,
 } from '../content/palette';
+import type { CavernStratum } from '../sim/cavern';
 import type { Season, Weather } from '../sim/state';
 
 export const MAX_POINT_LIGHTS = 8;
@@ -80,6 +81,7 @@ export interface LightingUpdateParams {
   elapsedSeconds?: number;
   pointLights?: readonly PointLightSource[];
   indoor?: boolean;
+  cavernStratum?: CavernStratum;
 }
 
 export interface LightingControllerOptions {
@@ -344,7 +346,30 @@ export class LightingController {
       u.uTime.value = params.elapsedSeconds;
     }
 
-    if (params.indoor) {
+    if (params.cavernStratum) {
+      const stratumSky =
+        params.cavernStratum === 'cobalt_crystal'
+          ? '#101624'
+          : params.cavernStratum === 'glimmer_heart'
+            ? '#171222'
+            : '#16131c';
+      const stratumAmbient =
+        params.cavernStratum === 'cobalt_crystal'
+          ? '#6a82a6'
+          : params.cavernStratum === 'glimmer_heart'
+            ? '#84749c'
+            : '#8c7a6c';
+      u.uSkyColor.value.set(stratumSky);
+      u.uFogColor.value.set(stratumSky);
+      u.uMistMax.value = 0;
+      u.uCloudShadowStrength.value = 0;
+      u.uWindStrength.value = 0.08;
+      u.uAmbientColor.value.set(stratumAmbient);
+      u.uAmbientIntensity.value = 0.44;
+      u.uSunIntensity.value = 0.46;
+      u.uGlowStrength.value = 0.72;
+      u.uLanternEmissiveIntensity.value = Math.max(1.25, lighting.lanternEmissiveIntensity);
+    } else if (params.indoor) {
       u.uSkyColor.value.set('#1b1620');
       u.uFogColor.value.set('#1b1620');
       u.uMistMax.value = 0;

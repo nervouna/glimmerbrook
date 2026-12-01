@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CAVERN_HEIGHT, CAVERN_WIDTH } from '../content/zones/cavern';
 import { FARMHOUSE_HEIGHT, FARMHOUSE_WIDTH } from '../content/zones/farmhouse';
 import { HOMESTEAD_HEIGHT, HOMESTEAD_WIDTH } from '../content/zones/homestead';
 import { QUARRY_HEIGHT, QUARRY_WIDTH } from '../content/zones/quarry';
@@ -75,10 +76,19 @@ const ZONE_LAYOUTS: readonly ZoneCardLayout[] = [
     id: 'quarry',
     width: QUARRY_WIDTH,
     height: QUARRY_HEIGHT,
-    leftPct: 50,
+    leftPct: 40,
     topPct: 83,
     accent: '#c8d6c2',
     badgeColor: '#566474',
+  },
+  {
+    id: 'cavern',
+    width: CAVERN_WIDTH,
+    height: CAVERN_HEIGHT,
+    leftPct: 78,
+    topPct: 83,
+    accent: '#b9d8e0',
+    badgeColor: '#368ba8',
   },
 ];
 
@@ -88,6 +98,7 @@ const ZONE_DIMENSIONS: Record<ZoneId, { w: number; h: number }> = {
   homestead: { w: HOMESTEAD_WIDTH, h: HOMESTEAD_HEIGHT },
   riverbank: { w: RIVERBANK_WIDTH, h: RIVERBANK_HEIGHT },
   quarry: { w: QUARRY_WIDTH, h: QUARRY_HEIGHT },
+  cavern: { w: CAVERN_WIDTH, h: CAVERN_HEIGHT },
 };
 
 function clampPinPct(coord: number, span: number, minPct = 12, maxPct = 88): number {
@@ -226,11 +237,21 @@ export function WorldMapModal({
             <line
               x1="50"
               y1="58"
-              x2="50"
+              x2="40"
               y2="76"
               stroke={quarryLocked ? '#b84a39' : '#a86a3d'}
               strokeWidth="2.2"
               strokeDasharray={quarryLocked ? '2.2 1.8' : undefined}
+              strokeLinecap="round"
+            />
+            <line
+              x1="50"
+              y1="83"
+              x2="68"
+              y2="83"
+              stroke={quarryLocked ? '#b84a39' : '#368ba8'}
+              strokeWidth="2.2"
+              strokeDasharray={quarryLocked ? '2.2 1.8' : '2.2 1.4'}
               strokeLinecap="round"
             />
           </svg>
@@ -238,7 +259,7 @@ export function WorldMapModal({
           {ZONE_LAYOUTS.map((node) => {
             const isActive = activeZone === node.id;
             const isSelected = inspectedZone === node.id;
-            const isLocked = node.id === 'quarry' && quarryLocked;
+            const isLocked = (node.id === 'quarry' || node.id === 'cavern') && quarryLocked;
             const dims = ZONE_DIMENSIONS[node.id];
             const zonePins = villagerPins.filter((p) => p.zone === node.id);
 
@@ -320,7 +341,7 @@ export function WorldMapModal({
                   {t(locale, 'map.playerHere')} ({playerTile.x}, {playerTile.y})
                 </span>
               )}
-              {inspectedZone === 'quarry' && (
+              {(inspectedZone === 'quarry' || (inspectedZone === 'cavern' && quarryLocked)) && (
                 <span className={quarryLocked ? 'glimmer-badge-alert' : 'glimmer-tag-neutral'}>
                   {t(locale, quarryLocked ? 'map.lockedQuarry' : 'map.unlockedQuarry')}
                 </span>

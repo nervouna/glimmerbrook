@@ -197,6 +197,14 @@ export class FoleySynth {
           this.playBuffChime();
           break;
 
+        case 'CAVERN_LADDER_FOUND':
+          this.playStarSparkle();
+          break;
+
+        case 'GEODE_CRACKED':
+          this.playRockShatter('geode_node');
+          break;
+
         default:
           break;
       }
@@ -314,7 +322,16 @@ export class FoleySynth {
       return;
     }
     const now = ctx.currentTime;
-    const baseFreq = kind === 'gold_ore' ? 1980 : kind === 'copper_ore' ? 1840 : 1680;
+    const baseFreq =
+      kind === 'glimmer_crystal_ore'
+        ? 2240
+        : kind === 'geode_node'
+          ? 2080
+          : kind === 'gold_ore'
+            ? 1980
+            : kind === 'copper_ore'
+              ? 1840
+              : 1680;
     this.triggerTone(ctx, dest, now, 0.16, 'sine', baseFreq, baseFreq * 0.97, 0.13);
     this.triggerTone(ctx, dest, now, 0.12, 'triangle', baseFreq * 1.49, baseFreq * 1.46, 0.075);
     this.triggerNoiseBurst(ctx, dest, now, 0.045, 'highpass', 2400, 1.2, 0.1);
@@ -587,7 +604,12 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.14, 'bandpass', 920, 1.1, 0.15);
     this.triggerTone(ctx, dest, now + 0.02, 0.12, 'sine', 150, 72, 0.14);
-    if (kind === 'copper_ore' || kind === 'gold_ore') {
+    if (
+      kind === 'copper_ore' ||
+      kind === 'gold_ore' ||
+      kind === 'geode_node' ||
+      kind === 'glimmer_crystal_ore'
+    ) {
       this.triggerTone(ctx, dest, now + 0.05, 0.16, 'sine', 1760, 2217, 0.06);
     }
   }

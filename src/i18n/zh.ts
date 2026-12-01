@@ -24,6 +24,7 @@ export interface Dictionary {
     square: string;
     riverbank: string;
     quarry: string;
+    cavern: string;
   };
   hud: {
     dayLabel: string;
@@ -81,6 +82,10 @@ export interface Dictionary {
     restoreWindmill: string;
     useWindmill: string;
     offerShrine: string;
+    enterCavern: string;
+    exitCavern: string;
+    descendCavern: string;
+    useElevator: string;
     festivalPicnic: string;
     festivalDerby: string;
     festivalHarvest: string;
@@ -111,6 +116,7 @@ export interface Dictionary {
     steppingStones: string;
     soraEasel: string;
     glimmerShrine: string;
+    glimmerCavern: string;
     waterfall: string;
     signpost: string;
     signpostNorth: string;
@@ -180,6 +186,13 @@ export interface Dictionary {
     copper_bar: string;
     gold_bar: string;
     fiber: string;
+    geode: string;
+    glimmer_crystal: string;
+    glimmer_bar: string;
+    quartz_crystal: string;
+    amber_relic: string;
+    moonstone_gem: string;
+    glimmer_shard: string;
   };
   forage: {
     wild_daffodil: string;
@@ -336,6 +349,12 @@ export interface Dictionary {
     pendingUpgradeBanner: string;
     commissionPhaseHint: string;
     commissionBtn: string;
+    crackGeodeTitle: string;
+    crackGeodeDesc: string;
+    crackGeodeBtn: string;
+    crackGeodeFee: string;
+    ownedGeodes: string;
+    geodeResultLabel: string;
     perks: {
       hoe_copper: string;
       hoe_gold: string;
@@ -489,6 +508,7 @@ export interface Dictionary {
       square: string;
       riverbank: string;
       quarry: string;
+      cavern: string;
     };
   };
   shipping: {
@@ -639,6 +659,9 @@ export interface Dictionary {
     invalidShrineOffering: string;
     shrinePillarLit: string;
     recipeLocked: string;
+    needGeode: string;
+    cavernLadderFound: string;
+    geodeCracked: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -975,6 +998,13 @@ export interface Dictionary {
       gold_ore: string;
       copper_bar: string;
       gold_bar: string;
+      geode: string;
+      glimmer_crystal: string;
+      glimmer_bar: string;
+      quartz_crystal: string;
+      amber_relic: string;
+      moonstone_gem: string;
+      glimmer_shard: string;
       fiber: string;
       egg: string;
       golden_egg: string;
@@ -1059,6 +1089,30 @@ export interface Dictionary {
       }
     >;
   };
+  cavern: {
+    title: string;
+    floorBadge: string;
+    hudPill: string;
+    ladderUp: string;
+    ladderDown: string;
+    elevator: string;
+    elevatorTitle: string;
+    elevatorSubtitle: string;
+    elevatorFloorBtn: string;
+    elevatorCurrent: string;
+    elevatorLocked: string;
+    elevatorSurfaceBtn: string;
+    strata: {
+      amber_moss: string;
+      cobalt_crystal: string;
+      glimmer_heart: string;
+    };
+    minerals: {
+      amber_moss: string;
+      cobalt_crystal: string;
+      glimmer_heart: string;
+    };
+  };
 }
 
 export const zh: Dictionary = {
@@ -1087,6 +1141,7 @@ export const zh: Dictionary = {
     square: '溪畔广场',
     riverbank: '微风河岸',
     quarry: '幽林采石场',
+    cavern: '微光洞窟',
   },
   hud: {
     dayLabel: '第 {day} 天',
@@ -1144,6 +1199,10 @@ export const zh: Dictionary = {
     restoreWindmill: '修复山顶风车',
     useWindmill: '使用山顶风车磨坊',
     offerShrine: '献礼微光灯龛',
+    enterCavern: '进入微光洞窟',
+    exitCavern: '攀爬返回采石场',
+    descendCavern: '沿石梯深入下一层',
+    useElevator: '操作矿井升降梯',
     festivalPicnic: '分享樱花野餐篮',
     festivalDerby: '提交萤火垂钓大赛鱼获',
     festivalHarvest: '参加秋收品鉴会展台',
@@ -1174,6 +1233,7 @@ export const zh: Dictionary = {
     steppingStones: '过河汀步石',
     soraEasel: '索拉的写生画架',
     glimmerShrine: '微光灯龛',
+    glimmerCavern: '微光洞窟',
     waterfall: '幽林飞瀑',
     signpost: '河畔路牌',
     signpostNorth: '北行路牌：溪畔广场',
@@ -1243,6 +1303,13 @@ export const zh: Dictionary = {
     copper_bar: '铜锭',
     gold_bar: '金锭',
     fiber: '纤维',
+    geode: '晶洞原石',
+    glimmer_crystal: '微光水晶',
+    glimmer_bar: '微光晶锭',
+    quartz_crystal: '玫瑰石英',
+    amber_relic: '古琥珀化石',
+    moonstone_gem: '月光石',
+    glimmer_shard: '星辉棱镜碎片',
   },
   forage: {
     wild_daffodil: '野水仙',
@@ -1399,6 +1466,12 @@ export const zh: Dictionary = {
     pendingUpgradeBanner: '正在锻造：{tool}（{tier}）· 明日清晨完工',
     commissionPhaseHint: '由村落复兴工坊推进',
     commissionBtn: '委托建造',
+    crackGeodeTitle: '锻锤砸开晶洞',
+    crackGeodeDesc: '交给布拉姆用大锻锤敲开微光晶洞，探寻蕴藏其中的稀世宝石与矿脉。',
+    crackGeodeBtn: '砸开晶洞 (25g)',
+    crackGeodeFee: '25 g',
+    ownedGeodes: '背包持有晶洞：{count}',
+    geodeResultLabel: '敲出珍藏：{item} ×{count}',
     perks: {
       hoe_copper: '蓄力可横向翻耕 1×3 格土地',
       hoe_gold: '蓄力可大范围翻耕 3×3 格土地',
@@ -1564,6 +1637,7 @@ export const zh: Dictionary = {
       square: '小镇中心鹅卵石广场，矗立着喷泉、米娜种子铺、布拉姆铁匠铺与公告栏。',
       riverbank: '碧绿河湾与木质钓台所在，水岸边总有应季野生采集物与写生画架。',
       quarry: '古松环抱的采石与飞瀑秘境，出产铜矿、金矿、硬木与古老的微光灯龛。',
+      cavern: '深入采石场崖底的十层地下矿洞，贯通琥珀苔藓层、钴蓝水晶层与星辉秘脉，设有升降梯节点。',
     },
   },
   shipping: {
@@ -1714,6 +1788,9 @@ export const zh: Dictionary = {
     invalidShrineOffering: '这件物品暂不符合该灯柱的献礼要求',
     shrinePillarLit: '古老灯柱缓缓亮起暖光！',
     recipeLocked: '该料理配方尚未解锁',
+    needGeode: '背包里还没有晶洞原石可以敲开',
+    cavernLadderFound: '岩块下方露出了通往更深层的石梯！',
+    geodeCracked: '布拉姆敲开晶洞，获得了 {item} ×{count}！',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2118,10 +2195,17 @@ export const zh: Dictionary = {
       hardwood: '使用铜斧头或金斧头在幽林采石场砍伐硬木树桩获得。',
       stone: '使用十字镐开采田间碎石与采石场岩块获得。',
       coal: '使用十字镐开采黑色煤炭岩块获得。',
-      copper_ore: '修复南石桥后在幽林采石场开采铜矿脉获得。',
-      gold_ore: '修复南石桥后在幽林采石场深处开采金矿脉获得。',
+      copper_ore: '在幽林采石场或微光洞窟开采铜矿脉获得。',
+      gold_ore: '在幽林采石场、微光洞窟深处开采金矿脉，或砸开晶洞获得。',
       copper_bar: '在石制熔炉中投入 3 份铜矿石与 1 份煤炭熔炼而成。',
       gold_bar: '在石制熔炉中投入 3 份金矿石与 1 份煤炭熔炼而成。',
+      geode: '在微光洞窟开采晶洞矿石获得，带回布拉姆铁匠铺砸开可寻得宝石。',
+      glimmer_crystal: '在微光洞窟 8–10 层星辉秘脉开采微光水晶矿脉获得。',
+      glimmer_bar: '在石制熔炉中投入 3 份微光水晶与 1 份煤炭，历经 300 分钟熔炼而成。',
+      quartz_crystal: '在布拉姆铁匠铺花费 25g 砸开晶洞原石获得。',
+      amber_relic: '砸开微光洞窟晶洞原石时偶有发现的古代琥珀藏品。',
+      moonstone_gem: '砸开微光洞窟晶洞原石时可开出的清冽月光宝石。',
+      glimmer_shard: '砸开微光洞窟晶洞原石时罕见现世的星辉棱镜碎晶。',
       fiber: '使用镰刀割除杂草丛获得。',
       egg: '建成鸡舍并照料小鸡后，每日清晨在鸡舍蛋窝拾取。',
       golden_egg: '与鸡舍小鸡达到 4 颗心以上好感时，清晨在蛋窝产出。',
@@ -2306,6 +2390,30 @@ export const zh: Dictionary = {
         choice1Response: '「真是可靠又温柔的好孩子啊。历代溪谷守望者的名字里，往后也有你浓墨重彩的一笔了。」',
         closing: '「这枚星级金鸡蛋和星光冬至蛋糕的秘方都托付给你了，愿你在这里岁岁长暖、四时丰登。」',
       },
+    },
+  },
+  cavern: {
+    title: '微光洞窟',
+    floorBadge: '第 {floor} 层',
+    hudPill: '微光洞窟 · 第 {floor} 层 · {stratum}',
+    ladderUp: '返回采石场地面',
+    ladderDown: '深入下一层石梯',
+    elevator: '矿井升降梯',
+    elevatorTitle: '微光洞窟升降梯',
+    elevatorSubtitle: '搭乘升降梯直达已解锁矿层，或返回采石场崖口',
+    elevatorFloorBtn: '前往第 {floor} 层 · {stratum}',
+    elevatorCurrent: '当前所在层',
+    elevatorLocked: '尚未抵达',
+    elevatorSurfaceBtn: '返回采石场地面',
+    strata: {
+      amber_moss: '琥珀苔藓层',
+      cobalt_crystal: '钴蓝水晶层',
+      glimmer_heart: '星辉秘脉',
+    },
+    minerals: {
+      amber_moss: '石料 · 煤炭 · 铜矿石 · 晶洞原石',
+      cobalt_crystal: '铜矿石 · 金矿石 · 丰富晶洞',
+      glimmer_heart: '微光水晶 · 金矿石 · 深层晶洞',
     },
   },
 };

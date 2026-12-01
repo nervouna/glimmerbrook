@@ -200,6 +200,10 @@ export interface GameUIActions {
   capturePhoto: () => void;
   exportActiveSaveJson: () => { ok: boolean; json?: string; filename?: string; error?: string };
   importSaveJsonToActiveSlot: (rawJson: string) => Promise<{ ok: boolean; error?: string }>;
+  closeCavernElevator: () => void;
+  selectCavernElevatorFloor: (floor: number) => void;
+  exitCavernToQuarry: () => void;
+  crackSmithyGeode: () => void;
 }
 
 export interface GameUIState {
@@ -282,6 +286,11 @@ export interface GameUIState {
   dayEndSummary: ShippingSummary | null;
   dayEndPassedOut: boolean;
   sleepConfirmOpen: boolean;
+  cavernCurrentFloor: number;
+  cavernDeepestFloor: number;
+  cavernUnlockedElevatorFloors: number[];
+  cavernElevatorOpen: boolean;
+  lastCrackedGeode: { itemId: string; count: number; seq: number } | null;
 
   fishing: FishingOverlaySnapshot;
   playerScreenPos: { x: number; y: number };
@@ -329,6 +338,8 @@ export interface GameUIState {
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSleepConfirmOpen: (open: boolean) => void;
+  setCavernElevatorOpen: (open: boolean) => void;
+  setLastCrackedGeode: (result: { itemId: string; count: number; seq: number } | null) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
   syncFishing: (
     snapshot: FishingOverlaySnapshot,
@@ -651,6 +662,11 @@ export function createGameStore() {
     dayEndSummary: null,
     dayEndPassedOut: false,
     sleepConfirmOpen: false,
+    cavernCurrentFloor: 1,
+    cavernDeepestFloor: 1,
+    cavernUnlockedElevatorFloors: [1],
+    cavernElevatorOpen: false,
+    lastCrackedGeode: null,
 
     fishing: createIdleFishingSnapshot(),
     playerScreenPos: { x: 0.5, y: 0.5 },
@@ -720,6 +736,8 @@ export function createGameStore() {
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
     setSleepConfirmOpen: (sleepConfirmOpen) => set({ sleepConfirmOpen }),
+    setCavernElevatorOpen: (cavernElevatorOpen) => set({ cavernElevatorOpen }),
+    setLastCrackedGeode: (lastCrackedGeode) => set({ lastCrackedGeode }),
     setSaveSlots: (saveSlots, activeSlot) =>
       set((state) => ({
         saveSlots,
@@ -841,6 +859,14 @@ export function createGameStore() {
         const sameActiveBuffs = areActiveBuffsEqual(state.activeBuffs, world.activeBuffs);
         const nextFriendships = buildNpcFriendships(world);
         const sameFriendships = areNpcFriendshipsEqual(state.npcFriendships, nextFriendships);
+        const sameCavern =
+          state.cavernCurrentFloor === world.cavern.currentFloor &&
+          state.cavernDeepestFloor === world.cavern.deepestFloor &&
+          state.cavernUnlockedElevatorFloors.length ===
+            world.cavern.unlockedElevatorFloors.length &&
+          state.cavernUnlockedElevatorFloors.every(
+            (f, i) => world.cavern.unlockedElevatorFloors[i] === f,
+          );
 
         if (
           state.year === world.calendar.year &&
@@ -882,7 +908,8 @@ export function createGameStore() {
           sameUnlockedRecipes &&
           sameCookedRecipes &&
           sameActiveBuffs &&
-          sameFriendships
+          sameFriendships &&
+          sameCavern
         ) {
           return state;
         }
@@ -935,6 +962,9 @@ export function createGameStore() {
           cookedRecipes: [...world.cookedRecipes],
           activeBuffs: world.activeBuffs.map((b) => ({ ...b })),
           npcFriendships: nextFriendships,
+          cavernCurrentFloor: world.cavern.currentFloor,
+          cavernDeepestFloor: world.cavern.deepestFloor,
+          cavernUnlockedElevatorFloors: [...world.cavern.unlockedElevatorFloors],
         };
       }),
   }));
