@@ -6,6 +6,8 @@ import { buildSquareZone } from '../content/zones/square';
 import type { SimActionResult } from './events';
 import { regenerateZoneForage } from './foraging';
 import { createStarterInventory } from './inventory';
+import { createInitialNpcStates } from './npc';
+import { generateDailyBulletinRequests } from './quests';
 import type { PlayerState, TileState, WorldState, ZoneDefinition, ZoneId, ZonePortal, ZoneState } from './state';
 import { DAY_START_MINUTE, createCalendarState, forecastWeather } from './time';
 
@@ -214,11 +216,12 @@ export function createInitialWorldState(seed = 1024): WorldState {
   const homestead = cloneZoneDefinition(homesteadDef);
   const farmhouse = cloneZoneDefinition(buildFarmhouseZone());
   const calendar = createCalendarState(1, 'spring', 1, DAY_START_MINUTE + 30);
+  const weather = forecastWeather(seed, 1, 'spring');
 
   const world: WorldState = {
     seed,
     calendar,
-    weather: forecastWeather(seed, 1, 'spring'),
+    weather,
     tomorrowWeather: forecastWeather(seed, 2, 'spring'),
     activeZone: 'homestead',
     zones: {
@@ -250,6 +253,8 @@ export function createInitialWorldState(seed = 1024): WorldState {
     objectiveStep: 0,
     objectiveDismissed: false,
     worldDrops: [],
+    npcs: createInitialNpcStates(weather, calendar.minuteOfDay),
+    bulletinRequests: generateDailyBulletinRequests(seed, calendar.season, calendar.totalDay),
   };
 
   regenerateZoneForage(world, world.zones.homestead);

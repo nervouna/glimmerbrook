@@ -15,9 +15,12 @@ export interface HoveredTileResult {
 
 export interface InputCallbacks {
   isPaused?: () => boolean;
+  isDialogueOpen?: () => boolean;
   onPrimaryAction?: (shiftHeld: boolean, source?: 'pointer' | 'keyboard') => void;
   onPrimaryRelease?: (source: 'pointer' | 'keyboard') => void;
   onSecondaryInteract?: (shiftHeld: boolean) => void;
+  onGiftNpc?: () => void;
+  onDialogueAdvance?: () => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
   onToggleMute?: () => void;
@@ -225,7 +228,27 @@ export class InputController {
       return;
     }
 
+    if (this.callbacks.isDialogueOpen?.()) {
+      if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat) {
+        event.preventDefault();
+        this.callbacks.onDialogueAdvance?.();
+        return;
+      }
+      if (event.code === 'KeyG' && !event.repeat) {
+        event.preventDefault();
+        this.callbacks.onGiftNpc?.();
+        return;
+      }
+      return;
+    }
+
     if (this.callbacks.isPaused?.()) {
+      return;
+    }
+
+    if (event.code === 'KeyG' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onGiftNpc?.();
       return;
     }
 

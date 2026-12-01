@@ -19,7 +19,8 @@ export type QAPresetName =
   | 'summer_homestead'
   | 'autumn_homestead'
   | 'fishing_demo'
-  | 'fishing_caught';
+  | 'fishing_caught'
+  | 'townsfolk_dialogue';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -217,6 +218,17 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     cameraYawIndex: 0,
     playerPosition: { x: 16.5, z: 12.5 },
     paused: true,
+  },
+  townsfolk_dialogue: {
+    name: 'townsfolk_dialogue',
+    season: 'spring',
+    day: 4,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 10.5, z: 8.3 },
+    paused: false,
   },
 };
 

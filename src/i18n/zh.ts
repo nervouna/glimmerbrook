@@ -45,6 +45,7 @@ export interface Dictionary {
     slotSelect: string;
     edibleHint: string;
     mapBtn: string;
+    gift: string;
   };
   prompts: {
     harvest: string;
@@ -58,6 +59,8 @@ export interface Dictionary {
     inspectTrophy: string;
     warmHearth: string;
     travelTo: string;
+    talkTo: string;
+    readBulletin: string;
   };
   landmarks: {
     farmhouse: string;
@@ -200,6 +203,7 @@ export interface Dictionary {
     weatherNow: string;
     forecastTomorrow: string;
     closeHint: string;
+    villagersLegend: string;
     descriptions: {
       homestead: string;
       farmhouse: string;
@@ -297,6 +301,134 @@ export interface Dictionary {
     easelView: string;
     shrineGlow: string;
     riverbankSign: string;
+    giftEmptyHand: string;
+    cannotGiftTool: string;
+    alreadyGiftedToday: string;
+    giftGiven: string;
+  };
+  dialogue: {
+    heartsLabel: string;
+    giveHeldBtn: string;
+    deliverQuestBtn: string;
+    giftedBadge: string;
+    continueHint: string;
+    closeHint: string;
+    giftGained: string;
+  };
+  bulletin: {
+    title: string;
+    subtitle: string;
+    empty: string;
+    acceptBtn: string;
+    deliverBtn: string;
+    completedBadge: string;
+    acceptedBadge: string;
+    ownedLabel: string;
+    rewardGold: string;
+    rewardHearts: string;
+    acceptedToast: string;
+    completedToast: string;
+    missingItems: string;
+    closeBtn: string;
+    footerHint: string;
+  };
+  npcs: {
+    names: {
+      mina: string;
+      bram: string;
+      sora: string;
+      oren: string;
+    };
+    roles: {
+      mina: string;
+      bram: string;
+      sora: string;
+      oren: string;
+    };
+    giftReactions: {
+      mina: { love: string; like: string; neutral: string };
+      bram: { love: string; like: string; neutral: string };
+      sora: { love: string; like: string; neutral: string };
+      oren: { love: string; like: string; neutral: string };
+    };
+    dialogue: {
+      mina: {
+        spring_1: string;
+        spring_2: string;
+        summer_1: string;
+        summer_2: string;
+        autumn_1: string;
+        autumn_2: string;
+        winter_1: string;
+        winter_2: string;
+        rainy: string;
+        snowfall: string;
+        breezy: string;
+        hearts_mid: string;
+        hearts_high: string;
+        restoration_1: string;
+        restoration_2: string;
+        restoration_3: string;
+        restoration_4: string;
+      };
+      bram: {
+        spring_1: string;
+        spring_2: string;
+        summer_1: string;
+        summer_2: string;
+        autumn_1: string;
+        autumn_2: string;
+        winter_1: string;
+        winter_2: string;
+        rainy: string;
+        snowfall: string;
+        breezy: string;
+        hearts_mid: string;
+        hearts_high: string;
+        restoration_1: string;
+        restoration_2: string;
+        restoration_3: string;
+        restoration_4: string;
+      };
+      sora: {
+        spring_1: string;
+        spring_2: string;
+        summer_1: string;
+        summer_2: string;
+        autumn_1: string;
+        autumn_2: string;
+        winter_1: string;
+        winter_2: string;
+        rainy: string;
+        snowfall: string;
+        breezy: string;
+        hearts_mid: string;
+        hearts_high: string;
+        restoration_1: string;
+        restoration_2: string;
+        restoration_3: string;
+        restoration_4: string;
+      };
+      oren: {
+        spring_1: string;
+        spring_2: string;
+        summer_1: string;
+        summer_2: string;
+        autumn_1: string;
+        autumn_2: string;
+        winter_1: string;
+        winter_2: string;
+        rainy: string;
+        snowfall: string;
+        breezy: string;
+        hearts_mid: string;
+        hearts_high: string;
+        restoration_1: string;
+        restoration_2: string;
+        restoration_3: string;
+        restoration_4: string;
+      };
+    };
   };
 }
 
@@ -347,6 +479,7 @@ export const zh: Dictionary = {
     slotSelect: '快捷栏',
     edibleHint: '可食用 (+{stamina} 体力)',
     mapBtn: '地图',
+    gift: '赠礼',
   },
   prompts: {
     harvest: '采摘 {item}',
@@ -360,6 +493,8 @@ export const zh: Dictionary = {
     inspectTrophy: '查看溪谷纪念架',
     warmHearth: '烤烤暖炉',
     travelTo: '前往 {item}',
+    talkTo: '与 {item} 交谈',
+    readBulletin: '查看溪谷公告栏',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -502,6 +637,7 @@ export const zh: Dictionary = {
     weatherNow: '今日天气',
     forecastTomorrow: '明日预报',
     closeHint: '关闭',
+    villagersLegend: '溪谷乡邻实时去向',
     descriptions: {
       homestead: '你的山间农庄与耕地所在，北连溪畔广场，东通微风河岸，南端跨过断桥通往幽林采石场。',
       farmhouse: '温暖的木屋居所，有壁炉、气象年历桌、溪谷纪念架与安睡的木床。',
@@ -599,5 +735,149 @@ export const zh: Dictionary = {
     easelView: '画架上留着未完成的溪谷水彩写生',
     shrineGlow: '微光灯龛静静散发着古老而柔和的暖光',
     riverbankSign: '路牌指向：西往微光农庄，西北往溪畔广场',
+    giftEmptyHand: '手里空空的，先选中想送给村民的物品',
+    cannotGiftTool: '不能把工具当作礼物送人',
+    alreadyGiftedToday: '今天已经送过礼物给这位朋友了',
+    giftGiven: '送出了 {item}（+{points} 好感）',
+  },
+  dialogue: {
+    heartsLabel: '好感度',
+    giveHeldBtn: '赠予手持物品',
+    deliverQuestBtn: '交付委托',
+    giftedBadge: '今日已赠礼',
+    continueHint: '点击或按空格继续',
+    closeHint: '关闭',
+    giftGained: '+{points} 好感',
+  },
+  bulletin: {
+    title: '溪谷社区公告栏',
+    subtitle: '每日委托 · 帮助乡邻收获酬金与情谊',
+    empty: '今日委托已全部完成，明天清晨会贴出新便条。',
+    acceptBtn: '接下委托',
+    deliverBtn: '交付物品',
+    completedBadge: '已完成',
+    acceptedBadge: '进行中',
+    ownedLabel: '背包持有',
+    rewardGold: '报酬',
+    rewardHearts: '好感',
+    acceptedToast: '已接下社区委托！',
+    completedToast: '委托交付成功！收获报酬与友谊',
+    missingItems: '背包里的委托物品数量还不够',
+    closeBtn: '关闭',
+    footerHint: '按 M 打开溪谷全图可查看村民实时位置 · 靠近按 G 赠礼',
+  },
+  npcs: {
+    names: {
+      mina: '米娜',
+      bram: '布拉姆',
+      sora: '索拉',
+      oren: '奥伦爷爷',
+    },
+    roles: {
+      mina: '植物学家 · 种子杂货铺店主',
+      bram: '铁匠 · 石艺匠师',
+      sora: '旅居画家 · 垂钓高手',
+      oren: '退休风车匠 · 溪谷史学家',
+    },
+    giftReactions: {
+      mina: {
+        love: '天哪，这正是我梦寐以求的宝贝！你看这成色，溪谷的土壤一定非常喜欢你！',
+        like: '谢谢你！这份礼物真贴心，我会好好珍藏的。',
+        neutral: '啊，谢谢你的心意！工作间隙正好用得上。',
+      },
+      bram: {
+        love: '哈哈！真有你的！这玩意儿扎实又地道，比炉火还让人舒坦！',
+        like: '嗯，不错的礼物。谢了，农夫。',
+        neutral: '谢谢。放这儿吧，我还得盯着炉火。',
+      },
+      sora: {
+        love: '……哇，你竟然找到这个了？连调色盘都比不上它今天带给我的好心情。',
+        like: '眼光不错嘛，颜色和气味都很舒服，谢啦。',
+        neutral: '哦，谢谢。算是一份挺实在的小礼物。',
+      },
+      oren: {
+        love: '哦呀！真是难得的珍品，闻起来就像溪谷最热闹的那些年光！太感谢你了，孩子。',
+        like: '真是个懂事的好孩子，这份心意让老头子心里暖融融的。',
+        neutral: '谢谢你特意惦记着我，坐下来喝口茶歇歇脚吧。',
+      },
+    },
+    dialogue: {
+      mina: {
+        spring_1: '早安！春风把樱花香吹满整座广场了，今天也要在土里种下新希望吗？',
+        spring_2: '我整理出一批耐寒又甘甜的老品种白萝卜种子，第一季一定要试试看哦！',
+        summer_1: '盛夏的阳光最适合让蓝莓和甜瓜攒足甜味，记得傍晚看看叶子有没有渴着。',
+        summer_2: '夏夜风里飘着萤火虫的微光时，连广场花坛都像在跟着呼吸一样。',
+        autumn_1: '金麦和甜玉米都能从夏天一路长到秋天呢，金南瓜更是整年最骄傲的收成！',
+        autumn_2: '落叶飘进苗圃的时候，我最喜欢把它们堆成软绵绵的腐殖肥。',
+        winter_1: '别看外面银装素裹，霜雪萝卜和雪铃草可最偏爱冬日的清冽水气啦。',
+        winter_2: '雪铃草泡在温水里会散出淡淡清香，是我冬天最喜欢的花草标本。',
+        rainy: '下雨天我最喜欢在屋檐下翻看植物手绘笔记，听雨滴敲在木棚上沙沙作响。',
+        snowfall: '轻雪落下时最安静了，农庄外面的耐寒作物也能安稳吸收融雪的水分。',
+        breezy: '微风里总夹着山林的青草香！花瓣落进发梢时，感觉整个溪谷都在微笑。',
+        hearts_mid: '每次看你拎着满篮新鲜收成经过广场，我的铺子都仿佛跟着亮堂起来了呢。',
+        hearts_high: '说真的，自从你来到微光农庄，溪谷的生态笔记每天都能写满整整两页！',
+        restoration_1: '听布拉姆说南侧石桥修好了！幽林那边听说长着很稀有的古老草木呢。',
+        restoration_2: '农庄那群小鸡在草地上咯咯踱步的样子，连来买种子的路人都夸可爱！',
+        restoration_3: '山顶风车的帆叶重新转起来那天，我在花坛边站着看了整整一下午。',
+        restoration_4: '微光灯龛再次点亮后，连夜里的空气都带着温暖的光晕，谢谢你守护这里。',
+      },
+      bram: {
+        spring_1: '嗯，铁砧烧得正好。新搬来的农夫，农具钝了尽管拿来敲打敲打。',
+        spring_2: '春泥松软，挥锄头别光用蛮力，顺着土脉落下去省力得多。',
+        summer_1: '夏天站在炉边是热了点，但只有够旺的火候才能炼出好铜锭。',
+        summer_2: '要是碰上硬木桩砍不动，铜斧头一落下你就知道区别有多大了。',
+        autumn_1: '秋风一起我就惦记着金南瓜和炭火炖菜，力气活干完来一口最实在。',
+        autumn_2: '我年轻时亲手砌过南边的石桥，那块块花岗岩至今还记得我的锤声。',
+        winter_1: '冬天虽然冷，我们铁匠铺倒是最暖和的地方。进来烤烤火再走吧。',
+        winter_2: '冬矿石受热脆，下镐的时候稳一点，铜矿金矿都能敲得漂漂亮亮。',
+        rainy: '下雨好，正好在炉边歇口气，听雨水把屋顶的铁灰洗得干干净净。',
+        snowfall: '外面飘雪了，铁水冷却得快。手里那把镐子可别忘在雪地里生锈。',
+        breezy: '这风吹过广场，连风箱都不用拉得那么费劲，舒坦。',
+        hearts_mid: '别总闷头干活，傍晚有空我教你挑一块最趁手的矿石成色。',
+        hearts_high: '有你在微光溪谷，我那口老铁炉总算又每天叮叮当当地响起来了。真好。',
+        restoration_1: '南石桥接通了！采石场的铜脉金脉正等着有人去唤醒呢。',
+        restoration_2: '西边草坡的新鸡舍木梁严丝合缝，我亲手核过的榫卯，耐住几十年风雨没问题！',
+        restoration_3: '风车转轴咬合得比我想的还顺畅，奥伦老头笑得胡子都要翘上天了。',
+        restoration_4: '灯龛重明那晚，整座溪谷像刚淬火出炉的好铁，发着沉稳又温柔的光。',
+      },
+      sora: {
+        spring_1: '早……九点半前的阳光太刺眼了，等薄雾散开再调颜料才抓得准春天的绿。',
+        spring_2: '如果你田里开出好看的郁金香，记得让我顺手画几笔草图。',
+        summer_1: '盛夏河岸的日光鲈可狡猾了，不过我最喜欢它跃出水面的那抹金色反光。',
+        summer_2: '蓝莓的青紫色拿来调暮色阴影一绝，酸甜味还能让人写生时不犯困。',
+        autumn_1: '秋天的红枫与金草把河面染成暖琥珀色，随便支起画架就是一幅油画。',
+        autumn_2: '傍晚河水凉下来后，秋溪鲑游得特别有劲，抛竿要沉住气才行。',
+        winter_1: '冬天的雪面其实一点也不白——里面藏着浅蓝、紫灰和一点点暖奶黄呢。',
+        winter_2: '冬日河畔安静得能听见雪落水面的声音，正是钓微光鲟的好时候。',
+        rainy: '雨天画纸容易洇开，所以我躲到米娜店铺的雨棚下看街景——倒也别有韵味。傍晚再去钓雨滴锦鲤！',
+        snowfall: '下雪时整个溪谷像铺了层软绒布，站在屋檐下看雪花打转就很治愈。',
+        breezy: '微风正好把水彩纸吹干，只是贝雷帽差点被河风掀进水里两次。',
+        hearts_mid: '昨天那幅河岸写生，我偷偷把你的稻草帽也画进远景田埂里了。',
+        hearts_high: '跑过那么多地方，还是微光溪谷的暮色最让人舍不得收起画笔啊。',
+        restoration_1: '桥修好了，瀑布潭水声听起来更近了——幽林飞瀑那边的雾气简直绝美！',
+        restoration_2: '你家草坡多了一群圆滚滚的小鸡，画进素描本里活像几团会走路的暖毛球。',
+        restoration_3: '风车一转起来，整幅农庄天际线都活了，我昨天一口气换了三张画纸！',
+        restoration_4: '灯笼飘向夜空的那一刻，我想我终于找到了梦里画不出来的那抹微光。',
+      },
+      oren: {
+        spring_1: '早啊孩子！春天刚醒，溪畔喷泉的水声听着也格外清亮哩。',
+        spring_2: '白萝卜虽然长得快，可别忘了先用锄头把杂草石块拾掇妥当。',
+        summer_1: '夏天日头足，农庄的池塘和河岸都能钓到不少好鱼，累了就吃个水果歇歇。',
+        summer_2: '年轻时我最爱看金麦浪在夏末翻滚，磨成面粉满屋子都是麦香。',
+        autumn_1: '秋天是丰收的季节呀！若能种出颗饱满的金南瓜，布拉姆准保乐开花。',
+        autumn_2: '傍晚点起广场路灯时，看着家家户户窗前亮起暖黄火光，心里就踏实。',
+        winter_1: '冬日风寒，记得常回农舍壁炉旁烤烤手，别忘了看看桌上的气象预报。',
+        winter_2: '冬夜虽静，可微光溪谷的故事正一页一页被你续写着呢。',
+        rainy: '细雨润田，今天不用拎着沉甸甸的洒水壶奔波，正好在廊下喝杯热茶。',
+        snowfall: '瑞雪兆丰年呀，今天我在屋檐下翻翻旧日志，你也要注意保暖。',
+        breezy: '听这林间风声，风车的旧木轮好像也跟着轻轻叹了口气呢。',
+        hearts_mid: '看你把荒废的田地打理得井井有条，老头子我打心眼儿里高兴。',
+        hearts_high: '微光溪谷能迎来你这样踏实温柔的新主人，真是这座山谷最大的福气。',
+        restoration_1: '南石桥重通那天，我拄着拐杖在桥头站了好久，瀑布的雾气还跟当年一样清甜。',
+        restoration_2: '听见西坡传来的鸡鸣声，农庄总算又有了生机勃勃的烟火气啦！',
+        restoration_3: '山顶风车重新迎风转起来啦！快试试把金麦放进去磨一袋麦香扑鼻的好面粉！',
+        restoration_4: '微光灯龛重燃、天灯升空那一刻，我和整座溪谷一样，仿佛又回到了最明亮的岁月。',
+      },
+    },
   },
 };

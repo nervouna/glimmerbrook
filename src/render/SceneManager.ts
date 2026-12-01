@@ -21,6 +21,7 @@ import {
 } from './MeshFactory';
 import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
+import { NpcRenderer } from './NpcRenderer';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
@@ -56,6 +57,7 @@ export class SceneManager {
   readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
+  readonly npcRenderer: NpcRenderer;
   readonly audioEngine: AudioEngine;
   readonly foleySynth: FoleySynth;
 
@@ -157,6 +159,9 @@ export class SceneManager {
 
     this.weatherFX = new WeatherFX(this.lightingController.sharedUniforms);
     this.scene.add(this.weatherFX.group);
+
+    this.npcRenderer = new NpcRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.npcRenderer.group);
 
     this.audioEngine = new AudioEngine();
     this.foleySynth = new FoleySynth(this.audioEngine);
@@ -387,6 +392,7 @@ export class SceneManager {
         activeOutdoor.updateObstacles(safeDt);
         this.cropRenderer.update(safeDt, this.elapsedSeconds);
       }
+      this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
 
     this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
@@ -508,6 +514,7 @@ export class SceneManager {
     this.fishingFX.dispose();
     this.juiceFX.dispose();
     this.weatherFX.dispose();
+    this.npcRenderer.dispose();
     this.characterRig.dispose();
     this.audioEngine.dispose();
     this.pixelTextures.dispose();

@@ -1709,3 +1709,294 @@ body,
   font-weight: 800;
   color: #6e442c;
 }
+
+/* --- Studio Portrait Dialogue Box --- */
+.glimmer-dialogue-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 20px 24px 92px;
+  background: linear-gradient(180deg, rgba(31, 39, 71, 0) 50%, rgba(31, 39, 71, 0.34) 100%);
+}
+
+.glimmer-dialogue-card {
+  width: min(720px, 100%);
+  padding: 16px 18px;
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  cursor: pointer;
+  animation: glimmer-pop-in 150ms ease-out;
+}
+
+.glimmer-dialogue-portrait-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.glimmer-dialogue-portrait-frame {
+  padding: 4px;
+  border-radius: 8px;
+  border: 3px solid #6e442c;
+  background-color: #efe4cf;
+  box-shadow:
+    inset 0 0 0 2px #fffaf0,
+    0 3px 0 rgba(110, 68, 44, 0.48);
+}
+
+.glimmer-dialogue-portrait {
+  width: 112px;
+  height: 112px;
+  display: block;
+  border-radius: 4px;
+  background-color: #efe4cf;
+  image-rendering: pixelated;
+}
+
+.glimmer-dialogue-content-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.glimmer-dialogue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 7px;
+  border-bottom: 1.5px solid rgba(168, 106, 61, 0.35);
+}
+
+.glimmer-dialogue-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-dialogue-name {
+  font-size: 18px;
+  font-weight: 900;
+  color: #4f3222;
+}
+
+.glimmer-dialogue-role {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #a86a3d;
+  background-color: #fff6de;
+  color: #6e442c;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.glimmer-dialogue-hearts-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glimmer-dialogue-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.glimmer-pixel-heart {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.glimmer-dialogue-text {
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: #2c221c;
+}
+
+.glimmer-dialogue-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-dialogue-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-dialogue-gift-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- Community Bulletin Board Modal --- */
+.glimmer-bulletin-card {
+  width: min(640px, 100%);
+  max-height: min(88vh, 660px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 22px;
+}
+
+.glimmer-bulletin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.glimmer-bulletin-note {
+  display: grid;
+  grid-template-columns: 1.1fr 1.25fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background-color: #fffaf0;
+  box-shadow:
+    inset 0 0 0 1px #fffdf8,
+    0 3px 0 rgba(168, 106, 61, 0.25);
+}
+
+.glimmer-bulletin-note.is-completed {
+  background-color: #f4ebd8;
+  opacity: 0.85;
+}
+
+.glimmer-bulletin-requester {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.glimmer-bulletin-portrait-frame {
+  padding: 2px;
+  border-radius: 6px;
+  border: 2px solid #6e442c;
+  background-color: #efe4cf;
+  flex-shrink: 0;
+}
+
+.glimmer-bulletin-portrait {
+  width: 56px;
+  height: 56px;
+  display: block;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+
+.glimmer-bulletin-npc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.glimmer-bulletin-npc-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #4f3222;
+}
+
+.glimmer-bulletin-npc-role {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6e442c;
+  line-height: 1.3;
+}
+
+.glimmer-bulletin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.glimmer-bulletin-item-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.glimmer-bulletin-item-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #2c221c;
+}
+
+.glimmer-bulletin-owned {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6e442c;
+}
+
+.glimmer-bulletin-rewards-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.glimmer-bulletin-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.glimmer-bulletin-footer {
+  padding-top: 6px;
+  border-top: 1.5px solid rgba(168, 106, 61, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  color: #6e442c;
+  text-align: center;
+}
+
+/* --- Valley Map Villager Legend --- */
+.glimmer-map-villager-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+  font-size: 11px;
+}
+
+.glimmer-map-villager-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.glimmer-map-villager-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #2c221c;
+}

@@ -169,6 +169,10 @@ export class FoleySynth {
           this.playFishingEscape();
           break;
 
+        case 'NPC_GIFTED':
+          this.playNpcGiftChime(ev.reaction);
+          break;
+
         default:
           break;
       }
@@ -467,6 +471,26 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerNoiseBurst(ctx, dest, now, 0.16, 'lowpass', 900, 1.0, 0.12);
     this.triggerTone(ctx, dest, now + 0.02, 0.18, 'sine', 440, 220, 0.1);
+  }
+
+  playNpcGiftChime(reaction: 'love' | 'like' | 'neutral'): void {
+    this.lastPlayedSound = `npc_gift_${reaction}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes =
+      reaction === 'love'
+        ? [587.33, 739.99, 880.0, 1174.66]
+        : reaction === 'like'
+          ? [523.25, 659.25, 783.99]
+          : [440.0, 523.25];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      this.triggerTone(ctx, dest, now + i * 0.065, 0.22, 'sine', freq, freq * 1.01, 0.12);
+    }
   }
 
   private playStarSparkle(): void {

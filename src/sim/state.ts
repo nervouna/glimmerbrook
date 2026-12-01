@@ -4,6 +4,34 @@ export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarr
 export type ToolTier = 0 | 1 | 2;
 export type Quality = 0 | 1;
 export type Direction = 'north' | 'south' | 'east' | 'west';
+export type NpcId = 'mina' | 'bram' | 'sora' | 'oren';
+export type NpcExpression = 'neutral' | 'happy' | 'surprised';
+
+export interface NpcRuntimeState {
+  id: NpcId;
+  zone: ZoneId;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  facing: Direction;
+  friendshipPoints: number;
+  talkedToday: boolean;
+  giftedToday: boolean;
+  activity: string;
+}
+
+export interface BulletinRequest {
+  id: string;
+  requesterNpcId: NpcId;
+  itemId: string;
+  count: number;
+  rewardGold: number;
+  rewardFriendship: number;
+  accepted: boolean;
+  completed: boolean;
+  expiresTotalDay: number;
+}
 
 export interface ItemStack {
   itemId: string;
@@ -216,6 +244,8 @@ export interface WorldState {
   objectiveStep: number;
   objectiveDismissed: boolean;
   worldDrops: WorldDrop[];
+  npcs: Record<NpcId, NpcRuntimeState>;
+  bulletinRequests: BulletinRequest[];
 }
 
 export interface SaveData {

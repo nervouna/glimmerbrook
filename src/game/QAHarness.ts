@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n';
-import type { Quality, Season, Weather, ZoneId } from '../sim/state';
+import type { NpcExpression, NpcId, Quality, Season, Weather, ZoneId } from '../sim/state';
 import type { SaveSlotId } from './Persistence';
 import {
   type CameraYawIndex,
@@ -50,6 +50,8 @@ export interface QAHarnessBridge {
     quality: Quality;
     perfect: boolean;
   } | null;
+  openNpcDialogue(npcId: NpcId, expr?: NpcExpression): void;
+  openBulletin(): void;
   getTelemetry(): QATelemetry;
 }
 
@@ -187,6 +189,14 @@ export class QAHarness implements QAHarnessBridge {
     perfect = true,
   ): { fishId: string; quality: Quality; perfect: boolean } | null {
     return this.host.completeFishingCatch(perfect);
+  }
+
+  openNpcDialogue(npcId: NpcId, expr?: NpcExpression): void {
+    this.host.openNpcDialogue(npcId, expr);
+  }
+
+  openBulletin(): void {
+    this.host.openBulletin();
   }
 
   getTelemetry(): QATelemetry {

@@ -89,6 +89,7 @@ describe('QA query param and preset parsing', () => {
       'autumn_homestead',
       'fishing_demo',
       'fishing_caught',
+      'townsfolk_dialogue',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);

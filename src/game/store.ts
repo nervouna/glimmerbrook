@@ -1,12 +1,16 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { FishId } from '../content/fish';
+import { NPCS, NPC_IDS } from '../content/npcs';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
-import { HOTBAR_SIZE, createStarterInventory } from '../sim/inventory';
+import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
 import type {
+  BulletinRequest,
   ItemStack,
+  NpcExpression,
+  NpcId,
   Season,
   ShippingSummary,
   ToolTiers,
@@ -15,6 +19,7 @@ import type {
   ZoneId,
 } from '../sim/state';
 import { DAY_START_MINUTE } from '../sim/time';
+import type { MapVillagerPin } from '../ui/WorldMapModal';
 import { SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import type { QATelemetry } from './QAHarness';
 import type { CameraYawIndex } from './qaConfig';
@@ -35,6 +40,17 @@ export interface ActiveToast {
 export interface ContextualPromptState {
   actionKey: string;
   itemKey?: string;
+}
+
+export interface DialogueSnapshot {
+  npcId: NpcId;
+  expression: NpcExpression;
+  textKey: string;
+  friendshipPoints: number;
+  giftedToday: boolean;
+  giftGainPoints: number | null;
+  completableQuest: BulletinRequest | null;
+  instantReveal?: boolean;
 }
 
 export interface FishingOverlaySnapshot {
@@ -66,6 +82,12 @@ export interface GameUIActions {
   dismissObjective: () => void;
   dismissMorningNote: () => void;
   dismissFishingCatch: () => void;
+  closeDialogue: () => void;
+  giftInDialogue: () => void;
+  deliverQuestInDialogue: (requestId: string) => void;
+  closeBulletin: () => void;
+  acceptBulletinRequest: (requestId: string) => void;
+  completeBulletinRequest: (requestId: string) => void;
   toggleMute: () => void;
   setMasterVolume: (value: number) => void;
   setMusicVolume: (value: number) => void;
@@ -96,6 +118,7 @@ export interface GameUIState {
   maxStamina: number;
   selectedSlot: number;
   hotbar: Array<ItemStack | null>;
+  inventory: Array<ItemStack | null>;
   toolTiers: ToolTiers;
   wateringCanWater: number;
   wateringCanMax: number;
@@ -107,6 +130,10 @@ export interface GameUIState {
 
   pauseModalOpen: boolean;
   worldMapOpen: boolean;
+  bulletinOpen: boolean;
+  bulletinRequests: BulletinRequest[];
+  villagerPins: MapVillagerPin[];
+  dialogue: DialogueSnapshot | null;
   dayEndLedgerOpen: boolean;
   dayEndSummary: ShippingSummary | null;
   dayEndPassedOut: boolean;
@@ -137,6 +164,8 @@ export interface GameUIState {
   setMorningNoteKey: (key: string | null) => void;
   setPauseModalOpen: (open: boolean) => void;
   setWorldMapOpen: (open: boolean) => void;
+  setBulletinOpen: (open: boolean) => void;
+  setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
   syncFishing: (
@@ -162,14 +191,15 @@ function emptySlotSummaries(): SaveSlotSummary[] {
   return SAVE_SLOT_IDS.map((slotId) => ({ slotId, status: 'empty', meta: null }));
 }
 
-function areHotbarsEqual(
+function areInventorySlotsEqual(
   a: ReadonlyArray<ItemStack | null>,
   b: ReadonlyArray<ItemStack | null>,
+  length: number,
 ): boolean {
-  if (a.length !== HOTBAR_SIZE || b.length < HOTBAR_SIZE) {
+  if (a.length < length || b.length < length) {
     return false;
   }
-  for (let i = 0; i < HOTBAR_SIZE; i += 1) {
+  for (let i = 0; i < length; i += 1) {
     const sa = a[i];
     const sb = b[i];
     if (sa === sb) continue;
@@ -179,6 +209,62 @@ function areHotbarsEqual(
     }
   }
   return true;
+}
+
+function areVillagerPinsEqual(
+  a: readonly MapVillagerPin[],
+  b: readonly MapVillagerPin[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const pa = a[i]!;
+    const pb = b[i]!;
+    if (
+      pa.id !== pb.id ||
+      pa.zone !== pb.zone ||
+      Math.abs(pa.x - pb.x) > 0.05 ||
+      Math.abs(pa.y - pb.y) > 0.05
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areBulletinRequestsEqual(
+  a: readonly BulletinRequest[],
+  b: readonly BulletinRequest[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const ra = a[i]!;
+    const rb = b[i]!;
+    if (
+      ra.id !== rb.id ||
+      ra.accepted !== rb.accepted ||
+      ra.completed !== rb.completed ||
+      ra.itemId !== rb.itemId ||
+      ra.count !== rb.count
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildVillagerPins(world: WorldState): MapVillagerPin[] {
+  return NPC_IDS.map((id) => {
+    const npc = world.npcs[id];
+    const def = NPCS[id];
+    return {
+      id,
+      nameKey: def.nameKey,
+      zone: npc.zone,
+      x: npc.x,
+      y: npc.y,
+      color: def.mapPinColor,
+    };
+  });
 }
 
 function arePromptsEqual(
@@ -254,6 +340,7 @@ export function createGameStore() {
     maxStamina: 100,
     selectedSlot: 0,
     hotbar: createStarterInventory().slice(0, HOTBAR_SIZE),
+    inventory: createStarterInventory(),
     toolTiers: {
       hoe: 0,
       wateringCan: 0,
@@ -271,6 +358,10 @@ export function createGameStore() {
 
     pauseModalOpen: false,
     worldMapOpen: false,
+    bulletinOpen: false,
+    bulletinRequests: [],
+    villagerPins: [],
+    dialogue: null,
     dayEndLedgerOpen: false,
     dayEndSummary: null,
     dayEndPassedOut: false,
@@ -309,6 +400,8 @@ export function createGameStore() {
     setMorningNoteKey: (morningNoteKey) => set({ morningNoteKey }),
     setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
     setWorldMapOpen: (worldMapOpen) => set({ worldMapOpen }),
+    setBulletinOpen: (bulletinOpen) => set({ bulletinOpen }),
+    setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
     setSaveSlots: (saveSlots, activeSlot) =>
@@ -348,7 +441,18 @@ export function createGameStore() {
             state.hoveredTile.x === hoveredTile.x &&
             state.hoveredTile.y === hoveredTile.y &&
             state.hoveredTile.inRange === hoveredTile.inRange);
-        const sameHotbar = areHotbarsEqual(state.hotbar, world.player.inventory);
+        const sameHotbar = areInventorySlotsEqual(state.hotbar, world.player.inventory, HOTBAR_SIZE);
+        const sameInventory = areInventorySlotsEqual(
+          state.inventory,
+          world.player.inventory,
+          INVENTORY_SIZE,
+        );
+        const nextPins = buildVillagerPins(world);
+        const samePins = areVillagerPinsEqual(state.villagerPins, nextPins);
+        const sameBulletin = areBulletinRequestsEqual(
+          state.bulletinRequests,
+          world.bulletinRequests,
+        );
         const sameTiers =
           state.toolTiers.hoe === world.player.toolTiers.hoe &&
           state.toolTiers.wateringCan === world.player.toolTiers.wateringCan &&
@@ -379,6 +483,9 @@ export function createGameStore() {
           sameTile &&
           sameHover &&
           sameHotbar &&
+          sameInventory &&
+          samePins &&
+          sameBulletin &&
           sameTiers &&
           samePrompt
         ) {
@@ -405,6 +512,9 @@ export function createGameStore() {
           hotbar: world.player.inventory
             .slice(0, HOTBAR_SIZE)
             .map((stack) => (stack ? { ...stack } : null)),
+          inventory: world.player.inventory.map((stack) => (stack ? { ...stack } : null)),
+          villagerPins: nextPins,
+          bulletinRequests: world.bulletinRequests.map((req) => ({ ...req })),
           toolTiers: { ...world.player.toolTiers },
           wateringCanWater: world.player.wateringCanWater,
           wateringCanMax: world.player.wateringCanMax,
