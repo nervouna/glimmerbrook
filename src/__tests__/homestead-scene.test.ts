@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,10 +12,18 @@ import {
 import { QA_PRESETS, type QAPresetName, parseQAQueryParams } from '../game/qaConfig';
 import { createGameStore } from '../game/store';
 import { t } from '../i18n';
+import { HUD, QATelemetryBadge } from '../ui/HUD';
 import { CharacterRig } from '../render/CharacterRig';
 import { LightingController } from '../render/LightingController';
-import { buildHomesteadScene } from '../render/MeshFactory';
-import { PixelTextures } from '../render/PixelTextures';
+import { buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
+import {
+  ARCH_ATLAS_SPEC,
+  ARCH_SLOTS,
+  PixelTextures,
+  SLOT_GUTTER_PX,
+  SLOT_INNER_SIZE,
+  SLOT_STRIDE_PX,
+} from '../render/PixelTextures';
 import { PixelToonMaterial } from '../render/PixelToonMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER } from '../render/layers';
@@ -97,6 +107,21 @@ describe('QA query param and preset parsing', () => {
     expect(zhParsed.locale).toBe('zh-CN');
     expect(zhParsed.hudVisible).toBe(true);
     expect(zhParsed.day).toBe(14);
+    expect(zhParsed.telemetry).toBeUndefined();
+
+    expect(parseQAQueryParams('?telemetry=1')).toEqual({ enabled: false });
+    expect(parseQAQueryParams('?qa=1&telemetry=1')).toEqual({
+      enabled: true,
+      telemetry: true,
+    });
+    expect(parseQAQueryParams('?qa=1&telemetry=0')).toEqual({
+      enabled: true,
+      telemetry: false,
+    });
+
+    const world = createInitialWorldState(1024);
+    const occPos = QA_PRESETS.occlusion_test.playerPosition;
+    expect(canOccupyPosition(world.zones.homestead, occPos.x, occPos.z, occPos.x, occPos.z)).toBe(true);
   });
 });
 
@@ -123,6 +148,26 @@ describe('game store seasonal and i18n updates', () => {
     expect(state.paused).toBe(true);
     expect(t('zh-CN', 'weather.snowfall')).toBe('降雪');
     expect(t('en', 'weather.snowfall')).toBe('Snowfall');
+    expect(state.qaTelemetryEnabled).toBe(false);
+    expect(state.qaTelemetry).toBeNull();
+
+    store.getState().setQATelemetry(true, {
+      drawCalls: 64,
+      triangles: 22000,
+      jsFrameMs: 1.5,
+      webglRenderer: 'TestGL',
+      heapMB: 40,
+      consoleErrors: 0,
+      cameraYawIndex: 0,
+      playerTile: { x: 17, y: 7 },
+      minuteOfDay: 390,
+      season: 'spring',
+      weather: 'sunny',
+      lowResWidth: 569,
+      lowResHeight: 320,
+    });
+    expect(store.getState().qaTelemetryEnabled).toBe(true);
+    expect(store.getState().qaTelemetry?.drawCalls).toBe(64);
   });
 });
 
@@ -190,9 +235,46 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     });
 
     expect(outlineCount).toBeGreaterThanOrEqual(15);
-    expect(nonOutlineOpaqueCount).toBeGreaterThanOrEqual(4);
+    expect(nonOutlineOpaqueCount).toBeGreaterThanOrEqual(6);
     expect(emissiveCount).toBe(2);
-    expect(occlusionCount).toBeGreaterThanOrEqual(4);
+    expect(occlusionCount).toBeGreaterThanOrEqual(6);
+
+    const archOcclusionMats = built.archMaterials.filter(
+      (m) => m.uniforms['uOcclusionCutout']?.value === 1,
+    );
+    expect(archOcclusionMats.length).toBeGreaterThanOrEqual(5);
+    for (const m of archOcclusionMats) {
+      expect(m.uniforms['uOcclusionRadius']?.value).toBeCloseTo(0.095, 4);
+      expect(m.uniforms['uOcclusionInnerRadius']?.value).toBeCloseTo(0.052, 4);
+    }
+
+    let windowEmissiveIntensity: number | null = null;
+    built.group.traverse((obj) => {
+      if (
+        obj instanceof THREE.Mesh &&
+        obj.layers.isEnabled(LAYER_EMISSIVE) &&
+        !(obj instanceof THREE.InstancedMesh) &&
+        obj.material instanceof PixelToonMaterial
+      ) {
+        windowEmissiveIntensity = obj.material.uniforms['uEmissiveIntensity']?.value as number;
+      }
+    });
+    expect(windowEmissiveIntensity).not.toBeNull();
+    expect(windowEmissiveIntensity!).toBeGreaterThanOrEqual(0.78);
+    expect(windowEmissiveIntensity!).toBeLessThanOrEqual(0.92);
+
+    let terrainBbox: THREE.Box3 | null = null;
+    built.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
+        obj.geometry.computeBoundingBox();
+        terrainBbox = obj.geometry.boundingBox?.clone() ?? null;
+      }
+    });
+    expect(terrainBbox).not.toBeNull();
+    expect(terrainBbox!.min.x).toBeLessThanOrEqual(-12);
+    expect(terrainBbox!.max.x).toBeGreaterThanOrEqual(48);
+    expect(terrainBbox!.min.z).toBeLessThanOrEqual(-12);
+    expect(terrainBbox!.max.z).toBeGreaterThanOrEqual(44);
 
     built.updateHoverReticle(world.zones.homestead, { x: 17, y: 7, inRange: true }, 0.5);
     expect(built.hoverReticle.visible).toBe(true);
@@ -221,5 +303,92 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     water.dispose();
     lighting.dispose();
     textures.dispose();
+  });
+
+  it('sculpts Homestead Pond basin smoothly along radial curves without a blocky 2x2 step pit', () => {
+    const world = createInitialWorldState(1024);
+    const homestead = world.zones.homestead;
+
+    const centerY = samplePondBasinY(homestead, 29.0, 20.0);
+    const shoreCardinalY = samplePondBasinY(homestead, 26.0, 20.0);
+    const shoreCornerY = samplePondBasinY(homestead, 27.0, 18.0);
+    expect(centerY).toBeLessThanOrEqual(-1.1);
+    expect(shoreCardinalY).toBeGreaterThanOrEqual(-0.22);
+    expect(shoreCornerY).toBeGreaterThanOrEqual(-0.22);
+
+    let prevY = centerY;
+    for (let r = 0.25; r <= 3.0; r += 0.25) {
+      const y = samplePondBasinY(homestead, 29.0 - r, 20.0);
+      expect(y).toBeGreaterThanOrEqual(prevY - 1e-5);
+      expect(y - prevY).toBeLessThan(0.18);
+      prevY = y;
+    }
+
+    const yCard = samplePondBasinY(homestead, 29.0 - 1.4, 20.0);
+    const yDiag = samplePondBasinY(homestead, 29.0 - 1.4 * Math.SQRT1_2, 20.0 - 1.4 * Math.SQRT1_2);
+    expect(Math.abs(yCard - yDiag)).toBeLessThan(0.08);
+  });
+
+  it('paints organic non-striped winter snow drifts on terracotta roof tiles', () => {
+    const textures = new PixelTextures();
+    const winter = textures.getSeasonBundle('winter');
+    const data = (winter.archAtlas.image as { data: Uint8Array }).data;
+    const ox = ARCH_SLOTS.roofTerracotta.col * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+    const oy = ARCH_SLOTS.roofTerracotta.row * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+
+    let fullSnowRows = 0;
+    let fullBareRows = 0;
+    for (let ly = 0; ly < SLOT_INNER_SIZE; ly += 1) {
+      let whiteCount = 0;
+      for (let lx = 0; lx < SLOT_INNER_SIZE; lx += 1) {
+        const idx = ((oy + ly) * ARCH_ATLAS_SPEC.width + (ox + lx)) * 4;
+        const r = data[idx] ?? 0;
+        const g = data[idx + 1] ?? 0;
+        const b = data[idx + 2] ?? 0;
+        if (r > 180 && g > 195 && b > 215) {
+          whiteCount += 1;
+        }
+      }
+      if (whiteCount === SLOT_INNER_SIZE) fullSnowRows += 1;
+      if (whiteCount === 0) fullBareRows += 1;
+    }
+
+    expect(fullSnowRows).toBeLessThan(8);
+    expect(fullBareRows).toBeLessThan(8);
+    textures.dispose();
+  });
+
+  it('renders data-testid="qa-telemetry" in QATelemetryBadge while omitting it from default HUD', () => {
+    const cleanHtml = renderToStaticMarkup(createElement(HUD));
+    expect(cleanHtml).not.toContain('data-testid="qa-telemetry"');
+
+    const telHtml = renderToStaticMarkup(
+      createElement(QATelemetryBadge, {
+        telemetry: {
+          drawCalls: 72,
+          triangles: 31500,
+          jsFrameMs: 1.85,
+          webglRenderer: 'AngleTest',
+          heapMB: 42,
+          consoleErrors: 0,
+          cameraYawIndex: 1,
+          playerTile: { x: 17, y: 1 },
+          minuteOfDay: 720,
+          season: 'spring',
+          weather: 'sunny',
+          lowResWidth: 569,
+          lowResHeight: 320,
+        },
+      }),
+    );
+    expect(telHtml).toContain('data-testid="qa-telemetry"');
+    expect(telHtml).toContain('drawCalls: 72');
+    expect(telHtml).toContain('triangles: 31500');
+    expect(telHtml).toContain('jsFrameMs: 1.85');
+    expect(telHtml).toContain('renderer: AngleTest');
+    expect(telHtml).toContain('consoleErrors: 0');
+    expect(telHtml).toContain('yaw: 1');
+    expect(telHtml).toContain('tile: 17,1');
+    expect(telHtml).toContain('lowRes: 569x320');
   });
 });

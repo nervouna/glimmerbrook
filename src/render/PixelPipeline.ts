@@ -41,6 +41,7 @@ uniform float uNightFactor;
 uniform float uCameraNear;
 uniform float uCameraFar;
 uniform float uMistStart;
+uniform float uMistMax;
 uniform float uDepthEdgeWorld;
 
 varying vec2 vUv;
@@ -119,7 +120,7 @@ void main() {
   if (colorDepth < 0.9999) {
     float viewDist = uCameraNear + colorDepth * max(uCameraFar - uCameraNear, 1.0);
     float mistDist = max(0.0, viewDist - uMistStart);
-    float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 2.2), 0.0, 0.42);
+    float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 1.2), 0.0, uMistMax);
     outColor = mix(outColor, uFogColor, mistFactor);
   }
 
@@ -319,7 +320,8 @@ export class PixelPipeline {
         uNightFactor: { value: 0 },
         uCameraNear: { value: 0.1 },
         uCameraFar: { value: 160 },
-        uMistStart: { value: 38 },
+        uMistStart: { value: 56 },
+        uMistMax: { value: 0.22 },
         uDepthEdgeWorld: { value: 0.35 },
       },
       vertexShader: FULLSCREEN_VERTEX,
@@ -592,6 +594,8 @@ export class PixelPipeline {
     eu['uNightFactor']!.value = u.uNightFactor.value;
     eu['uCameraNear']!.value = camera.near;
     eu['uCameraFar']!.value = camera.far;
+    eu['uMistStart']!.value = u.uMistStart.value;
+    eu['uMistMax']!.value = u.uMistMax.value;
 
     this.quadMesh.material = this.edgeGradeMaterial;
     this.renderer.setRenderTarget(this.gradedRT);

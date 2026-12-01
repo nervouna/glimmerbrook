@@ -113,6 +113,8 @@ uniform float uSunIntensity;
 uniform vec3 uAmbientColor;
 uniform float uAmbientIntensity;
 uniform vec3 uShadowTint;
+uniform float uTime;
+uniform float uCloudShadowStrength;
 
 uniform sampler2D uShadowMap;
 uniform vec2 uShadowMapSize;
@@ -173,6 +175,15 @@ float sampleDirectionalShadow(vec4 shadowCoord, float ndotl) {
   return shadow * 0.25;
 }
 
+float computeCloudShadowMask(vec2 worldXZ, float time, float bayerVal) {
+  vec2 p = worldXZ * 0.082 + vec2(time * 0.036, time * 0.015);
+  float w1 = sin(p.x * 1.7 + p.y * 1.1 + cos(p.y * 1.3 - p.x * 0.6) * 0.85);
+  float w2 = cos(p.x * 0.9 - p.y * 1.9 + sin(p.x * 1.4 + p.y * 0.8) * 0.75);
+  float w3 = sin((p.x + p.y) * 2.3 + time * 0.02);
+  float field = w1 * 0.48 + w2 * 0.37 + w3 * 0.15;
+  return smoothstep(0.20, 0.66, field + (bayerVal - 0.5) * 0.08);
+}
+
 void main() {
   if (uOcclusionCutout > 0.5 && uHasPlayerOcclusion > 0.5) {
     vec2 fragUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
@@ -201,7 +212,9 @@ void main() {
 
   float rawLight = ndotl * shadowVis;
   float bayerVal = bayer4x4(gl_FragCoord.xy);
-  float dithered = clamp(rawLight + (bayerVal - 0.5) * 0.14, 0.0, 0.999);
+  float upFace = smoothstep(0.86, 0.94, N.y);
+  float ditherSpread = mix(0.07, 0.0, upFace);
+  float dithered = clamp(rawLight + (bayerVal - 0.5) * ditherSpread, 0.0, 0.999);
   float band = floor(dithered * 4.0) / 3.0;
 
   float hemi = N.y * 0.5 + 0.5;
@@ -211,7 +224,10 @@ void main() {
     0.55
   );
   shadowAmbient *= mix(0.84, 1.06, hemi);
-  vec3 sunContrib = uSunColor * uSunIntensity * band;
+  float cloudMask = uCloudShadowStrength > 0.001
+    ? computeCloudShadowMask(vWorldPos.xz, uTime, bayerVal) * uCloudShadowStrength
+    : 0.0;
+  vec3 sunContrib = uSunColor * uSunIntensity * band * (1.0 - cloudMask);
 
   vec3 pointContrib = vec3(0.0);
   for (int i = 0; i < 8; i++) {
@@ -298,6 +314,7 @@ export class PixelToonMaterial extends THREE.ShaderMaterial {
       uAmbientIntensity: shared.uAmbientIntensity,
       uShadowTint: shared.uShadowTint,
       uTime: shared.uTime,
+      uCloudShadowStrength: shared.uCloudShadowStrength,
       uWindStrength: shared.uWindStrength,
       uShadowMatrix: shared.uShadowMatrix,
       uShadowMap: shared.uShadowMap,
@@ -327,8 +344,8 @@ export class PixelToonMaterial extends THREE.ShaderMaterial {
       uWindBaseY: { value: options.windBaseY ?? 0 },
       uUseWindAttr: { value: options.useWindAttribute ? 1 : 0 },
       uOcclusionCutout: { value: options.occlusionCutout ? 1 : 0 },
-      uOcclusionRadius: { value: options.occlusionRadius ?? 0.085 },
-      uOcclusionInnerRadius: { value: options.occlusionInnerRadius ?? 0.042 },
+      uOcclusionRadius: { value: options.occlusionRadius ?? 0.095 },
+      uOcclusionInnerRadius: { value: options.occlusionInnerRadius ?? 0.052 },
       uReceiveShadow: { value: options.receiveShadow === false ? 0 : 1 },
       uShadowNormalBias: { value: options.shadowNormalBias ?? 0.025 },
     };

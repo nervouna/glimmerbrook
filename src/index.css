@@ -215,3 +215,23 @@ body,
   font-weight: 700;
   box-shadow: 0 1px 0 #a86a3d;
 }
+
+.glimmer-qa-telemetry {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1.5px solid #ffb84d;
+  background-color: rgba(24, 30, 56, 0.92);
+  color: #fffaf0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.38;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(14, 18, 36, 0.45);
+  pointer-events: none;
+}

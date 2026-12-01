@@ -59,6 +59,8 @@ uniform vec3 uAmbientColor;
 uniform float uAmbientIntensity;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uMistStart;
+uniform float uMistMax;
 uniform vec3 uColorGradeTint;
 uniform float uNightFactor;
 
@@ -107,14 +109,21 @@ void main() {
   }
 
   float waveTilt = clamp(ripple * 0.5 + 0.5, 0.0, 1.0);
-  vec3 lightFill = uAmbientColor * uAmbientIntensity + uSunColor * uSunIntensity * 0.65;
-  vec3 color = waterAlbedo * mix(lightFill, lightFill * 1.08, waveTilt * 0.35);
+  float nightWaterScale = mix(0.48, 1.0, 1.0 - uNightFactor * 0.58);
+  vec3 moonIndigo = vec3(0.11, 0.18, 0.36);
+  vec3 shadedAlbedo = mix(waterAlbedo, moonIndigo, uNightFactor * 0.42);
+  if (isFoam) {
+    shadedAlbedo = mix(shadedAlbedo, mix(uWaterFoam, vec3(0.46, 0.58, 0.80), uNightFactor * 0.55), 0.92);
+  }
+  vec3 lightFill =
+    (uAmbientColor * uAmbientIntensity + uSunColor * uSunIntensity * 0.65) * nightWaterScale;
+  vec3 color = shadedAlbedo * mix(lightFill, lightFill * 1.08, waveTilt * 0.35);
 
   float sparkleTick = floor(uTime * 3.0);
   float glintHash = fract(sin(dot(pixelXZ + sparkleTick * 0.07, vec2(12.9898, 78.233))) * 43758.5453);
-  if (!isFoam && w1 * w2 > 0.68 && glintHash > 0.86) {
-    vec3 glintColor = mix(uSunColor, vec3(0.85, 0.92, 1.0), uNightFactor * 0.65);
-    color += glintColor * max(uSunIntensity, 0.28) * 0.85;
+  if (!isFoam && w1 * w2 > 0.65 && glintHash > 0.84) {
+    vec3 glintColor = mix(uSunColor, vec3(0.88, 0.94, 1.0), uNightFactor * 0.72);
+    color += glintColor * mix(max(uSunIntensity, 0.28), 0.75, uNightFactor) * 0.92;
   }
 
   vec3 lanternShimmer = vec3(0.0);
@@ -129,7 +138,7 @@ void main() {
     if (dist < radius) {
       float att = clamp(1.0 - dist / radius, 0.0, 1.0);
       float shimmer = smoothstep(0.0, 1.0, att * att) * (0.65 + 0.35 * sin(pixelXZ.y * 8.0 + uTime * 4.2));
-      lanternShimmer += uPointLightColor[i] * shimmer * 0.55;
+      lanternShimmer += uPointLightColor[i] * shimmer * mix(0.55, 0.78, uNightFactor);
     }
   }
   color += lanternShimmer;
@@ -137,8 +146,8 @@ void main() {
   color = mix(color, color * uColorGradeTint, 0.28);
 
   float viewDist = uCameraNear + gl_FragCoord.z * depthRange;
-  float mistDist = max(0.0, viewDist - 36.0);
-  float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 2.0), 0.0, 0.38);
+  float mistDist = max(0.0, viewDist - uMistStart);
+  float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 1.2), 0.0, uMistMax);
   color = mix(color, uFogColor, mistFactor);
 
   float alpha = isFoam ? 0.96 : mix(0.84, 0.97, clamp(waterDepth / max(uDeepDepth, 0.01), 0.0, 1.0));
@@ -201,6 +210,8 @@ export class WaterRenderer {
         uAmbientIntensity: shared.uAmbientIntensity,
         uFogColor: shared.uFogColor,
         uFogDensity: shared.uFogDensity,
+        uMistStart: shared.uMistStart,
+        uMistMax: shared.uMistMax,
         uColorGradeTint: shared.uColorGradeTint,
         uNightFactor: shared.uNightFactor,
         uPointLightPos: shared.uPointLightPos,

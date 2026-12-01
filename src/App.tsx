@@ -17,7 +17,11 @@ export function App() {
   }, []);
 
   return (
-    <div className="glimmer-viewport" style={{ backgroundColor: PALETTE.nightAmbient }}>
+    <div
+      className="glimmer-viewport"
+      data-testid="glimmer-app"
+      style={{ backgroundColor: PALETTE.nightAmbient }}
+    >
       <div ref={mountRef} id="glimmer-canvas-mount" className="glimmer-canvas-mount" />
       <HUD />
     </div>

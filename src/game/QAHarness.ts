@@ -1,6 +1,12 @@
 import type { Locale } from '../i18n';
 import type { Season, Weather } from '../sim/state';
-import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
+import {
+  type CameraYawIndex,
+  type ParsedQAQuery,
+  QA_PRESETS,
+  type QAPresetName,
+  parseQAQueryParams,
+} from './qaConfig';
 
 export interface QATelemetry {
   drawCalls: number;
@@ -64,10 +70,10 @@ export class QAHarness implements QAHarnessBridge {
     window.__GLIMMER_QA__ = this;
   }
 
-  applyUrlParams(search = window.location.search): void {
+  applyUrlParams(search = window.location.search): ParsedQAQuery {
     const parsed = parseQAQueryParams(search);
     if (!parsed.enabled) {
-      return;
+      return parsed;
     }
 
     if (parsed.preset) {
@@ -94,6 +100,7 @@ export class QAHarness implements QAHarnessBridge {
       this.setLocale(parsed.locale);
     }
     this.stepFrames(1);
+    return parsed;
   }
 
   setTime(minuteOfDay: number): void {

@@ -5,7 +5,7 @@ import type { Season, Weather, WorldState } from '../sim/state';
 import { DAYS_PER_SEASON, MINUTES_PER_DAY, advanceClock, createCalendarState } from '../sim/time';
 import { InputController } from './InputController';
 import { QAHarness } from './QAHarness';
-import { type CameraYawIndex, QA_PRESETS, type QAPresetName } from './qaConfig';
+import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
 import { movePlayerWithCollision } from './collision';
 import { gameStore } from './store';
 
@@ -16,17 +16,23 @@ export class GameApp {
   readonly qaHarness: QAHarness;
 
   private readonly container: HTMLElement;
+  private readonly appRootElement: HTMLElement | null;
   private readonly resizeObserver: ResizeObserver | null;
+  private readonly qaActive: boolean;
+  private readonly qaTelemetryBadge: boolean;
 
   private playerX: number;
   private playerZ: number;
   private paused = false;
   private rafId: number | null = null;
   private lastTimestampMs: number | null = null;
+  private lastStoreTelemetrySyncMs = 0;
   private disposed = false;
 
   constructor(container: HTMLElement, seed = 1024) {
     this.container = container;
+    this.appRootElement =
+      (container.closest('[data-testid="glimmer-app"]') as HTMLElement | null) ?? container;
     this.world = createInitialWorldState(seed);
     this.playerX = this.world.player.x + 0.5;
     this.playerZ = this.world.player.y + 0.5;
@@ -59,6 +65,9 @@ export class GameApp {
       window.addEventListener('resize', this.handleResize);
     }
 
+    const parsedQA = parseQAQueryParams(window.location.search);
+    this.qaActive = parsedQA.enabled;
+    this.qaTelemetryBadge = parsedQA.enabled && parsedQA.telemetry === true;
     this.qaHarness.applyUrlParams(window.location.search);
     this.renderSingleFrame(0);
     this.startLoop();
@@ -145,6 +154,7 @@ export class GameApp {
     for (let i = 0; i < steps; i += 1) {
       this.stepSimulation(1 / 60);
     }
+    this.syncQATelemetry(true);
   }
 
   dispose(): void {
@@ -156,6 +166,10 @@ export class GameApp {
     }
     this.resizeObserver?.disconnect();
     window.removeEventListener('resize', this.handleResize);
+    if (this.qaActive) {
+      (this.appRootElement ?? this.container).removeAttribute('data-qa-telemetry');
+      gameStore.getState().setQATelemetry(false, null);
+    }
     this.qaHarness.dispose();
     this.inputController.dispose();
     this.sceneManager.dispose();
@@ -222,6 +236,7 @@ export class GameApp {
       dt,
     );
     this.syncStore(hovered);
+    this.syncQATelemetry(false);
   }
 
   private renderSingleFrame(dt: number): void {
@@ -238,6 +253,23 @@ export class GameApp {
       dt,
     );
     this.syncStore(hovered);
+    this.syncQATelemetry(true);
+  }
+
+  private syncQATelemetry(forceStoreUpdate: boolean): void {
+    if (!this.qaActive) return;
+    const telemetry = this.qaHarness.getTelemetry();
+    (this.appRootElement ?? this.container).setAttribute(
+      'data-qa-telemetry',
+      JSON.stringify(telemetry),
+    );
+    if (this.qaTelemetryBadge) {
+      const now = performance.now();
+      if (forceStoreUpdate || now - this.lastStoreTelemetrySyncMs >= 200) {
+        this.lastStoreTelemetrySyncMs = now;
+        gameStore.getState().setQATelemetry(true, telemetry);
+      }
+    }
   }
 
   private syncStore(hovered: { x: number; y: number; inRange: boolean } | null): void {

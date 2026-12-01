@@ -299,6 +299,8 @@ describe('LightingController point-light pooling, lighting curves, and shadow te
       windPhase: 0.5,
       outlineObjectId: 17,
       occlusionCutout: true,
+      occlusionRadius: 0.095,
+      occlusionInnerRadius: 0.052,
     });
     const normalId = new NormalIdMaterial({ sharedUniforms: controller.sharedUniforms });
     const water = new WaterRenderer({ sharedUniforms: controller.sharedUniforms });
@@ -309,6 +311,8 @@ describe('LightingController point-light pooling, lighting curves, and shadow te
     expect(normalId.uniforms['uWindAmp']!.value).toBe(0.08);
     expect(normalId.uniforms['uWindPhase']!.value).toBe(0.5);
     expect(normalId.uniforms['uOcclusionCutout']!.value).toBe(1);
+    expect(normalId.uniforms['uOcclusionRadius']!.value).toBeCloseTo(0.095, 6);
+    expect(normalId.uniforms['uOcclusionInnerRadius']!.value).toBeCloseTo(0.052, 6);
 
     controller.update({
       minuteOfDay: 1200,
@@ -329,5 +333,50 @@ describe('LightingController point-light pooling, lighting curves, and shadow te
     normalId.dispose();
     water.dispose();
     mesh.geometry.dispose();
+  });
+
+  it('configures soft mist bounds and daytime-only procedural cloud shadow strength', () => {
+    const controller = new LightingController();
+    const focus = new THREE.Vector3(17, 0, 7);
+
+    controller.update({
+      minuteOfDay: 390,
+      season: 'spring',
+      weather: 'sunny',
+      focusTarget: focus,
+    });
+    expect(controller.sharedUniforms.uMistStart.value).toBeGreaterThanOrEqual(56);
+    expect(controller.sharedUniforms.uMistMax.value).toBeLessThanOrEqual(0.22);
+    expect(controller.sharedUniforms.uCloudShadowStrength.value).toBeGreaterThan(0.1);
+    expect(controller.sharedUniforms.uCloudShadowStrength.value).toBeLessThanOrEqual(0.24);
+
+    controller.update({
+      minuteOfDay: 1050,
+      season: 'spring',
+      weather: 'breezy',
+      focusTarget: focus,
+    });
+    expect(controller.sharedUniforms.uMistMax.value).toBeLessThanOrEqual(0.22);
+    expect(controller.sharedUniforms.uCloudShadowStrength.value).toBeGreaterThan(0.1);
+
+    controller.update({
+      minuteOfDay: 720,
+      season: 'spring',
+      weather: 'rainy',
+      focusTarget: focus,
+    });
+    expect(controller.sharedUniforms.uMistMax.value).toBeLessThanOrEqual(0.34);
+    expect(controller.sharedUniforms.uCloudShadowStrength.value).toBe(0);
+
+    controller.update({
+      minuteOfDay: 1320,
+      season: 'summer',
+      weather: 'sunny',
+      focusTarget: focus,
+    });
+    expect(controller.sharedUniforms.uMistMax.value).toBeLessThanOrEqual(0.34);
+    expect(controller.sharedUniforms.uCloudShadowStrength.value).toBe(0);
+
+    controller.dispose();
   });
 });

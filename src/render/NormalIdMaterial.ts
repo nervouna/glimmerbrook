@@ -4,7 +4,7 @@ import {
   createFallbackWhiteTexture,
   createSharedLightingUniforms,
 } from './LightingController';
-import { PixelToonMaterial, WIND_VERTEX_GLSL } from './PixelToonMaterial';
+import { BAYER_4X4_GLSL, PixelToonMaterial, WIND_VERTEX_GLSL } from './PixelToonMaterial';
 
 const NORMAL_ID_VERTEX = /* glsl */ `
 ${WIND_VERTEX_GLSL}
@@ -37,11 +37,14 @@ void main() {
 `;
 
 const NORMAL_ID_FRAGMENT = /* glsl */ `
+${BAYER_4X4_GLSL}
+
 uniform sampler2D uMap;
 uniform float uHasMap;
 uniform float uAlphaTest;
 
 uniform float uOcclusionCutout;
+uniform float uOcclusionRadius;
 uniform float uOcclusionInnerRadius;
 uniform vec2 uResolution;
 uniform vec2 uPlayerScreenPos;
@@ -57,8 +60,12 @@ void main() {
     vec2 fragUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
     float aspect = uResolution.x / max(uResolution.y, 1.0);
     vec2 diff = (fragUv - uPlayerScreenPos) * vec2(aspect, 1.0);
-    if (gl_FragCoord.z < uPlayerDepth - 0.0005 && length(diff) < uOcclusionInnerRadius) {
-      discard;
+    float dist = length(diff);
+    if (gl_FragCoord.z < uPlayerDepth - 0.0005 && dist < uOcclusionRadius) {
+      float mask = clamp(1.0 - smoothstep(uOcclusionInnerRadius, uOcclusionRadius, dist), 0.0, 1.0);
+      if (mask > bayer4x4(gl_FragCoord.xy)) {
+        discard;
+      }
     }
   }
 
@@ -107,7 +114,8 @@ export class NormalIdMaterial extends THREE.ShaderMaterial {
       uHasMap: { value: 0 },
       uAlphaTest: { value: 0.5 },
       uOcclusionCutout: { value: 0 },
-      uOcclusionInnerRadius: { value: 0.042 },
+      uOcclusionRadius: { value: 0.095 },
+      uOcclusionInnerRadius: { value: 0.052 },
     };
 
     super({
@@ -149,6 +157,7 @@ export class NormalIdMaterial extends THREE.ShaderMaterial {
       dst['uHasMap']!.value = src['uHasMap']!.value;
       dst['uAlphaTest']!.value = src['uAlphaTest']!.value;
       dst['uOcclusionCutout']!.value = src['uOcclusionCutout']!.value;
+      dst['uOcclusionRadius']!.value = src['uOcclusionRadius']!.value;
       dst['uOcclusionInnerRadius']!.value = src['uOcclusionInnerRadius']!.value;
       this.side = primaryMat.side;
     } else {

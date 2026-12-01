@@ -10,7 +10,7 @@ import { type HomesteadSceneObjects, buildHomesteadScene } from './MeshFactory';
 import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
 import { WaterRenderer } from './WaterRenderer';
-import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, assignRenderLayers } from './layers';
+import { LAYER_EMISSIVE, LAYER_FX, assignRenderLayers } from './layers';
 
 interface SmokeParticle {
   age: number;
@@ -48,15 +48,6 @@ interface FireflyParticle {
   speed: number;
 }
 
-interface CloudBlob {
-  offsetX: number;
-  offsetZ: number;
-  scaleX: number;
-  scaleZ: number;
-  speedX: number;
-  speedZ: number;
-}
-
 export interface RenderTelemetry {
   drawCalls: number;
   triangles: number;
@@ -71,7 +62,6 @@ const SEASON_PARTICLE_COUNT = 84;
 const RAIN_COUNT = 120;
 const RIPPLE_COUNT = 24;
 const FIREFLY_COUNT = 26;
-const CLOUD_COUNT = 4;
 
 export class SceneManager {
   readonly renderer: THREE.WebGLRenderer;
@@ -105,10 +95,6 @@ export class SceneManager {
   private readonly fireflyMesh: THREE.InstancedMesh;
   private readonly fireflyMat: THREE.MeshBasicMaterial;
   private readonly fireflyParticles: FireflyParticle[] = [];
-
-  private readonly cloudMesh: THREE.InstancedMesh;
-  private readonly cloudMat: THREE.MeshBasicMaterial;
-  private readonly clouds: CloudBlob[] = [];
 
   private readonly fxGeometries: THREE.BufferGeometry[] = [];
   private readonly tmpMatrix = new THREE.Matrix4();
@@ -324,32 +310,6 @@ export class SceneManager {
     }
     this.scene.add(this.fireflyMesh);
 
-    // 6. Overhead shadow-casting cloud blobs (invisible in colorRT, visible in shadow map!)
-    const cloudGeom = new THREE.SphereGeometry(2.8, 10, 6);
-    cloudGeom.scale(1.4, 0.45, 1.0);
-    this.fxGeometries.push(cloudGeom);
-    this.cloudMat = new THREE.MeshBasicMaterial({
-      colorWrite: false,
-      depthWrite: false,
-      depthTest: false,
-    });
-    this.cloudMesh = new THREE.InstancedMesh(cloudGeom, this.cloudMat, CLOUD_COUNT);
-    this.cloudMesh.frustumCulled = false;
-    this.cloudMesh.castShadow = true;
-    this.cloudMesh.receiveShadow = false;
-    assignRenderLayers(this.cloudMesh, [LAYER_OPAQUE]);
-    for (let i = 0; i < CLOUD_COUNT; i += 1) {
-      this.clouds.push({
-        offsetX: (i - 1.5) * 9.5,
-        offsetZ: ((i % 2) * 2 - 1) * 7.5,
-        scaleX: 1.0 + (i % 2) * 0.35,
-        scaleZ: 0.85 + ((i + 1) % 2) * 0.3,
-        speedX: 0.42 + i * 0.06,
-        speedZ: 0.16,
-      });
-    }
-    this.scene.add(this.cloudMesh);
-
     this.applySeasonAndWeatherAppearance(this.currentSeason, this.currentWeather);
   }
 
@@ -407,7 +367,7 @@ export class SceneManager {
     this.cameraRig.update(safeDt);
     this.cameraRig.getFocusTarget(this.focusPos);
 
-    const lightingState = this.lightingController.update({
+    this.lightingController.update({
       minuteOfDay: world.calendar.minuteOfDay,
       season: world.calendar.season,
       weather: world.weather,
@@ -431,7 +391,7 @@ export class SceneManager {
     );
 
     this.homesteadObjects.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
-    this.updateFX(zone.width, zone.height, safeDt, lightingState.sunIntensity);
+    this.updateFX(zone.width, zone.height, safeDt);
 
     // Measure full multi-pass draw call & triangle telemetry accurately
     const prevAutoReset = this.renderer.info.autoReset;
@@ -479,7 +439,6 @@ export class SceneManager {
     this.rainMat.dispose();
     this.rippleMat.dispose();
     this.fireflyMat.dispose();
-    this.cloudMat.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -497,7 +456,7 @@ export class SceneManager {
     this.rippleMesh.visible = isRain;
   }
 
-  private updateFX(zoneW: number, zoneH: number, dt: number, sunIntensity: number): void {
+  private updateFX(zoneW: number, zoneH: number, dt: number): void {
     const windMul = this.currentWeather === 'breezy' ? 1.8 : this.currentWeather === 'rainy' ? 1.5 : 1.0;
 
     // 1. Chimney Smoke Puffs
@@ -625,31 +584,6 @@ export class SceneManager {
         this.fireflyMesh.setMatrixAt(i, this.tmpMatrix);
       }
       this.fireflyMesh.instanceMatrix.needsUpdate = true;
-    }
-
-    // 5. Overhead Cloud Shadow Projection (only during sunny/breezy daytime)
-    const showClouds = sunIntensity > 0.45 && this.currentWeather !== 'rainy';
-    this.cloudMesh.visible = showClouds;
-    if (showClouds) {
-      const sunDir = this.lightingController.sharedUniforms.uSunDir.value;
-      const wrapSpan = 34;
-      for (let i = 0; i < CLOUD_COUNT; i += 1) {
-        const c = this.clouds[i]!;
-        const rawX = c.offsetX + this.elapsedSeconds * c.speedX + wrapSpan * 0.5;
-        const rawZ = c.offsetZ + this.elapsedSeconds * c.speedZ + wrapSpan * 0.5;
-        const driftX = (((rawX % wrapSpan) + wrapSpan) % wrapSpan) - wrapSpan * 0.5;
-        const driftZ = (((rawZ % wrapSpan) + wrapSpan) % wrapSpan) - wrapSpan * 0.5;
-        this.tmpPos.set(
-          this.focusPos.x + sunDir.x * 24 + driftX,
-          this.focusPos.y + Math.max(7.5, sunDir.y * 24),
-          this.focusPos.z + sunDir.z * 24 + driftZ,
-        );
-        this.tmpQuat.identity();
-        this.tmpScale.set(c.scaleX, 1, c.scaleZ);
-        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.cloudMesh.setMatrixAt(i, this.tmpMatrix);
-      }
-      this.cloudMesh.instanceMatrix.needsUpdate = true;
     }
   }
 
