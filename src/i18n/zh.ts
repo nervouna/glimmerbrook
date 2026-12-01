@@ -73,6 +73,12 @@ export interface Dictionary {
     collectEggs: string;
     nestBox: string;
     addHay: string;
+    petSheep: string;
+    petGoat: string;
+    collectBarnGoods: string;
+    barnCrate: string;
+    fillBarnTrough: string;
+    barnPadCommission: string;
     openChest: string;
     collectMachine: string;
     machineWorking: string;
@@ -99,6 +105,7 @@ export interface Dictionary {
     workbench: string;
     stoneWell: string;
     coopPad: string;
+    barnPad: string;
     windmillRuin: string;
     brokenBridge: string;
     northExit: string;
@@ -228,6 +235,8 @@ export interface Dictionary {
     egg: string;
     golden_egg: string;
     hay: string;
+    wool: string;
+    goat_milk: string;
   };
   artisan: {
     artisan_flour: string;
@@ -237,6 +246,8 @@ export interface Dictionary {
     artisan_pickles: string;
     artisan_mayo: string;
     golden_mayo: string;
+    artisan_cheese: string;
+    woven_cloth: string;
   };
   snacks: {
     honey_bun: string;
@@ -292,6 +303,8 @@ export interface Dictionary {
     sprinkler_quality: string;
     preserve_jar: string;
     mayo_maker: string;
+    cheese_press: string;
+    loom: string;
     lantern: string;
     fence: string;
     path_stone: string;
@@ -306,6 +319,8 @@ export interface Dictionary {
     sprinkler_quality: string;
     preserve_jar: string;
     mayo_maker: string;
+    cheese_press: string;
+    loom: string;
     lantern: string;
     fence: string;
     path_stone: string;
@@ -327,16 +342,24 @@ export interface Dictionary {
     artisanRodDesc: string;
     newChick: string;
     newChickDesc: string;
+    newSheep: string;
+    newSheepDesc: string;
+    newGoat: string;
+    newGoatDesc: string;
     hayDesc: string;
     alreadyOwned: string;
     needCoop: string;
     coopFull: string;
+    needBarn: string;
+    barnFull: string;
     buyBtn: string;
     sellOneBtn: string;
     sellAllBtn: string;
     nothingToSell: string;
     purchasedToast: string;
     chickAdoptedToast: string;
+    sheepAdoptedToast: string;
+    goatAdoptedToast: string;
     soldToast: string;
     upgradeBtn: string;
     upgradeCommissioned: string;
@@ -349,6 +372,8 @@ export interface Dictionary {
     pendingUpgradeBanner: string;
     commissionPhaseHint: string;
     commissionBtn: string;
+    barnCommissionTitle: string;
+    barnCommissionDesc: string;
     crackGeodeTitle: string;
     crackGeodeDesc: string;
     crackGeodeBtn: string;
@@ -377,6 +402,9 @@ export interface Dictionary {
     coopChickensLabel: string;
     coopHayLabel: string;
     coopEggsLabel: string;
+    barnRosterTitle: string;
+    barnAnimalsLabel: string;
+    barnGoodsLabel: string;
     tabs: {
       inventory: string;
       crafting: string;
@@ -634,6 +662,8 @@ export interface Dictionary {
     furnaceNeedOreCoal: string;
     preserveNeedProduce: string;
     mayoNeedEgg: string;
+    cheesePressNeedMilk: string;
+    loomNeedWool: string;
     machineStarted: string;
     chestFull: string;
     chickenAlreadyPetted: string;
@@ -643,6 +673,16 @@ export interface Dictionary {
     hayAdded: string;
     nestEmpty: string;
     eggsCollected: string;
+    barnAlreadyBuilt: string;
+    barnNeedCoop: string;
+    barnBuilt: string;
+    barnAnimalAlreadyPetted: string;
+    barnAnimalPetted: string;
+    barnTroughFull: string;
+    barnHayAdded: string;
+    barnCrateEmpty: string;
+    barnGoodsCollected: string;
+    barnCommissionAtSmithy: string;
     notEnoughGold: string;
     bramUpgradeReady: string;
     needPreviousStage: string;
@@ -1009,6 +1049,8 @@ export interface Dictionary {
       egg: string;
       golden_egg: string;
       hay: string;
+      wool: string;
+      goat_milk: string;
       artisan_flour: string;
       artisan_jam: string;
       strawberry_jam: string;
@@ -1016,6 +1058,8 @@ export interface Dictionary {
       artisan_pickles: string;
       artisan_mayo: string;
       golden_mayo: string;
+      artisan_cheese: string;
+      woven_cloth: string;
       honey_bun: string;
       berry_tart: string;
       turnip_broth: string;
@@ -1190,6 +1234,12 @@ export const zh: Dictionary = {
     collectEggs: '拾取蛋窝鸡蛋',
     nestBox: '鸡舍蛋窝',
     addHay: '往草槽添置干草',
+    petSheep: '抚摸绵羊',
+    petGoat: '抚摸山羊',
+    collectBarnGoods: '收取畜棚奶与羊毛',
+    barnCrate: '畜棚收获箱',
+    fillBarnTrough: '往畜棚草槽添置干草',
+    barnPadCommission: '可前往布拉姆铁匠铺委托建造畜棚',
     openChest: '打开储物木箱',
     collectMachine: '收取 {item} 成品',
     machineWorking: '查看 {item} 加工中',
@@ -1216,6 +1266,7 @@ export const zh: Dictionary = {
     workbench: '木工台',
     stoneWell: '石砌水井',
     coopPad: '鸡舍地基',
+    barnPad: '牧场畜棚地基',
     windmillRuin: '山顶风车遗迹',
     brokenBridge: '断石桥',
     northExit: '通往溪畔广场',
@@ -1345,6 +1396,8 @@ export const zh: Dictionary = {
     egg: '农庄鲜鸡蛋',
     golden_egg: '金鸡蛋',
     hay: '干草束',
+    wool: '柔软羊毛',
+    goat_milk: '香浓山羊奶',
   },
   artisan: {
     artisan_flour: '手工金麦面粉',
@@ -1354,6 +1407,8 @@ export const zh: Dictionary = {
     artisan_pickles: '田园脆腌菜',
     artisan_mayo: '醇香蛋黄酱',
     golden_mayo: '黄金蛋黄酱',
+    artisan_cheese: '手工陈酿奶酪',
+    woven_cloth: '手织毛呢布匹',
   },
   snacks: {
     honey_bun: '蜂蜜小面包',
@@ -1409,6 +1464,8 @@ export const zh: Dictionary = {
     sprinkler_quality: '高级洒水器',
     preserve_jar: '果酱发酵桶',
     mayo_maker: '蛋黄酱机',
+    cheese_press: '手工奶酪压榨机',
+    loom: '手织纺布机',
     lantern: '暖光木灯柱',
     fence: '雪松木篱笆',
     path_stone: '鹅卵石小径',
@@ -1423,6 +1480,8 @@ export const zh: Dictionary = {
     sprinkler_quality: '每天清晨自动浇灌周围 3×3 共 8 格耕地',
     preserve_jar: '将作物或野果酿成果酱与腌菜（18 小时）',
     mayo_maker: '将鸡蛋制成香浓蛋黄酱（6 小时）',
+    cheese_press: '将山羊奶压榨成醇厚陈酿奶酪，保留星级品质（8 小时）',
+    loom: '将柔软羊毛织成精良手织布匹，保留星级品质（8 小时）',
     lantern: '入夜后发出暖融融的光亮照亮农庄',
     fence: '自动连接成整洁的雪松木围栏',
     path_stone: '自动拼接石板路，行走移速提升 12%',
@@ -1444,16 +1503,24 @@ export const zh: Dictionary = {
     artisanRodDesc: '加宽 30% 钓鱼判定区，提升星级鱼获几率',
     newChick: '认养雏鸡',
     newChickDesc: '为鸡舍增添一只小鸡（当前 {count}/4 只）',
-    hayDesc: '雨天与冬季置于鸡舍食槽喂养鸡群',
+    newSheep: '购入绒毛绵羊',
+    newSheepDesc: '为牧场畜棚添置绵羊，每 2 日产羊毛（3心后每日产出，{count}/4）',
+    newGoat: '购入乳用山羊',
+    newGoatDesc: '为牧场畜棚添置山羊，每日清晨产山羊奶（{count}/4）',
+    hayDesc: '雨天与冬季置于鸡舍或畜棚食槽喂养牲畜',
     alreadyOwned: '已持有',
     needCoop: '需先建成鸡舍',
     coopFull: '鸡舍已满员',
+    needBarn: '需先建成牧场畜棚',
+    barnFull: '畜棚已满员',
     buyBtn: '购买',
     sellOneBtn: '卖 1 个',
     sellAllBtn: '全卖',
     nothingToSell: '背包里暂时没有可出售的物品',
     purchasedToast: '购买成功！',
     chickAdoptedToast: '小鸡已开开心心入住农庄鸡舍！',
+    sheepAdoptedToast: '绒毛绵羊已惬意入住农庄畜棚！',
+    goatAdoptedToast: '乳用山羊已欢快入住农庄畜棚！',
     soldToast: '已售出换取金币',
     upgradeBtn: '委托锻造',
     upgradeCommissioned: '已交付锻造！明早醒来即可升级完成',
@@ -1466,6 +1533,8 @@ export const zh: Dictionary = {
     pendingUpgradeBanner: '正在锻造：{tool}（{tier}）· 明日清晨完工',
     commissionPhaseHint: '由村落复兴工坊推进',
     commissionBtn: '委托建造',
+    barnCommissionTitle: '建造农庄牧场畜棚',
+    barnCommissionDesc: '在西南草坡建成雪松牧场畜棚与干草槽，迎入初始绵羊「Bramble」并解锁养羊养山羊。',
     crackGeodeTitle: '锻锤砸开晶洞',
     crackGeodeDesc: '交给布拉姆用大锻锤敲开微光晶洞，探寻蕴藏其中的稀世宝石与矿脉。',
     crackGeodeBtn: '砸开晶洞 (25g)',
@@ -1494,6 +1563,9 @@ export const zh: Dictionary = {
     coopChickensLabel: '鸡群数量',
     coopHayLabel: '食槽干草',
     coopEggsLabel: '待收鸡蛋',
+    barnRosterTitle: '牧场畜棚近况',
+    barnAnimalsLabel: '畜群数量',
+    barnGoodsLabel: '待收牧产',
     tabs: {
       inventory: '背包整理',
       crafting: '手作制作',
@@ -1763,15 +1835,27 @@ export const zh: Dictionary = {
     furnaceNeedOreCoal: '需要至少 3 份矿石与 1 份煤炭才能熔炼',
     preserveNeedProduce: '请手持农作物或采集果蔬装入发酵桶',
     mayoNeedEgg: '请手持鲜鸡蛋或金鸡蛋装入蛋黄酱机',
+    cheesePressNeedMilk: '请手持山羊奶装入奶酪压榨机',
+    loomNeedWool: '请手持柔软羊毛装入手织纺布机',
     machineStarted: '已装入原料，开始加工啦！',
     chestFull: '这个木箱已经装满 24 格了',
     chickenAlreadyPetted: '今天已经轻抚过这只小鸡了',
     chickenPetted: '小鸡开心地扑腾翅膀！（好感度提升）',
     troughFull: '鸡舍干草槽已经满满的了',
-    needHay: '需要干草才能填充鸡舍食槽',
+    needHay: '需要干草才能填充食槽',
     hayAdded: '往鸡舍草槽添了一束干草',
     nestEmpty: '鸡舍蛋窝里暂时空空的',
     eggsCollected: '收好了蛋窝里温热的鸡蛋！',
+    barnAlreadyBuilt: '牧场畜棚已经建造完成啦',
+    barnNeedCoop: '请先建成鸡舍后再委托建造畜棚',
+    barnBuilt: '牧场畜棚落成！初始绵羊「Bramble」已安稳入住',
+    barnAnimalAlreadyPetted: '今天已经轻抚过这位牧场伙伴啦',
+    barnAnimalPetted: '它亲昵地蹭了蹭你的手心！（好感度提升）',
+    barnTroughFull: '畜棚干草槽已经满满的了',
+    barnHayAdded: '往畜棚干草槽添了一束干草',
+    barnCrateEmpty: '畜棚收获箱里暂时还没有牧产',
+    barnGoodsCollected: '收好了畜棚收获箱里的羊奶与羊毛！',
+    barnCommissionAtSmithy: '带上木材、石料、金锭与金币去布拉姆铁匠铺即可委托建造畜棚',
     notEnoughGold: '金币还不够呀',
     bramUpgradeReady: '布拉姆来信：{tier}{tool} 已锻造完成并送回手中！',
     needPreviousStage: '请先完成前一阶段的溪谷复兴工程',
@@ -2210,6 +2294,8 @@ export const zh: Dictionary = {
       egg: '建成鸡舍并照料小鸡后，每日清晨在鸡舍蛋窝拾取。',
       golden_egg: '与鸡舍小鸡达到 4 颗心以上好感时，清晨在蛋窝产出。',
       hay: '在米娜杂货铺购得，或由山顶风车研磨金麦附带产出。',
+      wool: '建成畜棚并照料绵羊后每 2 日产出（3 颗心后每日产出）。',
+      goat_milk: '建成畜棚并照料山羊后，每日清晨在收获箱收取。',
       artisan_flour: '修复山顶风车后投入金麦，翌晨磨制成手工金麦面粉。',
       artisan_jam: '将任意水果或浆果投入果酱发酵桶酿制而成。',
       strawberry_jam: '将春季草莓投入果酱发酵桶精酿而成。',
@@ -2217,6 +2303,8 @@ export const zh: Dictionary = {
       artisan_pickles: '将蔬菜类农作物投入果酱发酵桶腌制而成。',
       artisan_mayo: '将农庄鲜鸡蛋投入蛋黄酱机搅打而成。',
       golden_mayo: '将金鸡蛋投入蛋黄酱机精制而成。',
+      artisan_cheese: '将山羊奶投入手工奶酪压榨机发酵压制而成。',
+      woven_cloth: '将柔软羊毛投入手织纺布机编织而成。',
       honey_bun: '在米娜杂货铺购得，或在春季樱花野餐会获赠。',
       berry_tart: '在米娜杂货铺购得的暖心浆果点心。',
       turnip_broth: '农舍暖炉厨房初始料理配方（白萝卜）。',

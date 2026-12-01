@@ -27,6 +27,16 @@ import {
   petChicken,
 } from '../sim/animals';
 import {
+  BARN_CRATE_TILE,
+  BARN_TROUGH_TILE,
+  addBarnAnimal,
+  addHayToBarnTrough,
+  buildBarn,
+  collectBarnGoods,
+  commissionBarn,
+  petBarnAnimal,
+} from '../sim/barn';
+import {
   CAVERN_MAX_FLOOR,
   crackGeode,
   enterCavernFloor,
@@ -131,6 +141,7 @@ import {
   sellInventoryItemToStore,
 } from '../sim/shop';
 import {
+  type BarnAnimalSpecies,
   type Direction,
   type NpcExpression,
   type NpcId,
@@ -145,6 +156,7 @@ import {
   type ZoneLayoutProp,
   type ZonePortal,
   type ZoneState,
+  createInitialBarnState,
   createInitialCoopState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
@@ -187,6 +199,9 @@ type ContextualTarget =
   | { kind: 'chicken'; chickenId: string; name: string }
   | { kind: 'coop_nest' }
   | { kind: 'coop_trough' }
+  | { kind: 'barn_animal'; animalId: string; species: BarnAnimalSpecies; name: string }
+  | { kind: 'barn_crate' }
+  | { kind: 'barn_trough' }
   | { kind: 'harvest'; x: number; y: number; cropId: string }
   | { kind: 'forage'; x: number; y: number; itemId: string }
   | { kind: 'placeable'; x: number; y: number; placeableId: string }
@@ -247,6 +262,7 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'stone_well' ||
     kind === 'workbench' ||
     kind === 'coop_pad' ||
+    kind === 'barn_pad' ||
     kind === 'windmill_ruin' ||
     kind === 'broken_bridge' ||
     kind === 'farmhouse_bed' ||
@@ -696,6 +712,10 @@ export class GameApp {
       this.setupCraftCoopShowcaseWorld();
       this.world.player.facing = 'west';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('west'));
+    } else if (name === 'ranch_barn_showcase') {
+      this.setupRanchBarnShowcaseWorld();
+      this.world.player.facing = 'west';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('west'));
     } else if (name === 'shop_preview') {
       this.world.player.inventory = createStarterInventory();
       this.world.player.gold = 1850;
@@ -1031,6 +1051,14 @@ export class GameApp {
       commissionUpgrade: (tool) => {
         this.sceneManager.foleySynth.playUiClick();
         const res = commissionToolUpgrade(this.world, tool);
+        this.applySimResult(res);
+      },
+      commissionBarn: () => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = commissionBarn(this.world);
+        if (res.changed) {
+          this.sceneManager.syncPlaceablesAndCoop(this.world);
+        }
         this.applySimResult(res);
       },
       openJournal: (tab) => this.openJournal(tab),
@@ -1987,6 +2015,74 @@ export class GameApp {
     scareTile.tilled = false;
     scareTile.watered = false;
     scareTile.placeable = { id: 'scarecrow' };
+  }
+
+  private setupRanchBarnShowcaseWorld(): void {
+    const zone = this.world.zones.homestead;
+    this.world.player.inventory = createStarterInventory();
+    this.world.player.gold = 2400;
+    this.world.player.stamina = 95;
+    this.world.objectiveDismissed = true;
+    addItemToInventory(this.world.player.inventory, 'hay', 8, 0);
+    addItemToInventory(this.world.player.inventory, 'goat_milk', 2, 1);
+    addItemToInventory(this.world.player.inventory, 'wool', 2, 1);
+    selectHotbarSlot(this.world.player, 0);
+
+    this.world.coop = createInitialCoopState();
+    this.world.restorationStage = 2;
+    buildCoop(this.world);
+
+    this.world.barn = createInitialBarnState();
+    buildBarn(this.world, 'Bramble');
+    addBarnAnimal(this.world, 'goat', 'Clover');
+    addBarnAnimal(this.world, 'sheep', 'Pippin');
+    addBarnAnimal(this.world, 'goat', 'Hazel');
+    this.world.barn.hayInTrough = 10;
+    this.world.barn.collectedGoods = [
+      { itemId: 'goat_milk', count: 2, quality: 1 },
+      { itemId: 'wool', count: 1, quality: 0 },
+    ];
+
+    for (let y = 18; y <= 21; y += 1) {
+      for (let x = 9; x <= 11; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        delete tile.obstacle;
+        delete tile.crop;
+        delete tile.forage;
+        delete tile.placeable;
+        tile.tilled = false;
+        tile.watered = false;
+      }
+    }
+
+    const nowMin = this.world.calendar.totalMinutes;
+    const pressTile = getTile(zone, 10, 19);
+    if (pressTile) {
+      pressTile.placeable = {
+        id: 'cheese_press',
+        processing: {
+          inputItemId: 'goat_milk',
+          inputQuality: 1,
+          outputItemId: 'artisan_cheese',
+          outputCount: 1,
+          readyAtTotalMinutes: nowMin + 240,
+        },
+      };
+    }
+    const loomTile = getTile(zone, 10, 20);
+    if (loomTile) {
+      loomTile.placeable = {
+        id: 'loom',
+        processing: {
+          inputItemId: 'wool',
+          inputQuality: 1,
+          outputItemId: 'woven_cloth',
+          outputCount: 1,
+          readyAtTotalMinutes: nowMin + 240,
+        },
+      };
+    }
   }
 
   private applyShowcasePlots(
@@ -3014,6 +3110,31 @@ export class GameApp {
       return;
     }
 
+    if (target.kind === 'barn_animal') {
+      const res = petBarnAnimal(this.world, target.animalId);
+      this.applySimResult(res);
+      return;
+    }
+
+    if (target.kind === 'barn_crate') {
+      const res = collectBarnGoods(this.world);
+      if (res.changed) {
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
+      return;
+    }
+
+    if (target.kind === 'barn_trough') {
+      const res = addHayToBarnTrough(this.world);
+      if (res.changed) {
+        this.sceneManager.foleySynth.playPlaceablePlace();
+        this.sceneManager.syncPlaceablesAndCoop(this.world);
+      }
+      this.applySimResult(res);
+      return;
+    }
+
     if (target.kind === 'placeable') {
       const res = interactPlaceableAt(this.world, target.x, target.y);
       if (res.openChest) {
@@ -3112,6 +3233,10 @@ export class GameApp {
         break;
       case 'coop_pad':
         this.openRestorationModal(2);
+        break;
+      case 'barn_pad':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.barnCommissionAtSmithy');
         break;
       case 'windmill_ruin':
         if (this.world.restorationStage >= 3) {
@@ -3300,6 +3425,47 @@ export class GameApp {
       }
     }
 
+    if (zone.id === 'homestead' && this.world.barn.built) {
+      const liveBarnAnimals = this.sceneManager.animalRenderer.getBarnAnimalWorldPositions();
+      if (hovered) {
+        let bestHoveredBarn: { id: string; species: BarnAnimalSpecies; dist: number } | null = null;
+        for (const animal of liveBarnAnimals) {
+          const hDist = Math.hypot(hovered.x + 0.5 - animal.x, hovered.y + 0.5 - animal.z);
+          const pDist = Math.hypot(this.playerX - animal.x, this.playerZ - animal.z);
+          if (hDist <= 0.9 && pDist <= 2.4 && (!bestHoveredBarn || hDist < bestHoveredBarn.dist)) {
+            bestHoveredBarn = { id: animal.id, species: animal.species, dist: hDist };
+          }
+        }
+        if (bestHoveredBarn) {
+          const name =
+            this.world.barn.animals.find((a) => a.id === bestHoveredBarn.id)?.name ?? '';
+          return {
+            kind: 'barn_animal',
+            animalId: bestHoveredBarn.id,
+            species: bestHoveredBarn.species,
+            name,
+          };
+        }
+      }
+
+      if (
+        hovered &&
+        hovered.inRange &&
+        hovered.x === BARN_CRATE_TILE.x &&
+        hovered.y === BARN_CRATE_TILE.y
+      ) {
+        return { kind: 'barn_crate' };
+      }
+      if (
+        hovered &&
+        hovered.inRange &&
+        hovered.x === BARN_TROUGH_TILE.x &&
+        hovered.y === BARN_TROUGH_TILE.y
+      ) {
+        return { kind: 'barn_trough' };
+      }
+    }
+
     // Priority 2a: Direct hovered interactive portal/prop/placeable/water/festival stand in reach
     const activeFestival = getActiveFestivalInZone(this.world);
     const festivalStandInteractive =
@@ -3358,6 +3524,9 @@ export class GameApp {
       for (const prop of zone.props) {
         if (!isInteractivePropKind(prop.kind)) continue;
         if (prop.kind === 'coop_pad' && (this.world.coop.built || this.world.restorationStage >= 2)) {
+          continue;
+        }
+        if (prop.kind === 'barn_pad' && this.world.barn.built) {
           continue;
         }
         if (
@@ -3422,6 +3591,42 @@ export class GameApp {
       }
     }
 
+    if (zone.id === 'homestead' && this.world.barn.built) {
+      for (const animal of this.sceneManager.animalRenderer.getBarnAnimalWorldPositions()) {
+        const dist = Math.hypot(this.playerX - animal.x, this.playerZ - animal.z);
+        if (dist <= 1.55 && dist < bestDist) {
+          bestDist = dist;
+          const name = this.world.barn.animals.find((a) => a.id === animal.id)?.name ?? '';
+          bestTarget = {
+            kind: 'barn_animal',
+            animalId: animal.id,
+            species: animal.species,
+            name,
+          };
+        }
+      }
+      if (this.world.barn.collectedGoods.length > 0) {
+        const crateDist = Math.hypot(
+          this.playerX - (BARN_CRATE_TILE.x + 0.5),
+          this.playerZ - (BARN_CRATE_TILE.y + 0.5),
+        );
+        if (crateDist <= 1.5 && crateDist < bestDist) {
+          bestDist = crateDist;
+          bestTarget = { kind: 'barn_crate' };
+        }
+      }
+      if (getSelectedItem(this.world.player)?.itemId === 'hay') {
+        const troughDist = Math.hypot(
+          this.playerX - (BARN_TROUGH_TILE.x + 0.5),
+          this.playerZ - (BARN_TROUGH_TILE.y + 0.5),
+        );
+        if (troughDist <= 1.5 && troughDist < bestDist) {
+          bestDist = troughDist;
+          bestTarget = { kind: 'barn_trough' };
+        }
+      }
+    }
+
     const facing = this.getFacingTile(zone);
     const facingTile = getTile(zone, facing.x, facing.y);
     if (
@@ -3458,6 +3663,9 @@ export class GameApp {
     for (const prop of zone.props) {
       if (!isInteractivePropKind(prop.kind)) continue;
       if (prop.kind === 'coop_pad' && (this.world.coop.built || this.world.restorationStage >= 2)) {
+        continue;
+      }
+      if (prop.kind === 'barn_pad' && this.world.barn.built) {
         continue;
       }
       const dist = distanceToBox(this.playerX, this.playerZ, prop.x, prop.y, prop.width, prop.height);
@@ -3554,6 +3762,25 @@ export class GameApp {
       };
     }
 
+    if (target.kind === 'barn_animal') {
+      return {
+        actionKey: target.species === 'sheep' ? 'prompts.petSheep' : 'prompts.petGoat',
+      };
+    }
+
+    if (target.kind === 'barn_crate') {
+      return {
+        actionKey:
+          this.world.barn.collectedGoods.length > 0 ? 'prompts.collectBarnGoods' : 'prompts.barnCrate',
+      };
+    }
+
+    if (target.kind === 'barn_trough') {
+      return {
+        actionKey: 'prompts.fillBarnTrough',
+      };
+    }
+
     if (target.kind === 'placeable') {
       const def = getItemDef(target.placeableId);
       if (target.placeableId === 'chest') {
@@ -3638,6 +3865,8 @@ export class GameApp {
         return { actionKey: 'landmarks.workbench' };
       case 'coop_pad':
         return { actionKey: 'prompts.commissionCoop' };
+      case 'barn_pad':
+        return { actionKey: 'prompts.barnPadCommission' };
       case 'windmill_ruin':
         return {
           actionKey:

@@ -177,6 +177,14 @@ export class FoleySynth {
           this.playChickenCluck();
           break;
 
+        case 'BARN_ANIMAL_PETTED':
+          this.playBarnAnimalSound(ev.species);
+          break;
+
+        case 'BARN_BUILT':
+          this.playRestorationFanfare(2);
+          break;
+
         case 'MACHINE_DONE':
           this.playMachineDone();
           break;
@@ -558,6 +566,23 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerFilteredTone(ctx, dest, now, 0.09, 'triangle', 460, 620, 950, 0.12);
     this.triggerFilteredTone(ctx, dest, now + 0.095, 0.11, 'triangle', 540, 410, 880, 0.11);
+  }
+
+  playBarnAnimalSound(species: 'sheep' | 'goat'): void {
+    this.lastPlayedSound = species === 'sheep' ? 'sheep_bleat' : 'goat_bleat';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    if (species === 'sheep') {
+      this.triggerFilteredTone(ctx, dest, now, 0.18, 'triangle', 270, 235, 760, 0.11);
+      this.triggerFilteredTone(ctx, dest, now + 0.09, 0.14, 'sine', 255, 220, 680, 0.09);
+    } else {
+      this.triggerFilteredTone(ctx, dest, now, 0.11, 'triangle', 370, 440, 960, 0.11);
+      this.triggerFilteredTone(ctx, dest, now + 0.1, 0.13, 'triangle', 420, 355, 880, 0.1);
+    }
   }
 
   playMachineDone(): void {

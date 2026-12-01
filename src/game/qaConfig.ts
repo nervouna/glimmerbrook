@@ -35,7 +35,8 @@ export type QAPresetName =
   | 'almanac_preview'
   | 'photo_mode_preview'
   | 'kitchen_preview'
-  | 'cavern_strata';
+  | 'cavern_strata'
+  | 'ranch_barn_showcase';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -413,6 +414,18 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 8.5, z: 13.5 },
     paused: true,
     restorationStage: 1,
+  },
+  ranch_barn_showcase: {
+    name: 'ranch_barn_showcase',
+    season: 'spring',
+    day: 7,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 9.5, z: 21.5 },
+    paused: true,
+    restorationStage: 2,
   },
 };
 

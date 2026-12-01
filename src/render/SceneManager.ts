@@ -478,6 +478,7 @@ export class SceneManager {
       this.outdoorZones.get(zone.id)?.syncTilledTiles?.(zone);
     }
     this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
+    this.homesteadObjects.setBarnBuilt?.(world.barn.built);
     this.animalRenderer.syncFromWorld(world);
     this.refreshPointLights(world);
     this.pipeline.invalidateShadowMap();
@@ -568,6 +569,14 @@ export class SceneManager {
           break;
         case 'CHICKEN_PETTED':
           this.animalRenderer.triggerChickenPet(ev.chickenId);
+          break;
+        case 'BARN_ANIMAL_PETTED':
+          this.animalRenderer.triggerBarnAnimalPet(ev.animalId);
+          break;
+        case 'BARN_BUILT':
+          placeablesDirty = true;
+          shadowDirty = true;
+          queueFanfare('restoration');
           break;
         case 'ITEM_DROPPED':
           forageDirty = true;
@@ -996,8 +1005,11 @@ export class SceneManager {
     this.applyRestorationStageToZones(world.restorationStage);
     this.placeableRenderer.group.visible = !isIndoor && !isCavern;
     this.animalRenderer.group.visible =
-      !isIndoor && activeId === 'homestead' && (world.coop.built || world.restorationStage >= 2);
+      !isIndoor &&
+      activeId === 'homestead' &&
+      (world.coop.built || world.restorationStage >= 2 || world.barn.built);
     this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
+    this.homesteadObjects.setBarnBuilt?.(world.barn.built);
     this.refreshPointLights(world, activeOutdoor);
   }
 

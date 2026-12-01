@@ -1,4 +1,5 @@
 import type {
+  BarnAnimalSpecies,
   BuffKind,
   NpcId,
   ObstacleKind,
@@ -77,6 +78,8 @@ export type SimEvent =
       outputCount: number;
     }
   | { type: 'CHICKEN_PETTED'; chickenId: string; hearts: number }
+  | { type: 'BARN_ANIMAL_PETTED'; animalId: string; species: BarnAnimalSpecies; hearts: number }
+  | { type: 'BARN_BUILT' }
   | {
       type: 'NPC_GIFTED';
       npcId: string;

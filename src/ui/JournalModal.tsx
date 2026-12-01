@@ -20,6 +20,7 @@ import { countTotalItem } from '../sim/crafting';
 import { MAX_FRIENDSHIP_POINTS, MAX_HEARTS, POINTS_PER_HEART } from '../sim/npc';
 import { SHRINE_PILLARS } from '../sim/restoration';
 import type {
+  BarnAnimalState,
   ChickenState,
   ItemStack,
   NpcId,
@@ -69,6 +70,10 @@ export interface JournalModalProps {
   coopChickens: ChickenState[];
   coopHayInTrough: number;
   coopNestEggsCount: number;
+  barnBuilt?: boolean;
+  barnAnimals?: BarnAnimalState[];
+  barnHayInTrough?: number;
+  barnCollectedGoodsCount?: number;
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
   seenHeartEvents: string[];
@@ -96,6 +101,10 @@ export function JournalModal({
   coopChickens,
   coopHayInTrough,
   coopNestEggsCount,
+  barnBuilt = false,
+  barnAnimals = [],
+  barnHayInTrough = 0,
+  barnCollectedGoodsCount = 0,
   windmill,
   shrineOfferings,
   seenHeartEvents,
@@ -624,6 +633,30 @@ export function JournalModal({
                 </div>
               )}
 
+              {barnBuilt && (
+                <div className="glimmer-coop-summary-card" data-testid="journal-barn-status">
+                  <strong>{t(locale, 'journal.barnRosterTitle')}</strong>
+                  <div className="glimmer-coop-meta-row">
+                    <span>
+                      {t(locale, 'journal.barnAnimalsLabel')}: {barnAnimals.length}/4
+                    </span>
+                    <span>
+                      {t(locale, 'journal.coopHayLabel')}: {barnHayInTrough}/16
+                    </span>
+                    <span>
+                      {t(locale, 'journal.barnGoodsLabel')}: {barnCollectedGoodsCount}
+                    </span>
+                  </div>
+                  <div className="glimmer-coop-chickens-row">
+                    {barnAnimals.map((a) => (
+                      <span key={a.id} className="glimmer-tag-neutral">
+                        {a.name} · ♥ {a.hearts}/5
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {restorationStage >= 3 && (
                 <div className="glimmer-coop-summary-card" data-testid="journal-windmill-status">
                   <strong>{t(locale, 'windmill.title')}</strong>
@@ -935,6 +968,10 @@ export function ConnectedJournalModal() {
   const coopChickens = useGameStore((s) => s.coopChickens);
   const coopHayInTrough = useGameStore((s) => s.coopHayInTrough);
   const coopNestEggsCount = useGameStore((s) => s.coopNestEggsCount);
+  const barnBuilt = useGameStore((s) => s.barnBuilt);
+  const barnAnimals = useGameStore((s) => s.barnAnimals);
+  const barnHayInTrough = useGameStore((s) => s.barnHayInTrough);
+  const barnCollectedGoodsCount = useGameStore((s) => s.barnCollectedGoodsCount);
   const windmill = useGameStore((s) => s.windmill);
   const shrineOfferings = useGameStore((s) => s.shrineOfferings);
   const seenHeartEvents = useGameStore((s) => s.seenHeartEvents);
@@ -957,6 +994,10 @@ export function ConnectedJournalModal() {
       coopChickens={coopChickens}
       coopHayInTrough={coopHayInTrough}
       coopNestEggsCount={coopNestEggsCount}
+      barnBuilt={barnBuilt}
+      barnAnimals={barnAnimals}
+      barnHayInTrough={barnHayInTrough}
+      barnCollectedGoodsCount={barnCollectedGoodsCount}
       windmill={windmill}
       shrineOfferings={shrineOfferings}
       seenHeartEvents={seenHeartEvents}

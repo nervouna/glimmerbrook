@@ -5,8 +5,10 @@ import { FISH_LIST } from '../content/fish';
 import { ITEMS, getItemDef, getItemSellPrice } from '../content/items';
 import { NPC_LIST } from '../content/npcs';
 import {
+  CHEESE_PRESS_RECIPES,
   CRAFTING_RECIPES,
   FURNACE_RECIPES,
+  LOOM_RECIPES,
   MAYO_RECIPES,
   RESTORATION_REQUIREMENTS,
   SMITHY_UPGRADE_COSTS,
@@ -52,6 +54,8 @@ function buildObtainableItemSet(): Set<string> {
     'hay',
     'egg',
     'golden_egg',
+    'wool',
+    'goat_milk',
     'geode',
     'glimmer_crystal',
     'quartz_crystal',
@@ -94,6 +98,20 @@ function buildObtainableItemSet(): Set<string> {
       }
     }
 
+    for (const cheese of CHEESE_PRESS_RECIPES) {
+      if (!obtained.has(cheese.outputItemId) && obtained.has(cheese.inputItemId)) {
+        obtained.add(cheese.outputItemId);
+        changed = true;
+      }
+    }
+
+    for (const loom of LOOM_RECIPES) {
+      if (!obtained.has(loom.outputItemId) && obtained.has(loom.inputItemId)) {
+        obtained.add(loom.outputItemId);
+        changed = true;
+      }
+    }
+
     for (const mill of WINDMILL_RECIPES) {
       if (obtained.has(mill.inputItemId)) {
         for (const out of mill.outputs) {
@@ -126,8 +144,8 @@ function buildObtainableItemSet(): Set<string> {
 }
 
 describe('economy, recipe, and obtainability integrity', () => {
-  it('ensures all 12 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
-    expect(CRAFTING_RECIPES).toHaveLength(12);
+  it('ensures all 14 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
+    expect(CRAFTING_RECIPES).toHaveLength(14);
     const obtainable = buildObtainableItemSet();
 
     for (const npc of NPC_LIST) {
@@ -248,15 +266,18 @@ describe('economy, recipe, and obtainability integrity', () => {
 
     expect(getItemSellPrice('artisan_mayo', 0)).toBeGreaterThan(getItemSellPrice('egg', 0));
     expect(getItemSellPrice('golden_mayo', 0)).toBeGreaterThan(getItemSellPrice('golden_egg', 0));
+    expect(getItemSellPrice('artisan_cheese', 0)).toBeGreaterThan(getItemSellPrice('goat_milk', 0));
+    expect(getItemSellPrice('woven_cloth', 0)).toBeGreaterThan(getItemSellPrice('wool', 0));
     expect(getItemSellPrice('golden_egg', 1)).toBe(Math.round(195 * STAR_PRICE_MULTIPLIER));
   });
 });
 
 describe('crafting, machines, sprinklers, chests, and pickaxe pickup', () => {
-  it('crafts all 12 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
+  it('crafts all 14 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
     const world = createInitialWorldState(1024);
     addItemToInventory(world.player.inventory, 'wood', 99, 0);
     addItemToInventory(world.player.inventory, 'wood', 99, 0);
+    addItemToInventory(world.player.inventory, 'hardwood', 10, 0);
     addItemToInventory(world.player.inventory, 'stone', 99, 0);
     addItemToInventory(world.player.inventory, 'coal', 40, 0);
     addItemToInventory(world.player.inventory, 'copper_bar', 20, 0);
