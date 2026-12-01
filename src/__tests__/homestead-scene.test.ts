@@ -96,6 +96,7 @@ describe('QA query param and preset parsing', () => {
       'fishing_demo',
       'fishing_caught',
       'townsfolk_dialogue',
+      'heart_event_preview',
       'craft_coop_showcase',
       'shop_preview',
       'journal_crafting_preview',

@@ -6,6 +6,7 @@ import {
   type FestivalId,
   getFestivalForSeason,
 } from '../content/festivals';
+import { getHeartEventById } from '../content/heartEvents';
 import { getItemDef, isToolItem } from '../content/items';
 import { NPCS } from '../content/npcs';
 import { useGameStore } from '../game/store';
@@ -25,6 +26,8 @@ export interface DialogueBoxProps {
   giftedToday: boolean;
   giftGainPoints?: number | null;
   completableQuest?: BulletinRequest | null;
+  availableHeartEventId?: string | null;
+  onStartHeartEvent?: (eventId: string) => void;
   instantReveal?: boolean;
   shopShortcut?: 'mina' | 'bram' | null;
   onOpenShop?: (shop: 'mina' | 'bram') => void;
@@ -36,7 +39,7 @@ export interface DialogueBoxProps {
   onClose: () => void;
 }
 
-function PixelHeart({ fillRatio }: { fillRatio: number }) {
+export function PixelHeart({ fillRatio }: { fillRatio: number }) {
   const clipId = useId();
   const clamped = Math.max(0, Math.min(1, fillRatio));
   const isFull = clamped >= 1;
@@ -92,6 +95,8 @@ export function DialogueBox({
   giftedToday,
   giftGainPoints = null,
   completableQuest = null,
+  availableHeartEventId = null,
+  onStartHeartEvent,
   instantReveal = false,
   shopShortcut = null,
   onOpenShop,
@@ -140,6 +145,9 @@ export function DialogueBox({
   const heldDef = giftableItem ? getItemDef(giftableItem.itemId) : undefined;
   const visibleText = text.slice(0, revealedChars);
   const isTypingDone = revealedChars >= text.length;
+  const availableHeartEvent = availableHeartEventId
+    ? getHeartEventById(availableHeartEventId)
+    : undefined;
 
   return (
     <div
@@ -292,6 +300,23 @@ export function DialogueBox({
                   {translateKey(locale, festivalShortcut.labelKey)}
                 </button>
               )}
+
+              {availableHeartEvent && onStartHeartEvent && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact glimmer-heart-dialogue-btn"
+                  data-testid="dialogue-heart-event-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onStartHeartEvent(availableHeartEvent.id);
+                  }}
+                >
+                  ♥{' '}
+                  {translateKey(locale, 'dialogue.heartEventBtn', {
+                    title: translateKey(locale, availableHeartEvent.titleKey),
+                  })}
+                </button>
+              )}
             </div>
 
             <button
@@ -357,6 +382,8 @@ export function ConnectedDialogueBox() {
       giftedToday={dialogue.giftedToday}
       giftGainPoints={dialogue.giftGainPoints}
       completableQuest={dialogue.completableQuest}
+      availableHeartEventId={dialogue.availableHeartEventId ?? null}
+      onStartHeartEvent={(eventId) => actions?.startHeartEvent(eventId, false)}
       instantReveal={dialogue.instantReveal ?? false}
       shopShortcut={shopShortcut}
       onOpenShop={(shop) => actions?.openShopFromDialogue(shop)}

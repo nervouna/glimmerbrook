@@ -97,4 +97,13 @@ describe('i18n parity', () => {
     expect(DICTIONARIES.en.restoration.inProgressBadge).toBe('In Progress');
     expect(DICTIONARIES.en.restoration.activeBadge).toBe('Ready to Build');
   });
+
+  it('provides all M9-A Heart Events and Villagers tab keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].journal.tabs.villagers.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].dialogue.heartEventBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].heartEvents.memoryReplayBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].heartEvents.completedToast.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

@@ -122,4 +122,28 @@ describe('save serialization, validation, and round-trips', () => {
     expect(migrated.world.npcs.mina.talkCountToday).toBe(0);
     expect(migrated.world.npcs.bram.talkCountToday).toBe(0);
   });
+
+  it('round-trips seenHeartEvents and unlockedRecipes and defaults missing fields in legacy v1.1.0 saves to []', () => {
+    const world = createInitialWorldState(515);
+    world.seenHeartEvents = ['mina_2', 'bram_2'];
+    world.unlockedRecipes = ['sunlit_berry_tart', 'hearth_pumpkin_stew'];
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T15:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.seenHeartEvents).toEqual(['mina_2', 'bram_2']);
+    expect(restored.world.unlockedRecipes).toEqual([
+      'sunlit_berry_tart',
+      'hearth_pumpkin_stew',
+    ]);
+    expect(restored.world).toEqual(world);
+
+    const legacyParsed = JSON.parse(raw) as {
+      world: Record<string, unknown>;
+    };
+    delete legacyParsed.world.seenHeartEvents;
+    delete legacyParsed.world.unlockedRecipes;
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.seenHeartEvents).toEqual([]);
+    expect(migrated.world.unlockedRecipes).toEqual([]);
+  });
 });

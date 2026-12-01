@@ -1,6 +1,7 @@
 import type { Locale } from '../i18n';
 import type { NpcExpression, NpcId, Quality, Season, Weather, ZoneId } from '../sim/state';
 import type { SaveSlotId } from './Persistence';
+import type { JournalTabKind } from './store';
 import {
   type CameraYawIndex,
   type ParsedQAQuery,
@@ -51,9 +52,10 @@ export interface QAHarnessBridge {
     perfect: boolean;
   } | null;
   openNpcDialogue(npcId: NpcId, expr?: NpcExpression): void;
+  openHeartEvent(eventId: string, isReplay?: boolean): void;
   openBulletin(): void;
   openShop(shopId: 'mina' | 'bram'): void;
-  openJournal(tab?: 'inventory' | 'crafting' | 'almanac' | 'restoration'): void;
+  openJournal(tab?: JournalTabKind): void;
   setRestorationStage(stage: number): void;
   openWindmill(): void;
   openShrine(): void;
@@ -209,6 +211,10 @@ export class QAHarness implements QAHarnessBridge {
     this.host.openNpcDialogue(npcId, expr);
   }
 
+  openHeartEvent(eventId: string, isReplay = false): void {
+    this.host.openHeartEvent(eventId, isReplay);
+  }
+
   openBulletin(): void {
     this.host.openBulletin();
   }
@@ -217,7 +223,7 @@ export class QAHarness implements QAHarnessBridge {
     this.host.openShop(shopId);
   }
 
-  openJournal(tab: 'inventory' | 'crafting' | 'almanac' | 'restoration' = 'inventory'): void {
+  openJournal(tab: JournalTabKind = 'inventory'): void {
     this.host.openJournal(tab);
   }
 

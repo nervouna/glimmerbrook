@@ -1,4 +1,5 @@
 import type {
+  NpcId,
   ObstacleKind,
   Quality,
   Season,
@@ -77,6 +78,13 @@ export type SimEvent =
       npcId: string;
       itemId: string;
       reaction: 'love' | 'like' | 'neutral';
+    }
+  | {
+      type: 'HEART_EVENT_COMPLETED';
+      eventId: string;
+      npcId: NpcId;
+      unlockedRecipeId: string;
+      friendshipGain: number;
     }
   | { type: 'RESTORATION_STAGE_COMPLETE'; stage: number }
   | { type: 'TOOL_UPGRADED'; tool: UpgradeableTool; targetTier: ToolTier }

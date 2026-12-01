@@ -5,6 +5,7 @@ import {
   type FestivalId,
   getFestivalForSeason,
 } from '../content/festivals';
+import { getHeartEventById } from '../content/heartEvents';
 import { getItemDef, isEdibleItem } from '../content/items';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
@@ -76,6 +77,10 @@ import {
   usePortal,
 } from '../sim/grid';
 import {
+  completeHeartEvent,
+  getNextAvailableHeartEvent,
+} from '../sim/heartEvents';
+import {
   HOTBAR_SIZE,
   INVENTORY_SIZE,
   addItemToInventory,
@@ -86,6 +91,7 @@ import {
   selectHotbarSlot,
 } from '../sim/inventory';
 import {
+  getNpcHearts,
   giftSelectedItemToNpc,
   resolveNpcDialogue,
   syncNpcsToScheduleImmediate,
@@ -149,6 +155,7 @@ import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
 import {
+  type ActiveHeartEventState,
   type ChestModalTarget,
   type ContextualPromptState,
   type DialogueSnapshot,
@@ -268,6 +275,7 @@ export class GameApp {
   private windmillModalOpen = false;
   private celebrationOpen = false;
   private festivalModalOpen = false;
+  private activeHeartEvent: ActiveHeartEventState | null = null;
   private activeDialogue: DialogueSnapshot | null = null;
   private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
@@ -315,6 +323,7 @@ export class GameApp {
         isPhotoModeOpen: () => this.photoModeOpen,
         isDialogueOpen: () =>
           this.activeDialogue !== null &&
+          this.activeHeartEvent === null &&
           !this.pauseModalOpen &&
           !this.worldMapOpen &&
           !this.dayEndLedgerOpen,
@@ -352,6 +361,7 @@ export class GameApp {
       startFishingDemo: () => this.startFishingDemo(),
       completeFishingCatch: (perfect) => this.completeFishingCatch(perfect),
       openNpcDialogue: (npcId, expr) => this.openNpcDialogue(npcId, expr),
+      openHeartEvent: (eventId, isReplay) => this.startHeartEvent(eventId, isReplay),
       openBulletin: () => this.openBulletin(),
       openShop: (shopId) => this.openShop(shopId),
       openJournal: (tab) => this.openJournal(tab),
@@ -410,6 +420,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
+      this.activeHeartEvent !== null ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sleepConfirmOpen ||
@@ -730,6 +741,12 @@ export class GameApp {
       }
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'heart_event_preview') {
+      this.world.npcs.mina.friendshipPoints = 220;
+      this.world.seenHeartEvents = [];
+      this.world.unlockedRecipes = [];
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     } else if (name === 'restoration_windmill') {
       this.world.restorationStage = 3;
       this.world.coop = createInitialCoopState();
@@ -799,6 +816,8 @@ export class GameApp {
 
     if (name === 'townsfolk_dialogue') {
       this.openNpcDialogue('mina', 'happy');
+    } else if (name === 'heart_event_preview') {
+      this.startHeartEvent('mina_2', false);
     } else if (name === 'shop_preview') {
       this.openShop('mina');
     } else if (name === 'journal_crafting_preview') {
@@ -891,6 +910,10 @@ export class GameApp {
         this.closeDialogue(false);
         this.openShop(shop);
       },
+      startHeartEvent: (eventId, isReplay) => this.startHeartEvent(eventId, isReplay),
+      completeHeartEvent: (eventId, choiceIndex) =>
+        this.handleCompleteHeartEvent(eventId, choiceIndex),
+      closeHeartEvent: () => this.closeHeartEvent(),
       closeShop: () => this.closeShop(),
       buyShopItem: (entryId, quantity) => {
         this.sceneManager.foleySynth.playUiClick();
@@ -1306,6 +1329,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
+      this.activeHeartEvent !== null ||
       this.activeDialogue !== null ||
       this.fishingState.phase !== 'idle'
     ) {
@@ -1899,6 +1923,7 @@ export class GameApp {
   }
 
   private clearOverlayModals(): void {
+    this.activeHeartEvent = null;
     this.activeDialogue = null;
     this.bulletinOpen = false;
     this.shopModal = null;
@@ -1910,6 +1935,7 @@ export class GameApp {
     this.festivalModalOpen = false;
     this.sleepConfirmOpen = false;
     this.sceneManager.setCelebrationActive(false);
+    gameStore.getState().setActiveHeartEvent(null);
     gameStore.getState().setDialogue(null);
     gameStore.getState().setBulletinOpen(false);
     gameStore.getState().setShopModal(null);
@@ -2014,6 +2040,10 @@ export class GameApp {
       this.closeRestorationModal();
       return;
     }
+    if (this.activeHeartEvent !== null) {
+      this.closeHeartEvent();
+      return;
+    }
     if (this.activeDialogue) {
       this.closeDialogue();
       return;
@@ -2073,6 +2103,7 @@ export class GameApp {
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
+      this.activeHeartEvent !== null ||
       this.activeDialogue
     ) {
       return;
@@ -2198,6 +2229,7 @@ export class GameApp {
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
+      this.activeHeartEvent !== null ||
       this.activeDialogue
     ) {
       return;
@@ -3178,6 +3210,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
+      this.activeHeartEvent !== null ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sleepConfirmOpen
@@ -3373,6 +3406,7 @@ export class GameApp {
       giftedToday: this.world.npcs[npcId].giftedToday,
       giftGainPoints: null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
       instantReveal: false,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -3398,12 +3432,64 @@ export class GameApp {
       giftedToday: this.world.npcs[npcId].giftedToday,
       giftGainPoints: null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
       instantReveal,
     };
     this.dialogueOpenedAtMs = performance.now();
     this.inputController.clearHeldKeys();
     gameStore.getState().setDialogue(this.activeDialogue);
     this.renderSingleFrame(0);
+  }
+
+  startHeartEvent(eventId: string, isReplay = false): void {
+    const eventDef = getHeartEventById(eventId);
+    if (!eventDef) return;
+    const alreadySeen = this.world.seenHeartEvents.includes(eventDef.id);
+    const replay = isReplay || alreadySeen;
+    if (!replay && getNpcHearts(this.world.npcs[eventDef.npcId].friendshipPoints) < eventDef.requiredHearts) {
+      return;
+    }
+
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.activeHeartEvent = { eventId: eventDef.id, isReplay: replay };
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setActiveHeartEvent(this.activeHeartEvent);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private handleCompleteHeartEvent(eventId: string, choiceIndex: number): void {
+    const eventDef = getHeartEventById(eventId);
+    if (!eventDef) return;
+    const isReplay =
+      this.activeHeartEvent?.eventId === eventId
+        ? this.activeHeartEvent.isReplay
+        : this.world.seenHeartEvents.includes(eventId);
+    const res = completeHeartEvent(this.world, eventId, choiceIndex, isReplay);
+    if (res.changed) {
+      this.sceneManager.musicSequencer.playFanfare('restoration');
+      const locale = gameStore.getState().locale;
+      const recipeName = translateKey(locale, `heartEvents.recipes.${eventDef.unlockedRecipeId}`);
+      this.showToast('heartEvents.completedToast', { recipe: recipeName });
+      this.applySimResult(res);
+      return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    this.syncStore(null);
+  }
+
+  private closeHeartEvent(playClick = true): void {
+    if (!this.activeHeartEvent) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.activeHeartEvent = null;
+    gameStore.getState().setActiveHeartEvent(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
   }
 
   private closeDialogue(playClick = true): void {
@@ -3442,6 +3528,7 @@ export class GameApp {
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
+      this.activeHeartEvent !== null ||
       this.dayEndLedgerOpen
     ) {
       return;
@@ -3470,6 +3557,7 @@ export class GameApp {
       giftedToday: this.world.npcs[npcId].giftedToday,
       giftGainPoints: res.pointsAwarded,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
       instantReveal: true,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -3510,6 +3598,7 @@ export class GameApp {
       giftedToday: this.world.npcs[npcId].giftedToday,
       giftGainPoints: req?.rewardFriendship ?? null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
       instantReveal: true,
     };
     this.dialogueOpenedAtMs = performance.now();

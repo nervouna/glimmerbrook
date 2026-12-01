@@ -6,13 +6,29 @@ import {
   type AlmanacEntry,
   computeAlmanacProgress,
 } from '../content/almanac';
+import { getHeartEventsForNpc } from '../content/heartEvents';
 import { getItemDef, getItemSellPrice } from '../content/items';
+import { NPCS, NPC_IDS } from '../content/npcs';
 import { CRAFTING_RECIPES, RESTORATION_REQUIREMENTS } from '../content/recipes';
-import { useGameStore } from '../game/store';
+import {
+  type JournalTabKind,
+  type NpcFriendshipSummary,
+  useGameStore,
+} from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { countTotalItem } from '../sim/crafting';
+import { MAX_FRIENDSHIP_POINTS, MAX_HEARTS, POINTS_PER_HEART } from '../sim/npc';
 import { SHRINE_PILLARS } from '../sim/restoration';
+import type {
+  ChickenState,
+  ItemStack,
+  NpcId,
+  ShrineOfferingsState,
+  ToolTiers,
+  WindmillState,
+} from '../sim/state';
 import { formatClock } from '../sim/time';
+import { PixelHeart } from './DialogueBox';
 import { ItemIcon } from './ItemIcon';
 import { getRestorationStageBadge } from './uiHelpers';
 
@@ -39,24 +55,59 @@ function formatFishTimeWindow(entry: AlmanacEntry): string | null {
   return `${start}–${end}`;
 }
 
-export function ConnectedJournalModal() {
-  const open = useGameStore((s) => s.journalOpen);
-  const tab = useGameStore((s) => s.journalTab);
-  const locale = useGameStore((s) => s.locale);
-  const gold = useGameStore((s) => s.gold);
-  const inventory = useGameStore((s) => s.inventory);
-  const toolTiers = useGameStore((s) => s.toolTiers);
-  const discoveredItems = useGameStore((s) => s.discoveredItems);
-  const discoveredStarItems = useGameStore((s) => s.discoveredStarItems);
-  const restorationStage = useGameStore((s) => s.restorationStage);
-  const coopBuilt = useGameStore((s) => s.coopBuilt);
-  const coopChickens = useGameStore((s) => s.coopChickens);
-  const coopHayInTrough = useGameStore((s) => s.coopHayInTrough);
-  const coopNestEggsCount = useGameStore((s) => s.coopNestEggsCount);
-  const windmill = useGameStore((s) => s.windmill);
-  const shrineOfferings = useGameStore((s) => s.shrineOfferings);
-  const actions = useGameStore((s) => s.actions);
+export interface JournalModalProps {
+  open: boolean;
+  tab: JournalTabKind;
+  locale: Locale;
+  gold: number;
+  inventory: Array<ItemStack | null>;
+  toolTiers: ToolTiers;
+  discoveredItems: string[];
+  discoveredStarItems: string[];
+  restorationStage: number;
+  coopBuilt: boolean;
+  coopChickens: ChickenState[];
+  coopHayInTrough: number;
+  coopNestEggsCount: number;
+  windmill: WindmillState;
+  shrineOfferings: ShrineOfferingsState;
+  seenHeartEvents: string[];
+  unlockedRecipes: string[];
+  npcFriendships: Record<NpcId, NpcFriendshipSummary>;
+  onSetTab: (tab: JournalTabKind) => void;
+  onClose: () => void;
+  onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
+  onCraftItem: (recipeId: string) => void;
+  onStartHeartEvent: (eventId: string, isReplay: boolean) => void;
+  onPlayUiClick: () => void;
+}
 
+export function JournalModal({
+  open,
+  tab,
+  locale,
+  gold,
+  inventory,
+  toolTiers,
+  discoveredItems,
+  discoveredStarItems,
+  restorationStage,
+  coopBuilt,
+  coopChickens,
+  coopHayInTrough,
+  coopNestEggsCount,
+  windmill,
+  shrineOfferings,
+  seenHeartEvents,
+  unlockedRecipes,
+  npcFriendships,
+  onSetTab,
+  onClose,
+  onSwapInventorySlots,
+  onCraftItem,
+  onStartHeartEvent,
+  onPlayUiClick,
+}: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>('crops');
   const [selectedAlmanacId, setSelectedAlmanacId] = useState<string | null>(null);
@@ -70,6 +121,8 @@ export function ConnectedJournalModal() {
 
   const discoveredSet = new Set(discoveredItems);
   const starSet = new Set(discoveredStarItems);
+  const seenEventSet = new Set(seenHeartEvents);
+  const unlockedRecipeSet = new Set(unlockedRecipes);
   const almanacProgress = computeAlmanacProgress(discoveredItems, discoveredStarItems);
   const activeAlmanacEntries = ALMANAC_BY_CATEGORY[almanacCategory];
   const inspectedAlmanacEntry =
@@ -85,17 +138,17 @@ export function ConnectedJournalModal() {
   const handleInventoryClick = (idx: number) => {
     if (selectedSlotIdx === null) {
       if (inventory[idx]) {
-        actions?.playUiClick();
+        onPlayUiClick();
         setSelectedSlotIdx(idx);
       }
       return;
     }
     if (selectedSlotIdx === idx) {
-      actions?.playUiClick();
+      onPlayUiClick();
       setSelectedSlotIdx(null);
       return;
     }
-    actions?.swapInventorySlots(selectedSlotIdx, idx);
+    onSwapInventorySlots(selectedSlotIdx, idx);
     setSelectedSlotIdx(null);
   };
 
@@ -108,7 +161,7 @@ export function ConnectedJournalModal() {
       data-testid="journal-modal"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          actions?.closeJournal();
+          onClose();
         }
       }}
     >
@@ -132,7 +185,7 @@ export function ConnectedJournalModal() {
               data-testid="journal-close"
               onClick={(e) => {
                 e.currentTarget.blur();
-                actions?.closeJournal();
+                onClose();
               }}
             >
               {t(locale, 'bulletin.closeBtn')} (Esc)
@@ -141,7 +194,7 @@ export function ConnectedJournalModal() {
         </header>
 
         <div className="glimmer-tab-row" role="tablist">
-          {(['inventory', 'crafting', 'almanac', 'restoration'] as const).map((tabKey) => (
+          {(['inventory', 'crafting', 'almanac', 'restoration', 'villagers'] as const).map((tabKey) => (
             <button
               key={tabKey}
               type="button"
@@ -150,7 +203,7 @@ export function ConnectedJournalModal() {
               className={`glimmer-tab-btn${tab === tabKey ? ' is-active' : ''}`}
               data-testid={`journal-tab-${tabKey}`}
               onClick={() => {
-                actions?.setJournalTab(tabKey);
+                onSetTab(tabKey);
               }}
             >
               {t(locale, `journal.tabs.${tabKey}`)}
@@ -303,7 +356,7 @@ export function ConnectedJournalModal() {
                       data-testid={`craft-btn-${recipe.id}`}
                       onClick={(e) => {
                         e.currentTarget.blur();
-                        actions?.craftItem(recipe.id);
+                        onCraftItem(recipe.id);
                       }}
                     >
                       {t(locale, 'journal.craftBtn')}
@@ -350,7 +403,7 @@ export function ConnectedJournalModal() {
                       data-testid={`almanac-cat-${catId}`}
                       onClick={(e) => {
                         e.currentTarget.blur();
-                        actions?.playUiClick();
+                        onPlayUiClick();
                         setAlmanacCategory(catId);
                         setSelectedAlmanacId(null);
                       }}
@@ -380,7 +433,7 @@ export function ConnectedJournalModal() {
                         title={label}
                         onClick={(e) => {
                           e.currentTarget.blur();
-                          actions?.playUiClick();
+                          onPlayUiClick();
                           setSelectedAlmanacId(entry.id);
                         }}
                       >
@@ -666,8 +719,255 @@ export function ConnectedJournalModal() {
               })}
             </div>
           )}
+
+          {tab === 'villagers' && (
+            <div className="glimmer-villagers-wrap" data-testid="journal-villagers-panel">
+              <p className="glimmer-shop-item-sub">{t(locale, 'journal.villagers.subtitle')}</p>
+              <div className="glimmer-villagers-grid">
+                {NPC_IDS.map((npcId) => {
+                  const def = NPCS[npcId];
+                  const summary = npcFriendships[npcId];
+                  const npcName = translateKey(locale, def.nameKey);
+                  const npcRole = translateKey(locale, def.roleKey);
+                  const npcEvents = getHeartEventsForNpc(npcId);
+                  const tier2Seen = npcEvents.some(
+                    (evt) => evt.requiredHearts === 2 && seenEventSet.has(evt.id),
+                  );
+
+                  return (
+                    <article
+                      key={npcId}
+                      className="glimmer-villager-card"
+                      data-testid={`villager-card-${npcId}`}
+                    >
+                      <div className="glimmer-villager-card-top">
+                        <div className="glimmer-shop-portrait-frame">
+                          <img
+                            src={def.portraits[summary.hearts >= 2 ? 'happy' : 'neutral']}
+                            alt={npcName}
+                            width={64}
+                            height={64}
+                            className="glimmer-shop-portrait"
+                          />
+                        </div>
+
+                        <div className="glimmer-villager-identity">
+                          <div className="glimmer-villager-name-row">
+                            <strong className="glimmer-dialogue-name">{npcName}</strong>
+                            <span
+                              className="glimmer-tag-neutral"
+                              data-testid={`villager-affection-${npcId}`}
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {summary.friendshipPoints} / {MAX_FRIENDSHIP_POINTS}
+                            </span>
+                          </div>
+                          <span className="glimmer-shop-item-sub">{npcRole}</span>
+
+                          <div className="glimmer-villager-hearts-row">
+                            <div className="glimmer-dialogue-hearts">
+                              {Array.from({ length: MAX_HEARTS }, (_, idx) => {
+                                const heartPts = Math.max(
+                                  0,
+                                  Math.min(
+                                    POINTS_PER_HEART,
+                                    summary.friendshipPoints - idx * POINTS_PER_HEART,
+                                  ),
+                                );
+                                return (
+                                  <PixelHeart key={idx} fillRatio={heartPts / POINTS_PER_HEART} />
+                                );
+                              })}
+                            </div>
+                            <span className="glimmer-villager-heart-unit">
+                              {translateKey(locale, 'journal.villagers.heartsUnit', {
+                                hearts: summary.hearts,
+                              })}
+                            </span>
+                            {summary.talkedToday && (
+                              <span className="glimmer-tag-neutral">
+                                {t(locale, 'journal.villagers.talkedTodayBadge')}
+                              </span>
+                            )}
+                            {summary.giftedToday && (
+                              <span className="glimmer-tag-neutral">
+                                {t(locale, 'journal.villagers.giftedTodayBadge')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="glimmer-villager-gifts-row">
+                        <span className="glimmer-villager-section-label">
+                          {t(locale, 'journal.villagers.lovedGiftsLabel')}
+                        </span>
+                        <div className="glimmer-recipe-ingredients">
+                          {def.lovedGifts.map((giftId) => {
+                            const giftDef = getItemDef(giftId);
+                            const giftName = giftDef
+                              ? translateKey(locale, giftDef.nameKey)
+                              : giftId;
+                            return (
+                              <span key={giftId} className="glimmer-ingredient-chip is-ready">
+                                <ItemIcon itemId={giftId} size={15} />
+                                <span>{giftName}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="glimmer-villager-events-col">
+                        <span className="glimmer-villager-section-label">
+                          {t(locale, 'journal.villagers.heartEventsLabel')}
+                        </span>
+                        <div className="glimmer-villager-events-list">
+                          {npcEvents.map((evt) => {
+                            const isSeen = seenEventSet.has(evt.id);
+                            const hasHearts = summary.hearts >= evt.requiredHearts;
+                            const prevSatisfied = evt.requiredHearts === 2 || tier2Seen;
+                            const isReady = !isSeen && hasHearts && prevSatisfied;
+                            const isNeedPrev = !isSeen && hasHearts && !prevSatisfied;
+                            const recipeUnlocked = unlockedRecipeSet.has(evt.unlockedRecipeId);
+                            const evtTitle = translateKey(locale, evt.titleKey);
+                            const recipeName = translateKey(
+                              locale,
+                              `heartEvents.recipes.${evt.unlockedRecipeId}`,
+                            );
+
+                            return (
+                              <div
+                                key={evt.id}
+                                className={`glimmer-villager-event-row${isSeen ? ' is-seen' : isReady ? ' is-ready' : ''}`}
+                                data-testid={`villager-heart-row-${evt.id}`}
+                              >
+                                <div className="glimmer-villager-event-meta">
+                                  <div className="glimmer-villager-event-title-row">
+                                    <span className="glimmer-heart-tier-pill is-compact">
+                                      {translateKey(locale, 'journal.villagers.tierBadge', {
+                                        hearts: evt.requiredHearts,
+                                      })}
+                                    </span>
+                                    <strong>{isSeen || isReady ? evtTitle : '???'}</strong>
+                                  </div>
+                                  {isSeen && recipeUnlocked && (
+                                    <span className="glimmer-shop-item-sub">
+                                      ★ {t(locale, 'journal.villagers.unlockedRecipePrefix')}:{' '}
+                                      {recipeName}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="glimmer-villager-event-actions">
+                                  {isSeen ? (
+                                    <>
+                                      <span className="glimmer-tag-gold">
+                                        {t(locale, 'journal.villagers.statusSeen')}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="glimmer-secondary-btn glimmer-btn-xs"
+                                        data-testid={`villager-heart-replay-${evt.id}`}
+                                        onClick={(e) => {
+                                          e.currentTarget.blur();
+                                          onStartHeartEvent(evt.id, true);
+                                        }}
+                                      >
+                                        ↺ {t(locale, 'journal.villagers.replayBtn')}
+                                      </button>
+                                    </>
+                                  ) : isReady ? (
+                                    <>
+                                      <span className="glimmer-tag-active">
+                                        {t(locale, 'journal.villagers.statusReady')}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="glimmer-primary-btn glimmer-btn-xs glimmer-heart-dialogue-btn"
+                                        data-testid={`villager-heart-play-${evt.id}`}
+                                        onClick={(e) => {
+                                          e.currentTarget.blur();
+                                          onStartHeartEvent(evt.id, false);
+                                        }}
+                                      >
+                                        ♥ {t(locale, 'journal.villagers.playBtn')}
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <span className="glimmer-tag-neutral">
+                                      {isNeedPrev
+                                        ? t(locale, 'journal.villagers.statusNeedPrev')
+                                        : translateKey(locale, 'journal.villagers.statusLocked', {
+                                            hearts: evt.requiredHearts,
+                                          })}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+export function ConnectedJournalModal() {
+  const open = useGameStore((s) => s.journalOpen);
+  const tab = useGameStore((s) => s.journalTab);
+  const locale = useGameStore((s) => s.locale);
+  const gold = useGameStore((s) => s.gold);
+  const inventory = useGameStore((s) => s.inventory);
+  const toolTiers = useGameStore((s) => s.toolTiers);
+  const discoveredItems = useGameStore((s) => s.discoveredItems);
+  const discoveredStarItems = useGameStore((s) => s.discoveredStarItems);
+  const restorationStage = useGameStore((s) => s.restorationStage);
+  const coopBuilt = useGameStore((s) => s.coopBuilt);
+  const coopChickens = useGameStore((s) => s.coopChickens);
+  const coopHayInTrough = useGameStore((s) => s.coopHayInTrough);
+  const coopNestEggsCount = useGameStore((s) => s.coopNestEggsCount);
+  const windmill = useGameStore((s) => s.windmill);
+  const shrineOfferings = useGameStore((s) => s.shrineOfferings);
+  const seenHeartEvents = useGameStore((s) => s.seenHeartEvents);
+  const unlockedRecipes = useGameStore((s) => s.unlockedRecipes);
+  const npcFriendships = useGameStore((s) => s.npcFriendships);
+  const actions = useGameStore((s) => s.actions);
+
+  return (
+    <JournalModal
+      open={open}
+      tab={tab}
+      locale={locale}
+      gold={gold}
+      inventory={inventory}
+      toolTiers={toolTiers}
+      discoveredItems={discoveredItems}
+      discoveredStarItems={discoveredStarItems}
+      restorationStage={restorationStage}
+      coopBuilt={coopBuilt}
+      coopChickens={coopChickens}
+      coopHayInTrough={coopHayInTrough}
+      coopNestEggsCount={coopNestEggsCount}
+      windmill={windmill}
+      shrineOfferings={shrineOfferings}
+      seenHeartEvents={seenHeartEvents}
+      unlockedRecipes={unlockedRecipes}
+      npcFriendships={npcFriendships}
+      onSetTab={(nextTab) => actions?.setJournalTab(nextTab)}
+      onClose={() => actions?.closeJournal()}
+      onSwapInventorySlots={(from, to) => actions?.swapInventorySlots(from, to)}
+      onCraftItem={(recipeId) => actions?.craftItem(recipeId)}
+      onStartHeartEvent={(eventId, isReplay) => actions?.startHeartEvent(eventId, isReplay)}
+      onPlayUiClick={() => actions?.playUiClick()}
+    />
   );
 }

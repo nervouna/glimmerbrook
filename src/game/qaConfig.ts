@@ -21,6 +21,7 @@ export type QAPresetName =
   | 'fishing_demo'
   | 'fishing_caught'
   | 'townsfolk_dialogue'
+  | 'heart_event_preview'
   | 'craft_coop_showcase'
   | 'shop_preview'
   | 'journal_crafting_preview'
@@ -233,6 +234,17 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
   },
   townsfolk_dialogue: {
     name: 'townsfolk_dialogue',
+    season: 'spring',
+    day: 4,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 10.5, z: 8.3 },
+    paused: false,
+  },
+  heart_event_preview: {
+    name: 'heart_event_preview',
     season: 'spring',
     day: 4,
     minuteOfDay: 600,

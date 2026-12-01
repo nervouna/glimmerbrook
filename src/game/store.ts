@@ -8,6 +8,7 @@ import type { FestivalParticipationResult } from '../sim/festivals';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
+import { getNpcHearts } from '../sim/npc';
 import {
   type BulletinRequest,
   type ChickenState,
@@ -69,7 +70,21 @@ export interface DialogueSnapshot {
   giftedToday: boolean;
   giftGainPoints: number | null;
   completableQuest: BulletinRequest | null;
+  availableHeartEventId?: string | null;
   instantReveal?: boolean;
+}
+
+export interface ActiveHeartEventState {
+  eventId: string;
+  isReplay: boolean;
+}
+
+export interface NpcFriendshipSummary {
+  id: NpcId;
+  friendshipPoints: number;
+  hearts: number;
+  talkedToday: boolean;
+  giftedToday: boolean;
 }
 
 export interface FishingOverlaySnapshot {
@@ -89,7 +104,7 @@ export interface FishingOverlaySnapshot {
 }
 
 export type ShopModalKind = 'mina' | 'bram';
-export type JournalTabKind = 'inventory' | 'crafting' | 'almanac' | 'restoration';
+export type JournalTabKind = 'inventory' | 'crafting' | 'almanac' | 'restoration' | 'villagers';
 
 export interface ChestModalTarget {
   zone: ZoneId;
@@ -116,6 +131,9 @@ export interface GameUIActions {
   giftInDialogue: () => void;
   deliverQuestInDialogue: (requestId: string) => void;
   openShopFromDialogue: (shop: ShopModalKind) => void;
+  startHeartEvent: (eventId: string, isReplay?: boolean) => void;
+  completeHeartEvent: (eventId: string, choiceIndex: number) => void;
+  closeHeartEvent: () => void;
   closeShop: () => void;
   buyShopItem: (entryId: string, quantity?: number) => void;
   sellInventorySlot: (slotIndex: number, count?: number) => void;
@@ -233,6 +251,10 @@ export interface GameUIState {
   festivalResult: FestivalParticipationResult | null;
   discoveredItems: string[];
   discoveredStarItems: string[];
+  seenHeartEvents: string[];
+  unlockedRecipes: string[];
+  npcFriendships: Record<NpcId, NpcFriendshipSummary>;
+  activeHeartEvent: ActiveHeartEventState | null;
   bulletinRequests: BulletinRequest[];
   villagerPins: MapVillagerPin[];
   dialogue: DialogueSnapshot | null;
@@ -282,6 +304,7 @@ export interface GameUIState {
   setWindmillModalOpen: (open: boolean) => void;
   setCelebrationOpen: (open: boolean) => void;
   setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
+  setActiveHeartEvent: (activeHeartEvent: ActiveHeartEventState | null) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSleepConfirmOpen: (open: boolean) => void;
@@ -366,6 +389,62 @@ function areBulletinRequestsEqual(
     ) {
       return false;
     }
+  }
+  return true;
+}
+
+function buildNpcFriendships(world: WorldState): Record<NpcId, NpcFriendshipSummary> {
+  const result = {} as Record<NpcId, NpcFriendshipSummary>;
+  for (const id of NPC_IDS) {
+    const npc = world.npcs[id];
+    result[id] = {
+      id,
+      friendshipPoints: npc.friendshipPoints,
+      hearts: getNpcHearts(npc.friendshipPoints),
+      talkedToday: npc.talkedToday,
+      giftedToday: npc.giftedToday,
+    };
+  }
+  return result;
+}
+
+function createInitialNpcFriendships(): Record<NpcId, NpcFriendshipSummary> {
+  const result = {} as Record<NpcId, NpcFriendshipSummary>;
+  for (const id of NPC_IDS) {
+    result[id] = {
+      id,
+      friendshipPoints: 0,
+      hearts: 0,
+      talkedToday: false,
+      giftedToday: false,
+    };
+  }
+  return result;
+}
+
+function areNpcFriendshipsEqual(
+  a: Record<NpcId, NpcFriendshipSummary>,
+  b: Record<NpcId, NpcFriendshipSummary>,
+): boolean {
+  for (const id of NPC_IDS) {
+    const sa = a[id];
+    const sb = b[id];
+    if (
+      sa.friendshipPoints !== sb.friendshipPoints ||
+      sa.hearts !== sb.hearts ||
+      sa.talkedToday !== sb.talkedToday ||
+      sa.giftedToday !== sb.giftedToday
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
   }
   return true;
 }
@@ -505,6 +584,10 @@ export function createGameStore() {
     festivalResult: null,
     discoveredItems: [],
     discoveredStarItems: [],
+    seenHeartEvents: [],
+    unlockedRecipes: [],
+    npcFriendships: createInitialNpcFriendships(),
+    activeHeartEvent: null,
     bulletinRequests: [],
     villagerPins: [],
     dialogue: null,
@@ -575,6 +658,7 @@ export function createGameStore() {
         festivalModalOpen,
         festivalResult: result !== undefined ? result : state.festivalResult,
       })),
+    setActiveHeartEvent: (activeHeartEvent) => set({ activeHeartEvent }),
     setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
@@ -681,6 +765,16 @@ export function createGameStore() {
           state.shrineOfferings.fish === world.shrineOfferings.fish &&
           state.shrineOfferings.hearth === world.shrineOfferings.hearth &&
           state.shrineOfferings.harvest === world.shrineOfferings.harvest;
+        const sameSeenHeartEvents = areStringArraysEqual(
+          state.seenHeartEvents,
+          world.seenHeartEvents,
+        );
+        const sameUnlockedRecipes = areStringArraysEqual(
+          state.unlockedRecipes,
+          world.unlockedRecipes,
+        );
+        const nextFriendships = buildNpcFriendships(world);
+        const sameFriendships = areNpcFriendshipsEqual(state.npcFriendships, nextFriendships);
 
         if (
           state.year === world.calendar.year &&
@@ -715,7 +809,10 @@ export function createGameStore() {
           sameDiscovered &&
           sameFestivals &&
           sameWindmill &&
-          sameOfferings
+          sameOfferings &&
+          sameSeenHeartEvents &&
+          sameUnlockedRecipes &&
+          sameFriendships
         ) {
           return state;
         }
@@ -761,6 +858,9 @@ export function createGameStore() {
           participatedFestivals: [...world.participatedFestivals],
           discoveredItems: [...world.discoveredItems],
           discoveredStarItems: [...world.discoveredStarItems],
+          seenHeartEvents: [...world.seenHeartEvents],
+          unlockedRecipes: [...world.unlockedRecipes],
+          npcFriendships: nextFriendships,
         };
       }),
   }));

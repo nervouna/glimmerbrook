@@ -324,6 +324,8 @@ export interface WorldState {
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
   participatedFestivals: string[];
+  seenHeartEvents: string[];
+  unlockedRecipes: string[];
   pendingUpgrade?: PendingToolUpgrade;
 }
 
