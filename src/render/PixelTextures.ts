@@ -1,0 +1,920 @@
+import * as THREE from 'three';
+import { PALETTE, SEASONAL_PRESETS } from '../content/palette';
+import { createRng, hashSeed } from '../sim/rng';
+import type { Season } from '../sim/state';
+
+export const TEXELS_PER_TILE = 16;
+export const SLOT_INNER_SIZE = 32;
+export const SLOT_GUTTER_PX = 2;
+export const SLOT_STRIDE_PX = SLOT_INNER_SIZE + SLOT_GUTTER_PX * 2; // 36px
+
+export interface AtlasSlot {
+  readonly col: number;
+  readonly row: number;
+}
+
+export interface AtlasSpec {
+  readonly cols: number;
+  readonly rows: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export const TERRAIN_ATLAS_SPEC: AtlasSpec = {
+  cols: 4,
+  rows: 2,
+  width: 4 * SLOT_STRIDE_PX,
+  height: 2 * SLOT_STRIDE_PX,
+};
+
+export const ARCH_ATLAS_SPEC: AtlasSpec = {
+  cols: 4,
+  rows: 2,
+  width: 4 * SLOT_STRIDE_PX,
+  height: 2 * SLOT_STRIDE_PX,
+};
+
+export const FOLIAGE_ATLAS_SPEC: AtlasSpec = {
+  cols: 3,
+  rows: 2,
+  width: 3 * SLOT_STRIDE_PX,
+  height: 2 * SLOT_STRIDE_PX,
+};
+
+export const EMISSIVE_ATLAS_SPEC: AtlasSpec = {
+  cols: 2,
+  rows: 1,
+  width: 2 * SLOT_STRIDE_PX,
+  height: 1 * SLOT_STRIDE_PX,
+};
+
+export const TERRAIN_SLOTS = {
+  grass: { col: 0, row: 0 },
+  dirt: { col: 1, row: 0 },
+  stone: { col: 2, row: 0 },
+  wood: { col: 3, row: 0 },
+  cliff: { col: 0, row: 1 },
+  basin: { col: 1, row: 1 },
+  tilledDry: { col: 2, row: 1 },
+  stairs: { col: 3, row: 1 },
+} as const satisfies Record<string, AtlasSlot>;
+
+export const ARCH_SLOTS = {
+  plasterTimber: { col: 0, row: 0 },
+  roofTerracotta: { col: 1, row: 0 },
+  dressedStone: { col: 2, row: 0 },
+  cedarPlanks: { col: 3, row: 0 },
+  slateTrim: { col: 0, row: 1 },
+  timberDoor: { col: 1, row: 1 },
+  treeBark: { col: 2, row: 1 },
+  bridgeStone: { col: 3, row: 1 },
+} as const satisfies Record<string, AtlasSlot>;
+
+export const FOLIAGE_SLOTS = {
+  pineNeedles: { col: 0, row: 0 },
+  leafCanopy: { col: 1, row: 0 },
+  accentCanopy: { col: 2, row: 0 },
+  grassTuft: { col: 0, row: 1 },
+  wildflower: { col: 1, row: 1 },
+  flowerBox: { col: 2, row: 1 },
+} as const satisfies Record<string, AtlasSlot>;
+
+export const EMISSIVE_SLOTS = {
+  windowPane: { col: 0, row: 0 },
+  lanternGlass: { col: 1, row: 0 },
+} as const satisfies Record<string, AtlasSlot>;
+
+export interface SeasonalTextureBundle {
+  readonly season: Season;
+  readonly terrainAtlas: THREE.Texture;
+  readonly archAtlas: THREE.Texture;
+  readonly foliageAtlas: THREE.Texture;
+  readonly emissiveAtlas: THREE.Texture;
+}
+
+type Rgb = readonly [number, number, number];
+
+function parseHexRgb(hex: string): Rgb {
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  const num = Number.parseInt(clean, 16);
+  return [(num >> 16) & 0xff, (num >> 8) & 0xff, num & 0xff];
+}
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+class PixelSurface {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.data = new Uint8ClampedArray(width * height * 4);
+  }
+
+  setPixel(x: number, y: number, rgb: Rgb, alpha = 255): void {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) {
+      return;
+    }
+    const idx = (iy * this.width + ix) * 4;
+    this.data[idx] = rgb[0];
+    this.data[idx + 1] = rgb[1];
+    this.data[idx + 2] = rgb[2];
+    this.data[idx + 3] = alpha;
+  }
+
+  getPixel(x: number, y: number): [number, number, number, number] {
+    const ix = Math.max(0, Math.min(this.width - 1, Math.floor(x)));
+    const iy = Math.max(0, Math.min(this.height - 1, Math.floor(y)));
+    const idx = (iy * this.width + ix) * 4;
+    return [
+      this.data[idx] ?? 0,
+      this.data[idx + 1] ?? 0,
+      this.data[idx + 2] ?? 0,
+      this.data[idx + 3] ?? 255,
+    ];
+  }
+
+  paintSlot(
+    slot: AtlasSlot,
+    painter: (setLocal: (lx: number, ly: number, rgb: Rgb, alpha?: number) => void) => void,
+    wrapEdges = true,
+  ): void {
+    const ox = slot.col * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+    const oy = slot.row * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+
+    const setLocal = (lx: number, ly: number, rgb: Rgb, alpha = 255) => {
+      const wx = ((lx % SLOT_INNER_SIZE) + SLOT_INNER_SIZE) % SLOT_INNER_SIZE;
+      const wy = ((ly % SLOT_INNER_SIZE) + SLOT_INNER_SIZE) % SLOT_INNER_SIZE;
+      this.setPixel(ox + wx, oy + wy, rgb, alpha);
+    };
+
+    painter(setLocal);
+
+    for (let gy = -SLOT_GUTTER_PX; gy < SLOT_INNER_SIZE + SLOT_GUTTER_PX; gy += 1) {
+      for (let gx = -SLOT_GUTTER_PX; gx < SLOT_INNER_SIZE + SLOT_GUTTER_PX; gx += 1) {
+        if (gx >= 0 && gx < SLOT_INNER_SIZE && gy >= 0 && gy < SLOT_INNER_SIZE) {
+          continue;
+        }
+        const sx = wrapEdges
+          ? ((gx % SLOT_INNER_SIZE) + SLOT_INNER_SIZE) % SLOT_INNER_SIZE
+          : Math.max(0, Math.min(SLOT_INNER_SIZE - 1, gx));
+        const sy = wrapEdges
+          ? ((gy % SLOT_INNER_SIZE) + SLOT_INNER_SIZE) % SLOT_INNER_SIZE
+          : Math.max(0, Math.min(SLOT_INNER_SIZE - 1, gy));
+        const [r, g, b, a] = this.getPixel(ox + sx, oy + sy);
+        this.setPixel(ox + gx, oy + gy, [r, g, b], a);
+      }
+    }
+  }
+
+  toThreeTexture(): THREE.Texture {
+    let texture: THREE.Texture;
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = this.width;
+      canvas.height = this.height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const img = ctx.createImageData(this.width, this.height);
+        img.data.set(this.data);
+        ctx.putImageData(img, 0, 0);
+      }
+      texture = new THREE.CanvasTexture(canvas);
+    } else {
+      const dataTex = new THREE.DataTexture(
+        new Uint8Array(this.data),
+        this.width,
+        this.height,
+        THREE.RGBAFormat,
+        THREE.UnsignedByteType,
+      );
+      texture = dataTex;
+    }
+
+    // Critical for PixelToonMaterial's fwidth-clamped samplePixelSharp anti-Moire filter.
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    return texture;
+  }
+}
+
+const C = {
+  springLight: parseHexRgb(PALETTE.springGrassLight),
+  springMid: parseHexRgb(PALETTE.springGrassMid),
+  springDark: parseHexRgb(PALETTE.springLeafDark),
+  springDeep: parseHexRgb(PALETTE.springForestDeep),
+  blossomPink: parseHexRgb(PALETTE.blossomPink),
+  blossomLight: parseHexRgb(PALETTE.blossomLight),
+
+  summerLight: parseHexRgb(PALETTE.summerEmerald),
+  summerDark: parseHexRgb(PALETTE.summerDeepGreen),
+  sunflower: parseHexRgb(PALETTE.sunflowerGold),
+
+  autumnOchre: parseHexRgb(PALETTE.autumnOchre),
+  mapleCrimson: parseHexRgb(PALETTE.mapleCrimson),
+  warmBark: parseHexRgb(PALETTE.warmBark),
+  goldenGrass: parseHexRgb(PALETTE.goldenGrass),
+
+  snowLight: parseHexRgb(PALETTE.snowHighlight),
+  snowShadow: parseHexRgb(PALETTE.snowShadow),
+  winterPine: parseHexRgb(PALETTE.winterPine),
+  iceBlue: parseHexRgb(PALETTE.iceBlue),
+
+  dryTilled: parseHexRgb(PALETTE.dryTilled),
+  wetTilled: parseHexRgb(PALETTE.wetTilled),
+  stone: parseHexRgb(PALETTE.stone),
+  darkStone: parseHexRgb(PALETTE.darkStone),
+  sand: parseHexRgb(PALETTE.sand),
+
+  cream: parseHexRgb(PALETTE.creamPlaster),
+  cedar: parseHexRgb(PALETTE.warmCedar),
+  terracotta: parseHexRgb(PALETTE.roofTerracotta),
+  slate: parseHexRgb(PALETTE.slate),
+
+  lantern: parseHexRgb(PALETTE.warmLantern),
+  hearth: parseHexRgb(PALETTE.hearthOrange),
+  waterShallow: parseHexRgb(PALETTE.waterShallow),
+  waterMid: parseHexRgb(PALETTE.waterMid),
+} as const;
+
+function getSeasonalGroundColors(season: Season): {
+  base: Rgb;
+  soft: Rgb;
+  blade: Rgb;
+  fleck: Rgb;
+} {
+  const preset = SEASONAL_PRESETS[season];
+  const light = parseHexRgb(preset.grassLight);
+  const mid = parseHexRgb(preset.grassMid);
+  const dark = parseHexRgb(preset.foliageDark);
+  const accent = parseHexRgb(preset.accent);
+
+  if (season === 'winter') {
+    return {
+      base: mixRgb(light, mid, 0.25),
+      soft: mixRgb(light, mid, 0.55),
+      blade: mid,
+      fleck: parseHexRgb(PALETTE.iceBlue),
+    };
+  }
+  return {
+    base: mixRgb(light, mid, 0.35),
+    soft: mixRgb(light, mid, 0.62),
+    blade: mixRgb(mid, dark, 0.35),
+    fleck: mixRgb(light, accent, 0.45),
+  };
+}
+
+function buildTerrainAtlas(season: Season): THREE.Texture {
+  const surface = new PixelSurface(TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height);
+  const gColors = getSeasonalGroundColors(season);
+
+  // Low-contrast painterly grass grain so 45-degree ground never shimmers
+  surface.paintSlot(TERRAIN_SLOTS.grass, (set) => {
+    const rng = createRng(hashSeed(101, season.length));
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const wave = ((x + y) % 4 === 0 ? 0.08 : 0) + (rng.next() < 0.24 ? 0.14 : 0);
+        let col = mixRgb(gColors.base, gColors.soft, wave * 2.2);
+        if (rng.next() < 0.035) {
+          col = mixRgb(col, gColors.blade, 0.45);
+        } else if (rng.next() < 0.012) {
+          col = mixRgb(col, gColors.fleck, 0.55);
+        }
+        set(x, y, col);
+      }
+    }
+    // Subtle organic 2px clover/snow drift tufts
+    for (let i = 0; i < 6; i += 1) {
+      const cx = rng.nextInt(1, 30);
+      const cy = rng.nextInt(1, 30);
+      set(cx, cy, gColors.blade);
+      set(cx + 1, cy - 1, mixRgb(gColors.base, C.cream, 0.18));
+    }
+  });
+
+  // Warm dirt path with subtle sandy pebbles
+  surface.paintSlot(TERRAIN_SLOTS.dirt, (set) => {
+    const rng = createRng(202);
+    const dirtBase = mixRgb(C.dryTilled, C.sand, 0.22);
+    const dirtSoft = mixRgb(C.dryTilled, C.cedar, 0.32);
+    const dirtPebble = mixRgb(C.sand, C.stone, 0.35);
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const roll = rng.next();
+        let col = roll < 0.32 ? dirtSoft : dirtBase;
+        if (roll < 0.06) {
+          col = mixRgb(dirtBase, dirtPebble, 0.55);
+        }
+        if (season === 'winter' && roll > 0.86) {
+          col = mixRgb(col, C.snowShadow, 0.4);
+        }
+        set(x, y, col);
+      }
+    }
+  });
+
+  // Dressed cobbled stone paving
+  surface.paintSlot(TERRAIN_SLOTS.stone, (set) => {
+    const mortar = season === 'winter' ? mixRgb(C.darkStone, C.snowShadow, 0.35) : C.darkStone;
+    const stoneHi = mixRgb(C.stone, C.cream, 0.22);
+    const stoneMid = C.stone;
+    const stoneLo = mixRgb(C.stone, C.darkStone, 0.32);
+    const rng = createRng(303);
+
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const rowH = 8;
+        const row = Math.floor(y / rowH);
+        const ly = y % rowH;
+        const offset = (row % 2) * 8;
+        const lx = (x + offset) % 16;
+        const isMortar = ly === 0 || lx === 0;
+        if (isMortar) {
+          set(x, y, mortar);
+        } else if (ly === 1 || lx === 1) {
+          set(x, y, stoneHi);
+        } else if (ly === rowH - 1 || lx === 15) {
+          set(x, y, stoneLo);
+        } else {
+          const tint = rng.next() < 0.25 ? stoneLo : stoneMid;
+          set(x, y, season === 'winter' && rng.next() < 0.14 ? C.snowLight : tint);
+        }
+      }
+    }
+  });
+
+  // Warm cedar porch deck planks
+  surface.paintSlot(TERRAIN_SLOTS.wood, (set) => {
+    const seam = mixRgb(C.warmBark, C.wetTilled, 0.5);
+    const plankA = C.cedar;
+    const plankB = mixRgb(C.cedar, C.warmBark, 0.26);
+    const plankHi = mixRgb(C.cedar, C.sand, 0.28);
+    const rng = createRng(404);
+    for (let y = 0; y < 32; y += 1) {
+      const py = y % 8;
+      const plankIdx = Math.floor(y / 8);
+      for (let x = 0; x < 32; x += 1) {
+        const jointX = (plankIdx * 11 + 6) % 32;
+        if (py === 0 || x === jointX) {
+          set(x, y, seam);
+        } else if (py === 1) {
+          set(x, y, plankHi);
+        } else if (py === 7) {
+          set(x, y, plankB);
+        } else {
+          const grain = rng.next() < 0.16 ? plankB : plankA;
+          set(x, y, grain);
+        }
+        if ((py === 2 || py === 5) && (x === (jointX + 2) % 32 || x === (jointX + 30) % 32)) {
+          set(x, y, C.slate);
+        }
+      }
+    }
+  });
+
+  // Cliff ledge wall: lush top grass lip over layered stone & earth
+  surface.paintSlot(
+    TERRAIN_SLOTS.cliff,
+    (set) => {
+      const rng = createRng(505);
+      for (let y = 0; y < 32; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const lipDepth = 2 + ((x * 3 + (x >> 2)) % 2);
+          if (y < lipDepth) {
+            set(x, y, y === lipDepth - 1 ? gColors.blade : gColors.base);
+          } else if (y === lipDepth) {
+            set(x, y, C.wetTilled);
+          } else {
+            const row = Math.floor((y - 3) / 5);
+            const lx = (x + row * 7) % 10;
+            const ly = (y - 3) % 5;
+            if (ly === 0 || lx === 0) {
+              set(x, y, C.darkStone);
+            } else {
+              const rock =
+                rng.next() < 0.3 ? mixRgb(C.darkStone, C.warmBark, 0.35) : mixRgb(C.stone, C.dryTilled, 0.35);
+              set(x, y, ly === 1 ? mixRgb(rock, C.sand, 0.16) : rock);
+            }
+          }
+        }
+      }
+    },
+    false,
+  );
+
+  // Sculpted underwater pond & creek bed (sandy rim pebbles -> damp silt)
+  surface.paintSlot(TERRAIN_SLOTS.basin, (set) => {
+    const rng = createRng(606);
+    const silt = mixRgb(C.wetTilled, C.darkStone, 0.45);
+    const pebbleA = mixRgb(C.sand, C.stone, 0.35);
+    const pebbleB = mixRgb(C.stone, C.darkStone, 0.4);
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const r = rng.next();
+        if (r < 0.14) {
+          set(x, y, pebbleA);
+        } else if (r < 0.28) {
+          set(x, y, pebbleB);
+        } else if (r < 0.55) {
+          set(x, y, mixRgb(C.dryTilled, silt, 0.5));
+        } else {
+          set(x, y, silt);
+        }
+      }
+    }
+  });
+
+  // Dry tilled soil rows
+  surface.paintSlot(TERRAIN_SLOTS.tilledDry, (set) => {
+    for (let y = 0; y < 32; y += 1) {
+      const furrow = y % 8;
+      for (let x = 0; x < 32; x += 1) {
+        if (furrow <= 1) {
+          set(x, y, C.wetTilled);
+        } else if (furrow === 2) {
+          set(x, y, mixRgb(C.dryTilled, C.sand, 0.2));
+        } else {
+          set(x, y, (x + y) % 5 === 0 ? mixRgb(C.dryTilled, C.cedar, 0.25) : C.dryTilled);
+        }
+      }
+    }
+  });
+
+  // Stone stair treads
+  surface.paintSlot(TERRAIN_SLOTS.stairs, (set) => {
+    for (let y = 0; y < 32; y += 1) {
+      const stepY = y % 8;
+      for (let x = 0; x < 32; x += 1) {
+        if (stepY === 0 || x % 16 === 0) {
+          set(x, y, C.darkStone);
+        } else if (stepY === 1) {
+          set(x, y, mixRgb(C.stone, C.cream, 0.28));
+        } else {
+          set(x, y, (x + y) % 7 === 0 ? mixRgb(C.stone, C.sand, 0.18) : C.stone);
+        }
+      }
+    }
+  });
+
+  return surface.toThreeTexture();
+}
+
+function buildArchAtlas(season: Season): THREE.Texture {
+  const surface = new PixelSurface(ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height);
+
+  // Cream plaster with warm cedar half-timbering posts & cross-beams
+  surface.paintSlot(ARCH_SLOTS.plasterTimber, (set) => {
+    const rng = createRng(701);
+    const plasterHi = mixRgb(C.cream, [255, 250, 240], 0.35);
+    const plasterLo = mixRgb(C.cream, C.sand, 0.24);
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const lx = x % 16;
+        const ly = y % 16;
+        const isBeam = lx <= 1 || lx >= 14 || ly <= 1 || ly >= 14;
+        if (isBeam) {
+          const isEdge = lx === 0 || ly === 0 || lx === 15 || ly === 15;
+          set(x, y, isEdge ? C.warmBark : C.cedar);
+        } else if (lx === 2 || ly === 2) {
+          set(x, y, plasterLo);
+        } else {
+          set(x, y, rng.next() < 0.25 ? plasterHi : C.cream);
+        }
+      }
+    }
+  });
+
+  // Layered scalloped terracotta roof shingles (with seasonal snow cap in winter)
+  surface.paintSlot(ARCH_SLOTS.roofTerracotta, (set) => {
+    const rng = createRng(702);
+    const tileMain = C.terracotta;
+    const tileHi = mixRgb(C.terracotta, C.hearth, 0.25);
+    const tileShad = mixRgb(C.terracotta, C.warmBark, 0.45);
+    const tileDeep = mixRgb(C.warmBark, C.slate, 0.4);
+    for (let y = 0; y < 32; y += 1) {
+      const row = Math.floor(y / 8);
+      const ry = y % 8;
+      const shift = (row % 2) * 4;
+      for (let x = 0; x < 32; x += 1) {
+        const rx = (x + shift) % 8;
+        const isBottomCurve = ry === 7 || (ry === 6 && (rx === 0 || rx === 7));
+        if (season === 'winter' && (ry <= 3 || (ry === 4 && (rx + row) % 2 === 0))) {
+          set(x, y, ry === 0 ? C.snowShadow : C.snowLight);
+        } else if (isBottomCurve || rx === 0) {
+          set(x, y, tileDeep);
+        } else if (ry <= 1) {
+          set(x, y, tileHi);
+        } else if (ry >= 5) {
+          set(x, y, tileShad);
+        } else {
+          set(x, y, rng.next() < 0.2 ? tileHi : tileMain);
+        }
+      }
+    }
+  });
+
+  // Dressed stone masonry (well, chimney, foundation, windmill tower)
+  surface.paintSlot(ARCH_SLOTS.dressedStone, (set) => {
+    const rng = createRng(703);
+    for (let y = 0; y < 32; y += 1) {
+      const row = Math.floor(y / 8);
+      const ry = y % 8;
+      const shift = (row % 2) * 8;
+      for (let x = 0; x < 32; x += 1) {
+        const rx = (x + shift) % 16;
+        if (ry === 0 || rx === 0) {
+          set(x, y, C.darkStone);
+        } else if (ry === 1 || rx === 1) {
+          set(x, y, mixRgb(C.stone, C.cream, 0.26));
+        } else if (ry === 7) {
+          set(x, y, mixRgb(C.stone, C.darkStone, 0.35));
+        } else {
+          const speck = rng.next();
+          set(
+            x,
+            y,
+            speck < 0.16 ? mixRgb(C.stone, C.darkStone, 0.22) : speck > 0.88 ? mixRgb(C.stone, C.sand, 0.18) : C.stone,
+          );
+        }
+      }
+    }
+  });
+
+  // Cedar timber & furniture planks
+  surface.paintSlot(ARCH_SLOTS.cedarPlanks, (set) => {
+    const rng = createRng(704);
+    for (let y = 0; y < 32; y += 1) {
+      const py = y % 8;
+      for (let x = 0; x < 32; x += 1) {
+        if (py === 0) {
+          set(x, y, C.warmBark);
+        } else if (py === 1) {
+          set(x, y, mixRgb(C.cedar, C.sand, 0.28));
+        } else {
+          set(x, y, rng.next() < 0.22 ? mixRgb(C.cedar, C.warmBark, 0.28) : C.cedar);
+        }
+      }
+    }
+  });
+
+  // Dark slate trim, ridge caps, ironwork
+  surface.paintSlot(ARCH_SLOTS.slateTrim, (set) => {
+    const slateHi = mixRgb(C.slate, C.stone, 0.26);
+    const slateLo = mixRgb(C.slate, C.darkStone, 0.4);
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const border = x % 16 === 0 || y % 16 === 0;
+        const hi = x % 16 === 1 || y % 16 === 1;
+        set(x, y, border ? slateLo : hi ? slateHi : C.slate);
+      }
+    }
+  });
+
+  // Arched plank timber door
+  surface.paintSlot(
+    ARCH_SLOTS.timberDoor,
+    (set) => {
+      for (let y = 0; y < 32; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const plank = x % 6 === 0;
+          const border = x <= 2 || x >= 29 || y <= 2;
+          if (border) {
+            set(x, y, C.warmBark);
+          } else if ((y === 9 || y === 22) && x >= 3 && x <= 14) {
+            set(x, y, C.slate);
+          } else if (x >= 23 && x <= 25 && y >= 15 && y <= 17) {
+            set(x, y, C.lantern);
+          } else {
+            set(x, y, plank ? C.warmBark : y % 7 === 0 ? mixRgb(C.cedar, C.warmBark, 0.2) : C.cedar);
+          }
+        }
+      }
+    },
+    false,
+  );
+
+  // Grooved tree bark
+  surface.paintSlot(ARCH_SLOTS.treeBark, (set) => {
+    const rng = createRng(707);
+    const barkMid = C.warmBark;
+    const barkDeep = C.wetTilled;
+    const barkHi = mixRgb(C.warmBark, C.cedar, 0.42);
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const groove = (x + ((y >> 2) % 2)) % 5 === 0;
+        const ridge = (x + ((y >> 2) % 2)) % 5 === 1;
+        if (groove) {
+          set(x, y, barkDeep);
+        } else if (ridge && rng.next() < 0.7) {
+          set(x, y, barkHi);
+        } else {
+          set(x, y, rng.next() < 0.2 ? barkDeep : barkMid);
+        }
+      }
+    }
+  });
+
+  // Weathered bridge masonry with moss
+  surface.paintSlot(ARCH_SLOTS.bridgeStone, (set) => {
+    const rng = createRng(708);
+    for (let y = 0; y < 32; y += 1) {
+      const row = Math.floor(y / 8);
+      const ry = y % 8;
+      const shift = (row % 2) * 8;
+      for (let x = 0; x < 32; x += 1) {
+        const rx = (x + shift) % 16;
+        if (ry === 0 || rx === 0) {
+          set(x, y, C.darkStone);
+        } else if (season !== 'winter' && rng.next() < 0.1) {
+          set(x, y, C.springDark);
+        } else if (season === 'winter' && ry <= 2 && rng.next() < 0.4) {
+          set(x, y, C.snowLight);
+        } else {
+          set(x, y, ry === 1 ? mixRgb(C.stone, C.sand, 0.16) : mixRgb(C.stone, C.darkStone, 0.18));
+        }
+      }
+    }
+  });
+
+  return surface.toThreeTexture();
+}
+
+function buildFoliageAtlas(season: Season): THREE.Texture {
+  const surface = new PixelSurface(FOLIAGE_ATLAS_SPEC.width, FOLIAGE_ATLAS_SPEC.height);
+  const preset = SEASONAL_PRESETS[season];
+  const grassLight = parseHexRgb(preset.grassLight);
+  const grassMid = parseHexRgb(preset.grassMid);
+  const darkLeaf = parseHexRgb(preset.foliageDark);
+  const deepLeaf = parseHexRgb(preset.foliageDeep);
+  const accent = parseHexRgb(preset.accent);
+  const particleAccent = parseHexRgb(preset.particleAccent);
+
+  // Evergreen pine needles
+  surface.paintSlot(FOLIAGE_SLOTS.pineNeedles, (set) => {
+    const rng = createRng(hashSeed(801, season.length));
+    const pineBase = season === 'winter' ? C.winterPine : C.springDeep;
+    const pineMid = season === 'winter' ? mixRgb(C.winterPine, C.springDark, 0.4) : C.springDark;
+    const pineTip = season === 'winter' ? C.snowLight : season === 'autumn' ? C.autumnOchre : C.springMid;
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const cluster = (x + y * 2) % 5 === 0;
+        const tip = season === 'winter' ? (y % 8 <= 2 && rng.next() < 0.72) : (cluster && rng.next() < 0.55);
+        if (tip) {
+          set(x, y, pineTip);
+        } else if (rng.next() < 0.45) {
+          set(x, y, pineMid);
+        } else {
+          set(x, y, pineBase);
+        }
+      }
+    }
+  });
+
+  // Broadleaf canopy
+  surface.paintSlot(FOLIAGE_SLOTS.leafCanopy, (set) => {
+    const rng = createRng(hashSeed(802, season.length));
+    const base = season === 'winter' ? C.winterPine : mixRgb(grassMid, darkLeaf, 0.45);
+    const hi = season === 'winter' ? C.snowShadow : grassLight;
+    const lo = season === 'winter' ? C.slate : deepLeaf;
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const dither = ((x ^ y) & 3) === 0;
+        const r = rng.next();
+        if (season === 'winter' && y % 8 <= 2 && r < 0.65) {
+          set(x, y, C.snowLight);
+        } else if (dither || r < 0.25) {
+          set(x, y, hi);
+        } else if (r > 0.76) {
+          set(x, y, lo);
+        } else {
+          set(x, y, base);
+        }
+      }
+    }
+  });
+
+  // Seasonal accent crown (Spring Cherry Blossom, Summer Emerald-Gold, Autumn Crimson Maple, Winter Frosted)
+  surface.paintSlot(FOLIAGE_SLOTS.accentCanopy, (set) => {
+    const rng = createRng(hashSeed(803, season.length));
+    const crownBase =
+      season === 'spring'
+        ? C.blossomPink
+        : season === 'summer'
+          ? C.summerLight
+          : season === 'autumn'
+            ? C.mapleCrimson
+            : C.snowShadow;
+    const crownHi =
+      season === 'spring'
+        ? C.blossomLight
+        : season === 'summer'
+          ? mixRgb(C.summerLight, C.sunflower, 0.35)
+          : season === 'autumn'
+            ? C.autumnOchre
+            : C.snowLight;
+    const crownLo =
+      season === 'spring'
+        ? mixRgb(C.blossomPink, C.springMid, 0.32)
+        : season === 'summer'
+          ? C.summerDark
+          : season === 'autumn'
+            ? C.warmBark
+            : C.iceBlue;
+
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const r = rng.next();
+        if (r < 0.28) {
+          set(x, y, crownHi);
+        } else if (r > 0.78) {
+          set(x, y, crownLo);
+        } else {
+          set(x, y, crownBase);
+        }
+      }
+    }
+  });
+
+  // 3D grass tuft texture
+  surface.paintSlot(
+    FOLIAGE_SLOTS.grassTuft,
+    (set) => {
+      for (let y = 0; y < 32; y += 1) {
+        const t = 1 - y / 31;
+        const col = mixRgb(darkLeaf, grassLight, t * 0.9);
+        for (let x = 0; x < 32; x += 1) {
+          const speck = (x + y) % 5 === 0 ? mixRgb(col, particleAccent, 0.22) : col;
+          set(x, y, speck);
+        }
+      }
+    },
+    false,
+  );
+
+  // Wildflowers & blossoms
+  surface.paintSlot(FOLIAGE_SLOTS.wildflower, (set) => {
+    const rng = createRng(hashSeed(805, season.length));
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        set(x, y, rng.next() < 0.35 ? particleAccent : accent);
+      }
+    }
+  });
+
+  // Window flower box foliage & petals
+  surface.paintSlot(FOLIAGE_SLOTS.flowerBox, (set) => {
+    const rng = createRng(hashSeed(806, season.length));
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        if (y >= 18) {
+          set(x, y, C.cedar);
+        } else {
+          const r = rng.next();
+          if (r < 0.32) {
+            set(x, y, accent);
+          } else if (r < 0.5) {
+            set(x, y, particleAccent);
+          } else {
+            set(x, y, grassMid);
+          }
+        }
+      }
+    }
+  });
+
+  return surface.toThreeTexture();
+}
+
+function buildEmissiveAtlas(): THREE.Texture {
+  const surface = new PixelSurface(EMISSIVE_ATLAS_SPEC.width, EMISSIVE_ATLAS_SPEC.height);
+
+  // Mullioned window glass (daytime sky-tinted glass + warm cream highlights, night emissive adds amber glow)
+  surface.paintSlot(
+    EMISSIVE_SLOTS.windowPane,
+    (set) => {
+      const glassMain = mixRgb(C.waterMid, C.cream, 0.38);
+      const glassWarm = mixRgb(C.lantern, C.cream, 0.55);
+      const frame = C.warmBark;
+      const mullion = C.slate;
+
+      for (let y = 0; y < 32; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const isOuter = x <= 2 || x >= 29 || y <= 2 || y >= 29;
+          const isCross = x === 15 || x === 16 || y === 15 || y === 16;
+          if (isOuter) {
+            set(x, y, frame);
+          } else if (isCross) {
+            set(x, y, mullion);
+          } else if ((x % 16 >= 4 && x % 16 <= 6 && y % 16 >= 4 && y % 16 <= 6)) {
+            set(x, y, glassWarm);
+          } else {
+            set(x, y, glassMain);
+          }
+        }
+      }
+    },
+    false,
+  );
+
+  // Lantern core glass
+  surface.paintSlot(
+    EMISSIVE_SLOTS.lanternGlass,
+    (set) => {
+      const glassOuter = mixRgb(C.sand, C.lantern, 0.4);
+      const glassCore = C.cream;
+      for (let y = 0; y < 32; y += 1) {
+        for (let x = 0; x < 32; x += 1) {
+          const distCenter = Math.hypot(x - 15.5, y - 15.5);
+          if (x <= 1 || x >= 30 || y <= 1 || y >= 30) {
+            set(x, y, C.slate);
+          } else if (distCenter < 6) {
+            set(x, y, glassCore);
+          } else {
+            set(x, y, glassOuter);
+          }
+        }
+      }
+    },
+    false,
+  );
+
+  return surface.toThreeTexture();
+}
+
+export function computeAtlasUVRect(
+  spec: AtlasSpec,
+  slot: AtlasSlot,
+  texelOffsetX = 0,
+  texelOffsetY = 0,
+  texelWidth = SLOT_INNER_SIZE,
+  texelHeight = SLOT_INNER_SIZE,
+): { u0: number; v0: number; u1: number; v1: number } {
+  const px0 = slot.col * SLOT_STRIDE_PX + SLOT_GUTTER_PX + texelOffsetX;
+  const py0 = slot.row * SLOT_STRIDE_PX + SLOT_GUTTER_PX + texelOffsetY;
+  const px1 = px0 + texelWidth;
+  const py1 = py0 + texelHeight;
+  return {
+    u0: px0 / spec.width,
+    v0: py0 / spec.height,
+    u1: px1 / spec.width,
+    v1: py1 / spec.height,
+  };
+}
+
+export class PixelTextures {
+  private readonly cache = new Map<Season, SeasonalTextureBundle>();
+  private sharedArchAndEmissive: {
+    emissiveAtlas: THREE.Texture;
+  } | null = null;
+
+  getSeasonBundle(season: Season): SeasonalTextureBundle {
+    const existing = this.cache.get(season);
+    if (existing) {
+      return existing;
+    }
+
+    if (!this.sharedArchAndEmissive) {
+      this.sharedArchAndEmissive = {
+        emissiveAtlas: buildEmissiveAtlas(),
+      };
+    }
+
+    const bundle: SeasonalTextureBundle = {
+      season,
+      terrainAtlas: buildTerrainAtlas(season),
+      archAtlas: buildArchAtlas(season),
+      foliageAtlas: buildFoliageAtlas(season),
+      emissiveAtlas: this.sharedArchAndEmissive.emissiveAtlas,
+    };
+    this.cache.set(season, bundle);
+    return bundle;
+  }
+
+  dispose(): void {
+    for (const bundle of this.cache.values()) {
+      bundle.terrainAtlas.dispose();
+      bundle.archAtlas.dispose();
+      bundle.foliageAtlas.dispose();
+    }
+    this.cache.clear();
+    this.sharedArchAndEmissive?.emissiveAtlas.dispose();
+    this.sharedArchAndEmissive = null;
+  }
+}
