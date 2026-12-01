@@ -4345,7 +4345,249 @@ body,
   }
 
   .glimmer-heart-reward-grid,
-  .glimmer-villagers-grid {
+  .glimmer-villagers-grid,
+  .glimmer-kitchen-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* --- HUD Active Buff Pills --- */
+.glimmer-hud-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  max-width: 340px;
+}
+
+.glimmer-hud-buff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 2px solid #6e442c;
+  background-color: #fffaf0;
+  color: #2c221c;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 rgba(110, 68, 44, 0.42);
+}
+
+.glimmer-hud-buff-pill.is-speed {
+  background-color: #eef8e6;
+  border-color: #4e9644;
+}
+
+.glimmer-hud-buff-pill.is-luck {
+  background-color: #fff7dd;
+  border-color: #c98824;
+}
+
+.glimmer-hud-buff-pill.is-fishing {
+  background-color: #e7f6f9;
+  border-color: #368ba8;
+}
+
+.glimmer-hud-buff-pill.is-stamina {
+  background-color: #ffefe2;
+  border-color: #c44d34;
+}
+
+.glimmer-hud-buff-pill.is-blessing {
+  background: linear-gradient(180deg, #fff5da 0%, #f9df9c 100%);
+  border-color: #b87c24;
+}
+
+.glimmer-hud-buff-time {
+  font-variant-numeric: tabular-nums;
+  color: #6e442c;
+}
+
+/* --- Farmhouse Kitchen Modal --- */
+.glimmer-kitchen-card {
+  width: min(820px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px;
+}
+
+.glimmer-kitchen-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glimmer-kitchen-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.glimmer-kitchen-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 2px solid #a86a3d;
+  background-color: #fffaf0;
+  box-shadow: inset 0 0 0 1px #fffdf8;
+}
+
+.glimmer-kitchen-recipe.is-locked {
+  background-color: #efe4cf;
+  border-color: #9b8570;
+  opacity: 0.88;
+}
+
+.glimmer-kitchen-recipe.is-cooked {
+  border-color: #629c44;
+}
+
+.glimmer-kitchen-recipe-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.glimmer-kitchen-recipe-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.glimmer-kitchen-recipe-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-kitchen-recipe-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2c221c;
+}
+
+.glimmer-kitchen-cooked-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #dff0d4;
+  border: 1px solid #629c44;
+  color: #264c30;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.glimmer-kitchen-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.glimmer-kitchen-stamina-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #f6ead4;
+  border: 1px solid #c98850;
+  color: #6e442c;
+}
+
+.glimmer-kitchen-buff-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #a86a3d;
+  color: #2c221c;
+}
+
+.glimmer-kitchen-buff-badge.is-speed {
+  background-color: #eef8e6;
+  border-color: #629c44;
+}
+
+.glimmer-kitchen-buff-badge.is-luck {
+  background-color: #fff4d2;
+  border-color: #d8943a;
+}
+
+.glimmer-kitchen-buff-badge.is-fishing {
+  background-color: #e7f6f9;
+  border-color: #368ba8;
+}
+
+.glimmer-kitchen-buff-badge.is-stamina {
+  background-color: #ffefe2;
+  border-color: #c44d34;
+}
+
+.glimmer-kitchen-buff-badge.is-blessing {
+  background-color: #ffefc2;
+  border-color: #b87c24;
+}
+
+.glimmer-kitchen-price-chip {
+  color: #8a5632;
+  font-weight: 800;
+}
+
+.glimmer-kitchen-ingredients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.glimmer-kitchen-ing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #c9b295;
+  background-color: #f7eedb;
+  font-size: 11px;
+  font-weight: 700;
+  color: #4f3222;
+}
+
+.glimmer-kitchen-ing-chip.is-ready {
+  border-color: #629c44;
+  background-color: #eef8e6;
+  color: #264c30;
+}
+
+.glimmer-kitchen-ing-chip.is-missing {
+  border-color: #c44d34;
+  background-color: #fdf0ed;
+  color: #8a2e20;
+}
+
+.glimmer-kitchen-lock-hint {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background-color: #e6d7bd;
+  border: 1px dashed #8a6c52;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5c402c;
+}
+
+.glimmer-kitchen-recipe-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
 }

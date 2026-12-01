@@ -12,6 +12,7 @@ import { ConnectedFishingOverlay } from './ui/FishingOverlay';
 import { ConnectedHeartEventModal } from './ui/HeartEventModal';
 import { HUD } from './ui/HUD';
 import { ConnectedJournalModal } from './ui/JournalModal';
+import { ConnectedKitchenModal } from './ui/KitchenModal';
 import { PauseSaveModal } from './ui/PauseSaveModal';
 import { ConnectedPhotoModeOverlay } from './ui/PhotoModeOverlay';
 import { ConnectedRestorationModal } from './ui/RestorationModal';
@@ -53,6 +54,7 @@ export function App() {
       <ConnectedChestModal />
       <ConnectedRestorationModal />
       <ConnectedWindmillModal />
+      <ConnectedKitchenModal />
       <ConnectedCelebrationOverlay />
       <ConnectedFestivalModal />
       <DayEndLedger />

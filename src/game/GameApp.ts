@@ -26,6 +26,12 @@ import {
   petChicken,
 } from '../sim/animals';
 import {
+  applyBuffFromItem,
+  cookRecipe,
+  getBuffMoveSpeedMultiplier,
+  pruneExpiredBuffs,
+} from '../sim/cooking';
+import {
   PATH_SPEED_MULTIPLIER,
   craftRecipe,
   depositToChest,
@@ -233,6 +239,7 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'farmhouse_bed' ||
     kind === 'farmhouse_desk' ||
     kind === 'farmhouse_fireplace' ||
+    kind === 'farmhouse_kitchen' ||
     kind === 'farmhouse_trophy_shelf' ||
     kind === 'stone_fountain' ||
     kind === 'mina_store' ||
@@ -273,6 +280,7 @@ export class GameApp {
   private chestModal: ChestModalTarget | null = null;
   private restorationModalStage: 1 | 2 | 3 | 4 | null = null;
   private windmillModalOpen = false;
+  private kitchenModalOpen = false;
   private celebrationOpen = false;
   private festivalModalOpen = false;
   private activeHeartEvent: ActiveHeartEventState | null = null;
@@ -367,6 +375,7 @@ export class GameApp {
       openJournal: (tab) => this.openJournal(tab),
       setRestorationStage: (stage) => this.setRestorationStage(stage),
       openWindmill: () => this.openWindmillModal(),
+      openKitchen: () => this.openKitchenModal(),
       openShrine: () => this.openRestorationModal(4),
       openFestivalModal: () => this.openFestivalModal(),
       openTitleDiorama: () => this.openTitleDiorama(),
@@ -418,6 +427,7 @@ export class GameApp {
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
+      this.kitchenModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -807,6 +817,33 @@ export class GameApp {
       this.setupFarmingShowcaseWorld();
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    } else if (name === 'kitchen_preview') {
+      this.world.restorationStage = 2;
+      this.world.unlockedRecipes = [
+        'sunlit_berry_tart',
+        'hearth_pumpkin_stew',
+        'river_trout_medley',
+        'windmill_honey_loaf',
+      ];
+      this.world.cookedRecipes = ['turnip_broth'];
+      this.world.activeBuffs = [];
+      this.world.player.inventory = createStarterInventory();
+      addItemToInventory(this.world.player.inventory, 'turnip', 4, 0);
+      addItemToInventory(this.world.player.inventory, 'potato', 3, 0);
+      addItemToInventory(this.world.player.inventory, 'egg', 4, 0);
+      addItemToInventory(this.world.player.inventory, 'spring_berry', 3, 0);
+      addItemToInventory(this.world.player.inventory, 'sweet_corn', 2, 0);
+      addItemToInventory(this.world.player.inventory, 'artisan_flour', 4, 0);
+      addItemToInventory(this.world.player.inventory, 'strawberry', 3, 0);
+      addItemToInventory(this.world.player.inventory, 'golden_pumpkin', 2, 0);
+      addItemToInventory(this.world.player.inventory, 'sweet_yam', 2, 0);
+      addItemToInventory(this.world.player.inventory, 'rainbow_trout', 2, 0);
+      addItemToInventory(this.world.player.inventory, 'sweet_mint', 2, 0);
+      addItemToInventory(this.world.player.inventory, 'turnip_broth', 1, 0);
+      applyBuffFromItem(this.world, 'turnip_broth');
+      applyBuffFromItem(this.world, 'herb_omelette');
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
@@ -1042,6 +1079,22 @@ export class GameApp {
           this.sceneManager.foleySynth.playPickupChime();
         }
         this.applySimResult(res);
+      },
+      openKitchenModal: () => this.openKitchenModal(),
+      closeKitchenModal: () => this.closeKitchenModal(),
+      cookRecipe: (recipeId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = cookRecipe(this.world, recipeId);
+        this.applySimResult(res);
+        if (res.changed) {
+          const def = getItemDef(recipeId);
+          if (def) {
+            const locale = gameStore.getState().locale;
+            this.showToast('kitchen.cookedToast', {
+              dish: translateKey(locale, def.nameKey),
+            });
+          }
+        }
       },
       openCelebration: () => {
         this.closeRestorationModal(false);
@@ -1327,6 +1380,7 @@ export class GameApp {
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
+      this.kitchenModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -1931,6 +1985,7 @@ export class GameApp {
     this.chestModal = null;
     this.restorationModalStage = null;
     this.windmillModalOpen = false;
+    this.kitchenModalOpen = false;
     this.celebrationOpen = false;
     this.festivalModalOpen = false;
     this.sleepConfirmOpen = false;
@@ -1943,6 +1998,7 @@ export class GameApp {
     gameStore.getState().setChestModal(null);
     gameStore.getState().setRestorationModalStage(null);
     gameStore.getState().setWindmillModalOpen(false);
+    gameStore.getState().setKitchenModalOpen(false);
     gameStore.getState().setCelebrationOpen(false);
     gameStore.getState().setFestivalModal(false, null);
     gameStore.getState().setSleepConfirmOpen(false);
@@ -2036,6 +2092,10 @@ export class GameApp {
       this.closeWindmillModal();
       return;
     }
+    if (this.kitchenModalOpen) {
+      this.closeKitchenModal();
+      return;
+    }
     if (this.restorationModalStage !== null) {
       this.closeRestorationModal();
       return;
@@ -2100,6 +2160,7 @@ export class GameApp {
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
+      this.kitchenModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
@@ -2226,6 +2287,7 @@ export class GameApp {
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
+      this.kitchenModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
@@ -2326,6 +2388,29 @@ export class GameApp {
     }
     this.windmillModalOpen = false;
     gameStore.getState().setWindmillModalOpen(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  openKitchenModal(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.kitchenModalOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setKitchenModalOpen(true);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeKitchenModal(playClick = true): void {
+    if (!this.kitchenModalOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.kitchenModalOpen = false;
+    gameStore.getState().setKitchenModalOpen(false);
     this.syncStore(null);
     this.syncQATelemetry(true);
   }
@@ -2525,12 +2610,8 @@ export class GameApp {
     if (!itemDef) return;
 
     if (isEdibleItem(selected.itemId)) {
-      if (this.world.player.stamina < this.world.player.maxStamina) {
-        const res = eatSelectedItem(this.world);
-        this.applySimResult(res);
-      } else {
-        this.showToast('toasts.staminaFull');
-      }
+      const res = eatSelectedItem(this.world);
+      this.applySimResult(res);
       return;
     }
 
@@ -2820,6 +2901,9 @@ export class GameApp {
       case 'farmhouse_fireplace':
         this.sceneManager.foleySynth.playUiClick();
         this.showToast('toasts.hearthWarm');
+        break;
+      case 'farmhouse_kitchen':
+        this.openKitchenModal();
         break;
       case 'farmhouse_trophy_shelf':
         this.sceneManager.foleySynth.playUiClick();
@@ -3208,6 +3292,7 @@ export class GameApp {
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.windmillModalOpen ||
+      this.kitchenModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -3326,6 +3411,8 @@ export class GameApp {
         return { actionKey: 'prompts.inspectTrophy' };
       case 'farmhouse_fireplace':
         return { actionKey: 'prompts.warmHearth' };
+      case 'farmhouse_kitchen':
+        return { actionKey: 'prompts.cookKitchen' };
       case 'workbench':
         return { actionKey: 'landmarks.workbench' };
       case 'coop_pad':
@@ -3769,6 +3856,7 @@ export class GameApp {
       const prevMinute = this.world.calendar.minuteOfDay;
       const clockStep = advanceClock(this.world.calendar, dt, false);
       this.world.calendar = clockStep.calendar;
+      pruneExpiredBuffs(this.world);
       updateNpcsForTime(this.world, dt);
       if (clockStep.passedOut) {
         const res = triggerPassOutIfNeeded(this.world, 'midnight');
@@ -3831,7 +3919,9 @@ export class GameApp {
       if (this.fishingState.phase === 'escaped') {
         dismissFishingResult(this.fishingState);
       }
-      const speedMult = isPlayerOnSpeedPath(this.world) ? PATH_SPEED_MULTIPLIER : 1;
+      const speedMult =
+        (isPlayerOnSpeedPath(this.world) ? PATH_SPEED_MULTIPLIER : 1) *
+        getBuffMoveSpeedMultiplier(this.world);
       const moved = movePlayerWithCollision(
         zone,
         this.playerX,

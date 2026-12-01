@@ -146,4 +146,38 @@ describe('save serialization, validation, and round-trips', () => {
     expect(migrated.world.seenHeartEvents).toEqual([]);
     expect(migrated.world.unlockedRecipes).toEqual([]);
   });
+
+  it('round-trips activeBuffs and cookedRecipes and defaults missing fields in legacy saves to []', () => {
+    const world = createInitialWorldState(616);
+    world.cookedRecipes = ['turnip_broth', 'sunlit_berry_tart'];
+    world.activeBuffs = [
+      {
+        kind: 'speed',
+        sourceItemId: 'turnip_broth',
+        potency: 0.2,
+        expiresAtTotalMinutes: world.calendar.totalMinutes + 240,
+      },
+      {
+        kind: 'luck',
+        sourceItemId: 'herb_omelette',
+        potency: 0.15,
+        expiresAtTotalMinutes: world.calendar.totalMinutes + 180,
+      },
+    ];
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T16:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world.cookedRecipes).toEqual(['turnip_broth', 'sunlit_berry_tart']);
+    expect(restored.world.activeBuffs).toEqual(world.activeBuffs);
+    expect(restored.world).toEqual(world);
+
+    const legacyParsed = JSON.parse(raw) as {
+      world: Record<string, unknown>;
+    };
+    delete legacyParsed.world.activeBuffs;
+    delete legacyParsed.world.cookedRecipes;
+    const migrated = deserializeSave(JSON.stringify(legacyParsed));
+    expect(migrated.world.activeBuffs).toEqual([]);
+    expect(migrated.world.cookedRecipes).toEqual([]);
+  });
 });

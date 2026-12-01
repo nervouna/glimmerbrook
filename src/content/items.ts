@@ -1,4 +1,5 @@
-import type { Quality } from '../sim/state';
+import type { BuffKind, Quality } from '../sim/state';
+import { COOKING_RECIPES } from './cooking';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
 import { FISH_LIST, type FishId } from './fish';
 
@@ -24,6 +25,9 @@ export interface ItemDefinition {
   stackable: boolean;
   maxStack: number;
   edibleStamina?: number;
+  buffKind?: BuffKind;
+  buffPotency?: number;
+  buffDurationMinutes?: number;
   cropId?: CropId;
   fishId?: FishId;
   toolKind?: ToolKind;
@@ -418,6 +422,19 @@ const CONSUMABLE_ITEMS: readonly ItemDefinition[] = [
     maxStack: 99,
     edibleStamina: 75,
   },
+  ...COOKING_RECIPES.map((recipe): ItemDefinition => ({
+    id: recipe.id,
+    nameKey: recipe.nameKey,
+    category: 'consumable',
+    sellable: true,
+    sellPrice: recipe.sellPrice,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: recipe.stamina,
+    buffKind: recipe.buffKind,
+    buffPotency: recipe.buffPotency,
+    buffDurationMinutes: recipe.buffDurationMinutes,
+  })),
 ];
 
 const PLACEABLE_ITEMS: readonly ItemDefinition[] = [

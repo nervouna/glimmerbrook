@@ -1,5 +1,6 @@
 import { getCropDef } from '../content/crops';
 import { getItemDef } from '../content/items';
+import { getBuffStarChanceBonus } from './buffs';
 import type { SimActionResult, SimEvent } from './events';
 import { getActiveZone, getTile, isWithinTileReach } from './grid';
 import { consumeSelectedItem, deliverDropToPlayer, getSelectedItem } from './inventory';
@@ -126,7 +127,9 @@ export function harvestCropOnTile(
   }
 
   const starChance =
-    BASE_STAR_CHANCE + (hasNearbyScarecrow(zone, targetX, targetY) ? SCARECROW_STAR_BONUS : 0);
+    BASE_STAR_CHANCE +
+    (hasNearbyScarecrow(zone, targetX, targetY) ? SCARECROW_STAR_BONUS : 0) +
+    getBuffStarChanceBonus(world);
   const starRng = createRng(
     hashSeed(world.seed, world.calendar.totalDay, targetX, targetY, 0x53544152),
   );

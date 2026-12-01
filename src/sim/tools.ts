@@ -1,5 +1,6 @@
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
+import { getBuffStaminaReduction } from './buffs';
 import { pickupEmptyPlaceable } from './crafting';
 import { triggerPassOutIfNeeded } from './economy';
 import type { RockKind, SimActionResult, SimEvent } from './events';
@@ -102,7 +103,8 @@ function spendStaminaAndCheckPassOut(world: WorldState, amount: number, events: 
   if (amount <= 0) {
     return;
   }
-  world.player.stamina = Math.max(0, world.player.stamina - amount);
+  const effectiveCost = Math.max(1, amount - getBuffStaminaReduction(world));
+  world.player.stamina = Math.max(0, world.player.stamina - effectiveCost);
   if (world.player.stamina <= 0) {
     const passOut = triggerPassOutIfNeeded(world, 'stamina');
     events.push(...passOut.events);

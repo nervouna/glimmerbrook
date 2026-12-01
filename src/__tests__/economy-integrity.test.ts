@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CROP_LIST, STAR_PRICE_MULTIPLIER } from '../content/crops';
+import { COOKING_RECIPES } from '../content/cooking';
 import { FISH_LIST } from '../content/fish';
 import { ITEMS, getItemDef, getItemSellPrice } from '../content/items';
 import { NPC_LIST } from '../content/npcs';
@@ -164,6 +165,23 @@ describe('economy, recipe, and obtainability integrity', () => {
     expect(ITEMS.strawberry_jam).toBeDefined();
     expect(ITEMS.starlight_jam).toBeDefined();
     expect(ITEMS.artisan_pickles).toBeDefined();
+
+    expect(COOKING_RECIPES).toHaveLength(12);
+    for (const recipe of COOKING_RECIPES) {
+      expect(getItemDef(recipe.id), `cooked dish ${recipe.id} missing item def`).toBeDefined();
+      let rawSum = 0;
+      for (const ing of recipe.ingredients) {
+        expect(
+          obtainable.has(ing.itemId),
+          `cooking recipe ${recipe.id} ingredient ${ing.itemId} unobtainable`,
+        ).toBe(true);
+        rawSum += getItemSellPrice(ing.itemId, 0) * ing.count;
+      }
+      expect(
+        getItemSellPrice(recipe.id, 0),
+        `cooking dish ${recipe.id} sellPrice <= raw ingredient sum`,
+      ).toBeGreaterThan(rawSum);
+    }
   });
 
   it('guarantees every one of the 14 crops matures in 14 days and profits early & mid-season', () => {

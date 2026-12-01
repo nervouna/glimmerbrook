@@ -106,4 +106,19 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].heartEvents.completedToast.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M9-B Farmhouse Kitchen, Buff, and 12-dish keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].farmhouse.kitchen.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.cookKitchen.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.title.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.cookBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.cookedBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.buffs.speed.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.buffs.luck.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.buffs.fishing.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.buffs.stamina_saver.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].kitchen.buffs.blessing.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

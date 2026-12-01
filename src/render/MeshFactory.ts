@@ -3793,6 +3793,29 @@ export function buildFarmhouseScene(
   // Nightstand + small lantern (x: 2.35, z: 2.4)
   furnBuilder.addTiledBox(2.35, floorY + 0.3125, 2.4, 0.625, 0.625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
 
+  // Kitchen Counter + Cast-Iron Hearth Stove + Simmering Copper Pot + Spice Shelf (x: 1..3, z: 1..2)
+  // Cast-iron hearth stove (west half, x: 1.0..1.875, z: 1.0..1.875)
+  furnBuilder.addTiledBox(1.4375, floorY + 0.0625, 1.4375, 0.875, 0.125, 0.875, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.darkStone);
+  furnBuilder.addTiledBox(1.4375, floorY + 0.4375, 1.4375, 0.75, 0.625, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.slate);
+  furnBuilder.addTiledBox(1.4375, floorY + 0.375, 1.78125, 0.4375, 0.3125, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.nightAmbient);
+  furnBuilder.addTiledBox(1.4375, floorY + 0.78125, 1.4375, 0.8125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
+  furnBuilder.addTiledBox(1.25, floorY + 1.4375, 1.25, 0.25, 1.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
+  // Simmering copper soup pot
+  furnBuilder.addTiledBox(1.5, floorY + 0.9375, 1.46875, 0.375, 0.25, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.hearthOrange);
+  furnBuilder.addTiledBox(1.5, floorY + 1.09375, 1.46875, 0.3125, 0.0625, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.autumnOchre);
+  furnBuilder.addTiledBox(1.5, floorY + 1.15625, 1.46875, 0.125, 0.0625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
+  // Warm oak & terracotta prep counter (east half under window, top at 0.8125 < window sill 0.875)
+  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.4375, 1.0625, 0.75, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
+  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.8125, 0.875, 0.5, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
+  furnBuilder.addTiledBox(2.40625, floorY + 0.78125, 1.4375, 1.125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sand);
+  furnBuilder.addTiledBox(2.3125, floorY + 0.828125, 1.4375, 0.4375, 0.03125, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
+  furnBuilder.addTiledBox(2.75, floorY + 0.84375, 1.375, 0.1875, 0.0625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassMid);
+  // Warm spice shelf on solid west wall above stove
+  furnBuilder.addTiledBox(1.0625, floorY + 1.3125, 1.6875, 0.1875, 0.0625, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
+  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.5, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
+  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.6875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
+  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassLight);
+
   // Stone Hearth Fireplace (x: 6..8, z: 1..2) with recessed opening for firebox
   furnBuilder.addTiledBox(7.0, floorY + 0.09375, 1.5, 2.0, 0.1875, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   furnBuilder.addTiledBox(7.0, floorY + 1.0, 1.22, 1.875, 1.875, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
@@ -3883,6 +3906,21 @@ export function buildFarmhouseScene(
   bedsideLampMesh.position.set(2.35, floorY + 0.76, 2.4);
   assignRenderLayers(bedsideLampMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
   group.add(bedsideLampMesh);
+
+  const stoveEmberGeom = new THREE.BoxGeometry(0.28, 0.16, 0.04);
+  geometries.push(stoveEmberGeom);
+  const stoveEmberMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
+    outlineObjectId: 38,
+    emissive: PALETTE.hearthOrange,
+    emissiveIntensity: 1.25,
+    emissiveNightScaled: false,
+  });
+  materials.push(stoveEmberMat);
+  const stoveEmberMesh = new THREE.Mesh(stoveEmberGeom, stoveEmberMat);
+  stoveEmberMesh.name = 'farmhouse_kitchen_burner';
+  stoveEmberMesh.position.set(1.4375, floorY + 0.375, 1.825);
+  assignRenderLayers(stoveEmberMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
+  group.add(stoveEmberMesh);
 
   // 6. Stage-Reactive Valley Trophies on Trophy Shelf (Stages 1..4)
   const trophyMeshes: THREE.Mesh[] = [];

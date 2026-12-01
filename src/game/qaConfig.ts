@@ -33,7 +33,8 @@ export type QAPresetName =
   | 'festival_winter'
   | 'title_diorama'
   | 'almanac_preview'
-  | 'photo_mode_preview';
+  | 'photo_mode_preview'
+  | 'kitchen_preview';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -387,6 +388,17 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     activeZone: 'homestead',
     cameraYawIndex: 0,
     playerPosition: { x: 17.5, z: 10.5 },
+    paused: false,
+  },
+  kitchen_preview: {
+    name: 'kitchen_preview',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'sunny',
+    activeZone: 'farmhouse',
+    cameraYawIndex: 0,
+    playerPosition: { x: 1.55, z: 2.55 },
     paused: false,
   },
 };

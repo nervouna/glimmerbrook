@@ -67,6 +67,16 @@ export function buildFarmhouseZone(): ZoneDefinition {
       walkable: false,
     },
     {
+      id: 'farmhouse_kitchen',
+      kind: 'farmhouse_kitchen',
+      x: 1,
+      y: 1,
+      width: 2,
+      height: 1,
+      walkable: false,
+      labelKey: 'farmhouse.kitchen',
+    },
+    {
       id: 'farmhouse_bed',
       kind: 'farmhouse_bed',
       x: 3,
