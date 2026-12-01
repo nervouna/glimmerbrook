@@ -1,0 +1,170 @@
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Weather = 'sunny' | 'breezy' | 'rainy';
+export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarry';
+export type ToolTier = 0 | 1 | 2;
+export type Quality = 0 | 1;
+export type Direction = 'north' | 'south' | 'east' | 'west';
+
+export interface ItemStack {
+  itemId: string;
+  count: number;
+  quality: Quality;
+}
+
+export type TileGround = 'grass' | 'dirt' | 'stone' | 'water' | 'wood' | 'bridge';
+
+export interface CropState {
+  id: string;
+  growthDays: number;
+  harvestable: boolean;
+  regrowCountdown: number;
+}
+
+export type ObstacleKind =
+  | 'weed'
+  | 'twig'
+  | 'stone'
+  | 'coal_rock'
+  | 'tree'
+  | 'hardwood'
+  | 'copper_ore'
+  | 'gold_ore';
+
+export interface ObstacleState {
+  kind: ObstacleKind;
+  hp: number;
+}
+
+export interface PlaceableProcessing {
+  inputItemId: string;
+  inputQuality: Quality;
+  outputItemId: string;
+  outputCount: number;
+  readyAtTotalMinutes: number;
+}
+
+export interface PlaceableState {
+  id: string;
+  colorTag?: string;
+  processing?: PlaceableProcessing;
+  inventory?: ItemStack[];
+}
+
+export interface TileState {
+  ground: TileGround;
+  elevation: number;
+  waterDepth?: number;
+  tilled: boolean;
+  watered: boolean;
+  crop?: CropState;
+  obstacle?: ObstacleState;
+  placeable?: PlaceableState;
+}
+
+export type ZoneLayoutPropKind =
+  | 'farmhouse'
+  | 'shipping_bin'
+  | 'workbench'
+  | 'stone_well'
+  | 'coop_pad'
+  | 'windmill_ruin'
+  | 'broken_bridge'
+  | 'lantern_post'
+  | 'cedar_fence'
+  | 'flower_cluster'
+  | 'tree_groves';
+
+export interface ZoneLayoutProp {
+  id: string;
+  kind: ZoneLayoutPropKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  walkable: boolean;
+  labelKey?: string;
+}
+
+export interface ZonePortal {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  targetZone: ZoneId;
+  targetX: number;
+  targetY: number;
+  gatedByRestorationStage?: number;
+  labelKey?: string;
+}
+
+export interface ZoneDefinition {
+  id: ZoneId;
+  nameKey: string;
+  width: number;
+  height: number;
+  spawnX: number;
+  spawnY: number;
+  tiles: TileState[];
+  props: ZoneLayoutProp[];
+  portals: ZonePortal[];
+}
+
+export interface ZoneState {
+  id: ZoneId;
+  width: number;
+  height: number;
+  tiles: TileState[];
+  props: ZoneLayoutProp[];
+  portals: ZonePortal[];
+}
+
+export interface ToolTiers {
+  hoe: ToolTier;
+  wateringCan: ToolTier;
+  axe: ToolTier;
+  pickaxe: ToolTier;
+  fishingRod: ToolTier;
+}
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  facing: Direction;
+  stamina: number;
+  maxStamina: number;
+  gold: number;
+  selectedSlot: number;
+  inventory: Array<ItemStack | null>;
+  toolTiers: ToolTiers;
+  wateringCanWater: number;
+  wateringCanMax: number;
+}
+
+export interface CalendarState {
+  year: number;
+  season: Season;
+  day: number;
+  minuteOfDay: number;
+  totalDay: number;
+  totalMinutes: number;
+}
+
+export interface WorldState {
+  seed: number;
+  calendar: CalendarState;
+  weather: Weather;
+  tomorrowWeather: Weather;
+  activeZone: ZoneId;
+  zones: Partial<Record<ZoneId, ZoneState>> & { homestead: ZoneState };
+  player: PlayerState;
+  restorationStage: number;
+  discoveredItems: string[];
+}
+
+export interface SaveData {
+  schemaVersion: 1;
+  savedAtIso: string;
+  slotName: string;
+  world: WorldState;
+}
