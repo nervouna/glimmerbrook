@@ -405,6 +405,7 @@ export function useToolOnFootprint(
     if (targetTile.tilled && !targetTile.crop && !targetTile.placeable) {
       targetTile.tilled = false;
       targetTile.watered = false;
+      delete targetTile.fertilized;
       const events: SimEvent[] = [
         { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
         { type: 'TILE_UNTILLED', zone: zone.id, x: targetX, y: targetY },

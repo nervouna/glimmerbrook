@@ -81,6 +81,10 @@ export class FoleySynth {
           }
           break;
 
+        case 'TILE_FERTILIZED':
+          this.playFertilizeChime();
+          break;
+
         case 'CROP_WATERED':
           if (!waterPlayed) {
             this.playWaterSplash();
@@ -775,6 +779,19 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerTone(ctx, dest, now, 0.16, 'sine', 587.33, 659.25, 0.1);
     this.triggerTone(ctx, dest, now + 0.07, 0.2, 'sine', 880, 1046.5, 0.095);
+  }
+
+  playFertilizeChime(): void {
+    this.lastPlayedSound = 'fertilize_chime';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.085, 'bandpass', 920, 1.2, 0.11);
+    this.triggerTone(ctx, dest, now + 0.02, 0.14, 'sine', 659.25, 880, 0.09);
+    this.triggerTone(ctx, dest, now + 0.08, 0.18, 'sine', 987.77, 1318.51, 0.085);
   }
 
   private triggerTone(

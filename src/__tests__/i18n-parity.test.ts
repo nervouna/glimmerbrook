@@ -163,4 +163,22 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].shop.newGoat.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M10-C farm automation and winter brazier keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].craftables.sprinkler_glimmer.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftables.auto_collector.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftables.winter_brazier.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftables.rich_compost.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftableDesc.sprinkler_glimmer.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftableDesc.auto_collector.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftableDesc.winter_brazier.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].craftableDesc.rich_compost.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.openAutoCollector.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.inspectBrazier.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.alreadyFertilized.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.winterBrazierWarm.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].almanac.sources.rich_compost.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

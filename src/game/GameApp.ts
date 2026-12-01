@@ -65,7 +65,7 @@ import {
   triggerPassOutIfNeeded,
 } from '../sim/economy';
 import type { SimActionResult, SimEvent } from '../sim/events';
-import { harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
+import { applyRichCompost, harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
 import {
   type FestivalParticipationResult,
   completeBlossomPicnicMinigame,
@@ -716,6 +716,10 @@ export class GameApp {
       this.setupRanchBarnShowcaseWorld();
       this.world.player.facing = 'west';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('west'));
+    } else if (name === 'winter_automation') {
+      this.setupWinterAutomationShowcaseWorld();
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     } else if (name === 'shop_preview') {
       this.world.player.inventory = createStarterInventory();
       this.world.player.gold = 1850;
@@ -2085,6 +2089,97 @@ export class GameApp {
     }
   }
 
+  private setupWinterAutomationShowcaseWorld(): void {
+    const zone = this.world.zones.homestead;
+    this.world.player.inventory = createStarterInventory();
+    this.world.player.toolTiers = {
+      hoe: 2,
+      wateringCan: 2,
+      axe: 2,
+      pickaxe: 2,
+      fishingRod: 1,
+    };
+    this.world.player.wateringCanMax = 64;
+    this.world.player.wateringCanWater = 64;
+    this.world.player.gold = 4200;
+    this.world.player.stamina = 96;
+    this.world.objectiveDismissed = true;
+    addItemToInventory(this.world.player.inventory, 'rich_compost', 8, 0);
+    addItemToInventory(this.world.player.inventory, 'sprinkler_glimmer', 1, 0);
+    addItemToInventory(this.world.player.inventory, 'winter_brazier', 1, 0);
+    addItemToInventory(this.world.player.inventory, 'auto_collector', 1, 0);
+    addItemToInventory(this.world.player.inventory, 'seed_sunburst_melon', 4, 0);
+    addItemToInventory(this.world.player.inventory, 'seed_strawberry', 4, 0);
+    selectHotbarSlot(this.world.player, 7);
+
+    this.world.coop = createInitialCoopState();
+    this.world.restorationStage = 3;
+    buildCoop(this.world);
+    addChickenToCoop(this.world, 'golden', 'Buttercup');
+    this.world.coop.hayInTrough = 10;
+
+    this.world.barn = createInitialBarnState();
+    buildBarn(this.world, 'Bramble');
+    addBarnAnimal(this.world, 'goat', 'Clover');
+    this.world.barn.hayInTrough = 10;
+
+    for (let y = 11; y <= 18; y += 1) {
+      for (let x = 9; x <= 16; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        delete tile.obstacle;
+        delete tile.crop;
+        delete tile.forage;
+        delete tile.placeable;
+        delete tile.fertilized;
+        tile.ground = 'grass';
+        tile.tilled = false;
+        tile.watered = false;
+      }
+    }
+
+    for (let y = 12; y <= 16; y += 1) {
+      for (let x = 11; x <= 15; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        tile.tilled = true;
+        tile.watered = true;
+        tile.fertilized = true;
+        const cropId =
+          y <= 13 ? 'sunburst_melon' : y === 14 ? 'strawberry' : x >= 14 ? 'starlight_root' : 'strawberry';
+        const growthDays = cropId === 'strawberry' ? 5 : 6;
+        tile.crop = { id: cropId, growthDays, harvestable: true, regrowCountdown: 0 };
+      }
+    }
+
+    const sprinklerTile = getTile(zone, 13, 14)!;
+    delete sprinklerTile.crop;
+    sprinklerTile.tilled = false;
+    sprinklerTile.watered = false;
+    delete sprinklerTile.fertilized;
+    sprinklerTile.placeable = { id: 'sprinkler_glimmer' };
+
+    for (const bx of [12, 14]) {
+      const brazierTile = getTile(zone, bx, 14)!;
+      delete brazierTile.crop;
+      brazierTile.tilled = false;
+      brazierTile.watered = false;
+      delete brazierTile.fertilized;
+      brazierTile.placeable = { id: 'winter_brazier' };
+    }
+
+    const collectorTile = getTile(zone, 9, 17)!;
+    collectorTile.placeable = {
+      id: 'auto_collector',
+      inventory: [
+        { itemId: 'egg', count: 4, quality: 1 },
+        { itemId: 'golden_egg', count: 2, quality: 1 },
+        { itemId: 'goat_milk', count: 3, quality: 1 },
+        { itemId: 'wool', count: 3, quality: 0 },
+      ],
+    };
+  }
+
   private applyShowcasePlots(
     zone: ZoneState,
     showcasePlots: ReadonlyArray<{
@@ -2935,6 +3030,12 @@ export class GameApp {
 
     const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
 
+    if (itemDef.id === 'rich_compost') {
+      const res = applyRichCompost(this.world, target.x, target.y);
+      this.applySimResult(res);
+      return;
+    }
+
     if (itemDef.category === 'seed') {
       const res = plantSeedOnTile(this.world, target.x, target.y);
       this.applySimResult(res);
@@ -3491,7 +3592,10 @@ export class GameApp {
       const hoveredTile = getTile(zone, hovered.x, hovered.y);
       if (
         hoveredTile?.placeable &&
-        (isMachinePlaceableId(hoveredTile.placeable.id) || hoveredTile.placeable.id === 'chest')
+        (isMachinePlaceableId(hoveredTile.placeable.id) ||
+          hoveredTile.placeable.id === 'chest' ||
+          hoveredTile.placeable.id === 'auto_collector' ||
+          hoveredTile.placeable.id === 'winter_brazier')
       ) {
         return {
           kind: 'placeable',
@@ -3631,7 +3735,10 @@ export class GameApp {
     const facingTile = getTile(zone, facing.x, facing.y);
     if (
       facingTile?.placeable &&
-      (isMachinePlaceableId(facingTile.placeable.id) || facingTile.placeable.id === 'chest')
+      (isMachinePlaceableId(facingTile.placeable.id) ||
+        facingTile.placeable.id === 'chest' ||
+        facingTile.placeable.id === 'auto_collector' ||
+        facingTile.placeable.id === 'winter_brazier')
     ) {
       const dist = Math.hypot(this.playerX - (facing.x + 0.5), this.playerZ - (facing.y + 0.5));
       if (dist <= 1.45 && dist < bestDist) {
@@ -3785,6 +3892,12 @@ export class GameApp {
       const def = getItemDef(target.placeableId);
       if (target.placeableId === 'chest') {
         return { actionKey: 'prompts.openChest' };
+      }
+      if (target.placeableId === 'auto_collector') {
+        return { actionKey: 'prompts.openAutoCollector' };
+      }
+      if (target.placeableId === 'winter_brazier') {
+        return { actionKey: 'prompts.inspectBrazier' };
       }
       const tile = getTile(zone, target.x, target.y);
       if (tile?.placeable?.processing) {

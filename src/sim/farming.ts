@@ -10,6 +10,46 @@ import type { Quality, Season, Weather, WorldState, ZoneState } from './state';
 export const BASE_STAR_CHANCE = 0.15;
 export const SCARECROW_STAR_BONUS = 0.15;
 export const SCARECROW_RADIUS = 5;
+export const GLIMMER_SPRINKLER_RADIUS = 2;
+export const GLIMMER_SPRINKLER_STAR_BONUS = 0.08;
+export const WINTER_BRAZIER_RADIUS = 2;
+export const RICH_COMPOST_STAR_BONUS = 0.2;
+
+function hasNearbyPlaceableChebyshev(
+  zone: ZoneState,
+  targetX: number,
+  targetY: number,
+  radius: number,
+  placeableId: string,
+): boolean {
+  const minX = Math.max(0, targetX - radius);
+  const maxX = Math.min(zone.width - 1, targetX + radius);
+  const minY = Math.max(0, targetY - radius);
+  const maxY = Math.min(zone.height - 1, targetY + radius);
+
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      if (getTile(zone, x, y)?.placeable?.id === placeableId) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isTileWarmedByBrazier(zone: ZoneState, x: number, y: number): boolean {
+  return hasNearbyPlaceableChebyshev(zone, x, y, WINTER_BRAZIER_RADIUS, 'winter_brazier');
+}
+
+function hasNearbyGlimmerSprinkler(zone: ZoneState, targetX: number, targetY: number): boolean {
+  return hasNearbyPlaceableChebyshev(
+    zone,
+    targetX,
+    targetY,
+    GLIMMER_SPRINKLER_RADIUS,
+    'sprinkler_glimmer',
+  );
+}
 
 function hasNearbyScarecrow(zone: ZoneState, targetX: number, targetY: number): boolean {
   const minX = Math.max(0, targetX - SCARECROW_RADIUS);
@@ -59,7 +99,7 @@ export function plantSeedOnTile(
     return { changed: false, events: [] };
   }
 
-  if (!cropDef.seasons.includes(world.calendar.season)) {
+  if (!cropDef.seasons.includes(world.calendar.season) && !isTileWarmedByBrazier(zone, targetX, targetY)) {
     return { changed: false, events: [], toastKey: 'toasts.wrongSeason' };
   }
 
@@ -98,6 +138,54 @@ export function plantSeedOnTile(
   };
 }
 
+export function applyRichCompost(
+  world: WorldState,
+  targetX: number,
+  targetY: number,
+): SimActionResult {
+  if (!isWithinTileReach(world.player, targetX, targetY)) {
+    return { changed: false, events: [], toastKey: 'toasts.outOfReach' };
+  }
+
+  const zone = getActiveZone(world);
+  if (zone.id === 'farmhouse') {
+    return { changed: false, events: [], toastKey: 'toasts.cannotUseIndoors' };
+  }
+
+  const selected = getSelectedItem(world.player);
+  if (!selected || selected.itemId !== 'rich_compost') {
+    return { changed: false, events: [] };
+  }
+
+  const tile = getTile(zone, targetX, targetY);
+  if (!tile || !tile.tilled || tile.obstacle || tile.placeable || tile.forage || tile.crop?.withered) {
+    return { changed: false, events: [], toastKey: 'toasts.needTilledSoil' };
+  }
+
+  if (tile.fertilized) {
+    return { changed: false, events: [], toastKey: 'toasts.alreadyFertilized' };
+  }
+
+  const consumed = consumeSelectedItem(world, 1);
+  if (!consumed.changed) {
+    return { changed: false, events: [] };
+  }
+
+  tile.fertilized = true;
+
+  return {
+    changed: true,
+    events: [
+      {
+        type: 'TILE_FERTILIZED',
+        zone: zone.id,
+        x: targetX,
+        y: targetY,
+      },
+    ],
+  };
+}
+
 export function harvestCropOnTile(
   world: WorldState,
   targetX: number,
@@ -129,6 +217,8 @@ export function harvestCropOnTile(
   const starChance =
     BASE_STAR_CHANCE +
     (hasNearbyScarecrow(zone, targetX, targetY) ? SCARECROW_STAR_BONUS : 0) +
+    (hasNearbyGlimmerSprinkler(zone, targetX, targetY) ? GLIMMER_SPRINKLER_STAR_BONUS : 0) +
+    (tile.fertilized ? RICH_COMPOST_STAR_BONUS : 0) +
     getBuffStarChanceBonus(world);
   const starRng = createRng(
     hashSeed(world.seed, world.calendar.totalDay, targetX, targetY, 0x53544152),
@@ -140,6 +230,7 @@ export function harvestCropOnTile(
     tile.crop.regrowCountdown = cropDef.regrowDays;
   } else {
     delete tile.crop;
+    delete tile.fertilized;
   }
 
   const dropEvent = deliverDropToPlayer(world, targetX, targetY, cropDef.id, count, quality);
@@ -183,7 +274,9 @@ export function advanceCropsForNewDay(
 
         if (tile.crop) {
           const cropDef = getCropDef(tile.crop.id);
-          if (!cropDef || !cropDef.seasons.includes(newSeason)) {
+          const inSeason = cropDef !== undefined && cropDef.seasons.includes(newSeason);
+          const warmed = isTileWarmedByBrazier(zone, x, y);
+          if (!cropDef || (!inSeason && !warmed)) {
             if (!tile.crop.withered) {
               tile.crop.withered = true;
               tile.crop.harvestable = false;

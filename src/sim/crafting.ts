@@ -26,7 +26,7 @@ import {
   recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
-import type { ItemStack, WorldState, ZoneId, ZoneState } from './state';
+import type { ItemStack, Quality, WorldState, ZoneId, ZoneState } from './state';
 
 export const CHEST_CAPACITY = 24;
 export const PATH_SPEED_MULTIPLIER = 1.12;
@@ -193,7 +193,9 @@ export function placeCraftableOnTile(
   tile.placeable =
     itemDef.id === 'chest'
       ? { id: itemDef.id, colorTag: 'cedar', inventory: [] }
-      : { id: itemDef.id };
+      : itemDef.id === 'auto_collector'
+        ? { id: itemDef.id, inventory: [] }
+        : { id: itemDef.id };
 
   return {
     changed: true,
@@ -255,11 +257,19 @@ export function interactPlaceableAt(
     return { changed: false, events: [] };
   }
 
-  if (placeable.id === 'chest') {
+  if (placeable.id === 'chest' || placeable.id === 'auto_collector') {
     return {
       changed: false,
       events: [],
       openChest: { zone: zone.id, x: targetX, y: targetY },
+    };
+  }
+
+  if (placeable.id === 'winter_brazier') {
+    return {
+      changed: false,
+      events: [],
+      toastKey: 'toasts.winterBrazierWarm',
     };
   }
 
@@ -401,6 +411,10 @@ export function interactPlaceableAt(
   return { changed: false, events: [] };
 }
 
+function isChestContainerId(id: string): boolean {
+  return id === 'chest' || id === 'auto_collector';
+}
+
 function getChestAt(
   world: WorldState,
   zoneId: ZoneId,
@@ -410,11 +424,54 @@ function getChestAt(
   const zone = world.zones[zoneId];
   if (!zone) return null;
   const tile = getTile(zone, x, y);
-  if (!tile?.placeable || tile.placeable.id !== 'chest') return null;
+  if (!tile?.placeable || !isChestContainerId(tile.placeable.id)) return null;
   if (!tile.placeable.inventory) {
     tile.placeable.inventory = [];
   }
   return { inventory: tile.placeable.inventory, placeable: tile.placeable };
+}
+
+function insertStackIntoContainer(
+  container: ItemStack[],
+  itemId: string,
+  count: number,
+  quality: Quality,
+  capacity = CHEST_CAPACITY,
+): number {
+  const safeCount = Math.max(0, Math.floor(count));
+  if (safeCount <= 0) return 0;
+
+  const def = getItemDef(itemId);
+  const stackable = def ? def.stackable : true;
+  const maxStack = stackable ? (def?.maxStack ?? 99) : 1;
+
+  let remaining = safeCount;
+  if (stackable) {
+    for (const existing of container) {
+      if (
+        existing.itemId === itemId &&
+        existing.quality === quality &&
+        existing.count < maxStack &&
+        remaining > 0
+      ) {
+        const delta = Math.min(maxStack - existing.count, remaining);
+        existing.count += delta;
+        remaining -= delta;
+      }
+    }
+  }
+
+  while (remaining > 0 && container.length < capacity) {
+    const delta = Math.min(maxStack, remaining);
+    container.push({
+      itemId,
+      count: delta,
+      quality,
+    });
+    remaining -= delta;
+  }
+
+  return safeCount - remaining;
 }
 
 export function depositToChest(
@@ -460,31 +517,12 @@ export function depositToChest(
     return { changed: false, events: [] };
   }
 
-  let remaining = removed.removed.count;
-  if (stackable) {
-    for (const existing of chest.inventory) {
-      if (
-        existing.itemId === removed.removed.itemId &&
-        existing.quality === removed.removed.quality &&
-        existing.count < maxStack &&
-        remaining > 0
-      ) {
-        const delta = Math.min(maxStack - existing.count, remaining);
-        existing.count += delta;
-        remaining -= delta;
-      }
-    }
-  }
-
-  while (remaining > 0 && chest.inventory.length < CHEST_CAPACITY) {
-    const delta = Math.min(maxStack, remaining);
-    chest.inventory.push({
-      itemId: removed.removed.itemId,
-      count: delta,
-      quality: removed.removed.quality,
-    });
-    remaining -= delta;
-  }
+  insertStackIntoContainer(
+    chest.inventory,
+    removed.removed.itemId,
+    removed.removed.count,
+    removed.removed.quality,
+  );
 
   return { changed: true, events: [] };
 }
@@ -534,12 +572,41 @@ export function setChestColorTag(
     return { changed: false, events: [] };
   }
   const chest = getChestAt(world, zoneId, x, y);
-  if (!chest?.placeable) {
+  if (!chest?.placeable || chest.placeable.id !== 'chest') {
     return { changed: false, events: [] };
   }
   chest.placeable.colorTag = colorTag;
   return { changed: true, events: [] };
 }
+
+const CARDINAL_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+
+const QUALITY_SPRINKLER_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+
+const GLIMMER_SPRINKLER_OFFSETS: ReadonlyArray<readonly [number, number]> = (() => {
+  const offsets: Array<readonly [number, number]> = [];
+  for (let dy = -2; dy <= 2; dy += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
+      if (dx === 0 && dy === 0) continue;
+      offsets.push([dx, dy]);
+    }
+  }
+  return offsets;
+})();
 
 export function applyMorningSprinklers(world: WorldState): void {
   for (const zone of Object.values(world.zones)) {
@@ -548,29 +615,19 @@ export function applyMorningSprinklers(world: WorldState): void {
       for (let x = 0; x < zone.width; x += 1) {
         const tile = getTile(zone, x, y);
         const id = tile?.placeable?.id;
-        if (id !== 'sprinkler_basic' && id !== 'sprinkler_quality') {
-          continue;
-        }
         const offsets =
           id === 'sprinkler_basic'
-            ? [
-                [0, -1],
-                [1, 0],
-                [0, 1],
-                [-1, 0],
-              ]
-            : [
-                [-1, -1],
-                [0, -1],
-                [1, -1],
-                [-1, 0],
-                [1, 0],
-                [-1, 1],
-                [0, 1],
-                [1, 1],
-              ];
+            ? CARDINAL_OFFSETS
+            : id === 'sprinkler_quality'
+              ? QUALITY_SPRINKLER_OFFSETS
+              : id === 'sprinkler_glimmer'
+                ? GLIMMER_SPRINKLER_OFFSETS
+                : null;
+        if (!offsets) {
+          continue;
+        }
         for (const [dx, dy] of offsets) {
-          const neighbor = getTile(zone, x + dx!, y + dy!);
+          const neighbor = getTile(zone, x + dx, y + dy);
           if (neighbor?.tilled) {
             neighbor.watered = true;
           }
@@ -578,6 +635,59 @@ export function applyMorningSprinklers(world: WorldState): void {
       }
     }
   }
+}
+
+export function runAutoCollectorsDaily(world: WorldState): SimEvent[] {
+  const homestead = world.zones.homestead;
+  const collectors: ItemStack[][] = [];
+
+  for (let y = 0; y < homestead.height; y += 1) {
+    for (let x = 0; x < homestead.width; x += 1) {
+      const placeable = getTile(homestead, x, y)?.placeable;
+      if (placeable?.id === 'auto_collector') {
+        if (!placeable.inventory) {
+          placeable.inventory = [];
+        }
+        collectors.push(placeable.inventory);
+      }
+    }
+  }
+
+  if (collectors.length === 0) {
+    return [];
+  }
+
+  let totalCollected = 0;
+
+  const gatherStacks = (source: ItemStack[]): ItemStack[] => {
+    const leftover: ItemStack[] = [];
+    for (const stack of source) {
+      let remaining = stack.count;
+      for (const inv of collectors) {
+        if (remaining <= 0) break;
+        const moved = insertStackIntoContainer(inv, stack.itemId, remaining, stack.quality);
+        remaining -= moved;
+        totalCollected += moved;
+      }
+      if (remaining > 0) {
+        leftover.push({
+          itemId: stack.itemId,
+          count: remaining,
+          quality: stack.quality,
+        });
+      }
+    }
+    return leftover;
+  };
+
+  world.coop.nestEggs = gatherStacks(world.coop.nestEggs);
+  world.barn.collectedGoods = gatherStacks(world.barn.collectedGoods);
+
+  if (totalCollected <= 0) {
+    return [];
+  }
+
+  return [{ type: 'AUTO_COLLECTED', itemCount: totalCollected }];
 }
 
 export function isPlayerOnSpeedPath(world: WorldState): boolean {

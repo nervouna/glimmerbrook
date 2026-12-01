@@ -20,6 +20,8 @@ export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 export type SimEvent =
   | { type: 'TILE_TILLED'; zone: ZoneId; x: number; y: number }
   | { type: 'TILE_UNTILLED'; zone: ZoneId; x: number; y: number }
+  | { type: 'TILE_FERTILIZED'; zone: ZoneId; x: number; y: number }
+  | { type: 'AUTO_COLLECTED'; itemCount: number }
   | { type: 'CROP_PLANTED'; zone: ZoneId; x: number; y: number; cropId: string }
   | { type: 'CROP_WATERED'; zone: ZoneId; x: number; y: number }
   | {

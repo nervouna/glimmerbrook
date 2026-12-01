@@ -144,8 +144,8 @@ function buildObtainableItemSet(): Set<string> {
 }
 
 describe('economy, recipe, and obtainability integrity', () => {
-  it('ensures all 14 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
-    expect(CRAFTING_RECIPES).toHaveLength(14);
+  it('ensures all 18 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
+    expect(CRAFTING_RECIPES).toHaveLength(18);
     const obtainable = buildObtainableItemSet();
 
     for (const npc of NPC_LIST) {
@@ -273,16 +273,18 @@ describe('economy, recipe, and obtainability integrity', () => {
 });
 
 describe('crafting, machines, sprinklers, chests, and pickaxe pickup', () => {
-  it('crafts all 14 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
+  it('crafts all 18 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
     const world = createInitialWorldState(1024);
     addItemToInventory(world.player.inventory, 'wood', 99, 0);
     addItemToInventory(world.player.inventory, 'wood', 99, 0);
-    addItemToInventory(world.player.inventory, 'hardwood', 10, 0);
+    addItemToInventory(world.player.inventory, 'hardwood', 30, 0);
     addItemToInventory(world.player.inventory, 'stone', 99, 0);
-    addItemToInventory(world.player.inventory, 'coal', 40, 0);
+    addItemToInventory(world.player.inventory, 'coal', 50, 0);
     addItemToInventory(world.player.inventory, 'copper_bar', 20, 0);
-    addItemToInventory(world.player.inventory, 'gold_bar', 10, 0);
-    addItemToInventory(world.player.inventory, 'fiber', 20, 0);
+    addItemToInventory(world.player.inventory, 'gold_bar', 15, 0);
+    addItemToInventory(world.player.inventory, 'glimmer_bar', 10, 0);
+    addItemToInventory(world.player.inventory, 'quartz_crystal', 5, 0);
+    addItemToInventory(world.player.inventory, 'fiber', 30, 0);
 
     for (const recipe of CRAFTING_RECIPES) {
       const crafted = craftRecipe(world, recipe.id);

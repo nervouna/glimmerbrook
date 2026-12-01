@@ -36,7 +36,8 @@ export type QAPresetName =
   | 'photo_mode_preview'
   | 'kitchen_preview'
   | 'cavern_strata'
-  | 'ranch_barn_showcase';
+  | 'ranch_barn_showcase'
+  | 'winter_automation';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -426,6 +427,18 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 9.5, z: 21.5 },
     paused: true,
     restorationStage: 2,
+  },
+  winter_automation: {
+    name: 'winter_automation',
+    season: 'winter',
+    day: 8,
+    minuteOfDay: 1050,
+    weather: 'rainy',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 11.5, z: 16.5 },
+    paused: true,
+    restorationStage: 3,
   },
 };
 

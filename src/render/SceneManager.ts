@@ -546,6 +546,7 @@ export class SceneManager {
           break;
         case 'TILE_TILLED':
         case 'TILE_UNTILLED':
+        case 'TILE_FERTILIZED':
         case 'CROP_PLANTED':
         case 'CROP_WITHERED':
           cropsDirty = true;
