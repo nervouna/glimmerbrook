@@ -1,0 +1,540 @@
+import { INVENTORY_SIZE } from './inventory';
+import type {
+  ItemStack,
+  ObstacleKind,
+  Quality,
+  SaveData,
+  Season,
+  TileGround,
+  TileState,
+  ToolTier,
+  Weather,
+  WorldState,
+  ZoneId,
+  ZoneState,
+} from './state';
+import { DAYS_PER_SEASON, MINUTES_PER_DAY, SEASON_ORDER } from './time';
+
+export const SAVE_SCHEMA_VERSION = 1;
+
+export type SaveValidationErrorCode =
+  | 'INVALID_JSON'
+  | 'INVALID_SCHEMA'
+  | 'UNSUPPORTED_VERSION'
+  | 'CORRUPT_WORLD';
+
+export class SaveValidationError extends Error {
+  readonly code: SaveValidationErrorCode;
+
+  constructor(code: SaveValidationErrorCode, message: string) {
+    super(message);
+    this.name = 'SaveValidationError';
+    this.code = code;
+  }
+}
+
+const VALID_GROUNDS = new Set<TileGround>(['grass', 'dirt', 'stone', 'water', 'wood', 'bridge']);
+const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
+const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
+const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
+const VALID_OBSTACLES = new Set<ObstacleKind>([
+  'weed',
+  'twig',
+  'stone',
+  'coal_rock',
+  'tree',
+  'hardwood',
+  'copper_ore',
+  'gold_ore',
+]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertFiniteNumber(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Expected finite number for ${label}`);
+  }
+  return value;
+}
+
+function assertIntInRange(value: unknown, min: number, max: number, label: string): number {
+  const num = assertFiniteNumber(value, label);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    throw new SaveValidationError(
+      'CORRUPT_WORLD',
+      `Expected integer in [${min}, ${max}] for ${label}, got ${num}`,
+    );
+  }
+  return num;
+}
+
+function assertBoolean(value: unknown, label: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new SaveValidationError('CORRUPT_WORLD', `Expected boolean for ${label}`);
+  }
+  return value;
+}
+
+function assertNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Expected non-empty string for ${label}`);
+  }
+  return value;
+}
+
+function validateQuality(value: unknown, label: string): Quality {
+  if (value !== 0 && value !== 1) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid quality at ${label}`);
+  }
+  return value;
+}
+
+function validateToolTier(value: unknown, label: string): ToolTier {
+  if (value !== 0 && value !== 1 && value !== 2) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid tool tier at ${label}`);
+  }
+  return value;
+}
+
+function validateItemStack(raw: unknown, label: string): ItemStack {
+  if (!isPlainObject(raw)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid ItemStack at ${label}`);
+  }
+  const itemId = assertNonEmptyString(raw.itemId, `${label}.itemId`);
+  const count = assertIntInRange(raw.count, 1, 9999, `${label}.count`);
+  const quality = validateQuality(raw.quality, `${label}.quality`);
+  return { itemId, count, quality };
+}
+
+function validateTileState(raw: unknown, label: string): TileState {
+  if (!isPlainObject(raw)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid TileState at ${label}`);
+  }
+  if (typeof raw.ground !== 'string' || !VALID_GROUNDS.has(raw.ground as TileGround)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid ground at ${label}`);
+  }
+  const elevation = assertFiniteNumber(raw.elevation, `${label}.elevation`);
+  const tilled = assertBoolean(raw.tilled, `${label}.tilled`);
+  const watered = assertBoolean(raw.watered, `${label}.watered`);
+
+  const tile: TileState = {
+    ground: raw.ground as TileGround,
+    elevation,
+    tilled,
+    watered,
+  };
+
+  if (raw.waterDepth !== undefined) {
+    tile.waterDepth = assertFiniteNumber(raw.waterDepth, `${label}.waterDepth`);
+  }
+
+  if (raw.crop !== undefined) {
+    if (!isPlainObject(raw.crop)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid crop at ${label}`);
+    }
+    tile.crop = {
+      id: assertNonEmptyString(raw.crop.id, `${label}.crop.id`),
+      growthDays: assertIntInRange(raw.crop.growthDays, 0, 1000, `${label}.crop.growthDays`),
+      harvestable: assertBoolean(raw.crop.harvestable, `${label}.crop.harvestable`),
+      regrowCountdown: assertIntInRange(
+        raw.crop.regrowCountdown,
+        0,
+        1000,
+        `${label}.crop.regrowCountdown`,
+      ),
+      ...(raw.crop.withered !== undefined
+        ? { withered: assertBoolean(raw.crop.withered, `${label}.crop.withered`) }
+        : {}),
+    };
+  }
+
+  if (raw.obstacle !== undefined) {
+    if (
+      !isPlainObject(raw.obstacle) ||
+      typeof raw.obstacle.kind !== 'string' ||
+      !VALID_OBSTACLES.has(raw.obstacle.kind as ObstacleKind)
+    ) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid obstacle at ${label}`);
+    }
+    tile.obstacle = {
+      kind: raw.obstacle.kind as ObstacleKind,
+      hp: assertIntInRange(raw.obstacle.hp, 1, 1000, `${label}.obstacle.hp`),
+    };
+  }
+
+  if (raw.placeable !== undefined) {
+    if (!isPlainObject(raw.placeable)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid placeable at ${label}`);
+    }
+    tile.placeable = {
+      id: assertNonEmptyString(raw.placeable.id, `${label}.placeable.id`),
+      ...(typeof raw.placeable.colorTag === 'string'
+        ? { colorTag: raw.placeable.colorTag }
+        : {}),
+    };
+    if (raw.placeable.processing !== undefined) {
+      if (!isPlainObject(raw.placeable.processing)) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid processing at ${label}`);
+      }
+      tile.placeable.processing = {
+        inputItemId: assertNonEmptyString(
+          raw.placeable.processing.inputItemId,
+          `${label}.placeable.processing.inputItemId`,
+        ),
+        inputQuality: validateQuality(
+          raw.placeable.processing.inputQuality,
+          `${label}.placeable.processing.inputQuality`,
+        ),
+        outputItemId: assertNonEmptyString(
+          raw.placeable.processing.outputItemId,
+          `${label}.placeable.processing.outputItemId`,
+        ),
+        outputCount: assertIntInRange(
+          raw.placeable.processing.outputCount,
+          1,
+          999,
+          `${label}.placeable.processing.outputCount`,
+        ),
+        readyAtTotalMinutes: assertFiniteNumber(
+          raw.placeable.processing.readyAtTotalMinutes,
+          `${label}.placeable.processing.readyAtTotalMinutes`,
+        ),
+      };
+    }
+    if (raw.placeable.inventory !== undefined) {
+      if (!Array.isArray(raw.placeable.inventory)) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid placeable inventory at ${label}`);
+      }
+      tile.placeable.inventory = raw.placeable.inventory.map((entry, idx) =>
+        validateItemStack(entry, `${label}.placeable.inventory[${idx}]`),
+      );
+    }
+  }
+
+  return tile;
+}
+
+function validateZoneState(raw: unknown, expectedId: ZoneId): ZoneState {
+  if (!isPlainObject(raw)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Missing or invalid zone ${expectedId}`);
+  }
+  if (raw.id !== expectedId) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Zone id mismatch for ${expectedId}`);
+  }
+  const width = assertIntInRange(raw.width, 1, 256, `zones.${expectedId}.width`);
+  const height = assertIntInRange(raw.height, 1, 256, `zones.${expectedId}.height`);
+  if (!Array.isArray(raw.tiles) || raw.tiles.length !== width * height) {
+    throw new SaveValidationError(
+      'CORRUPT_WORLD',
+      `zones.${expectedId}.tiles must have length ${width * height}`,
+    );
+  }
+  if (!Array.isArray(raw.props) || !Array.isArray(raw.portals)) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Invalid props or portals in ${expectedId}`);
+  }
+
+  return {
+    id: expectedId,
+    width,
+    height,
+    tiles: raw.tiles.map((t, idx) => validateTileState(t, `zones.${expectedId}.tiles[${idx}]`)),
+    props: (raw.props as ZoneState['props']).map((p) => ({ ...p })),
+    portals: (raw.portals as ZoneState['portals']).map((p) => ({ ...p })),
+  };
+}
+
+function validateWorldState(raw: unknown): WorldState {
+  if (!isPlainObject(raw)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Save world must be an object');
+  }
+
+  const seed = assertFiniteNumber(raw.seed, 'world.seed');
+
+  if (!isPlainObject(raw.calendar)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Missing world.calendar');
+  }
+  const year = assertIntInRange(raw.calendar.year, 1, 9999, 'calendar.year');
+  const season = raw.calendar.season;
+  if (typeof season !== 'string' || !SEASON_ORDER.includes(season as Season)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid calendar.season');
+  }
+  const day = assertIntInRange(raw.calendar.day, 1, DAYS_PER_SEASON, 'calendar.day');
+  const minuteOfDay = assertFiniteNumber(raw.calendar.minuteOfDay, 'calendar.minuteOfDay');
+  if (minuteOfDay < 0 || minuteOfDay > MINUTES_PER_DAY) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'calendar.minuteOfDay out of bounds');
+  }
+  const totalDay = assertIntInRange(raw.calendar.totalDay, 1, 1000000, 'calendar.totalDay');
+  const totalMinutes = assertFiniteNumber(raw.calendar.totalMinutes, 'calendar.totalMinutes');
+  if (totalMinutes < 0) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'calendar.totalMinutes must be >= 0');
+  }
+
+  if (typeof raw.weather !== 'string' || !VALID_WEATHERS.has(raw.weather as Weather)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid weather');
+  }
+  if (
+    typeof raw.tomorrowWeather !== 'string' ||
+    !VALID_WEATHERS.has(raw.tomorrowWeather as Weather)
+  ) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid tomorrowWeather');
+  }
+
+  if (typeof raw.activeZone !== 'string' || !VALID_ZONES.has(raw.activeZone as ZoneId)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid activeZone');
+  }
+  const activeZoneId = raw.activeZone as ZoneId;
+
+  if (!isPlainObject(raw.zones) || !raw.zones.homestead) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Missing zones.homestead');
+  }
+
+  const zones: WorldState['zones'] = {
+    homestead: validateZoneState(raw.zones.homestead, 'homestead'),
+  };
+  for (const zoneId of VALID_ZONES) {
+    if (zoneId !== 'homestead' && raw.zones[zoneId] !== undefined) {
+      zones[zoneId] = validateZoneState(raw.zones[zoneId], zoneId);
+    }
+  }
+
+  const activeZoneState = zones[activeZoneId];
+  if (!activeZoneState) {
+    throw new SaveValidationError('CORRUPT_WORLD', `Active zone ${activeZoneId} missing from zones`);
+  }
+
+  if (!isPlainObject(raw.player)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Missing world.player');
+  }
+  const px = assertIntInRange(raw.player.x, 0, activeZoneState.width - 1, 'player.x');
+  const py = assertIntInRange(raw.player.y, 0, activeZoneState.height - 1, 'player.y');
+  let subX: number | undefined;
+  let subY: number | undefined;
+  if (raw.player.subX !== undefined) {
+    subX = assertFiniteNumber(raw.player.subX, 'player.subX');
+    if (subX < 0 || subX > activeZoneState.width) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'player.subX out of bounds');
+    }
+  }
+  if (raw.player.subY !== undefined) {
+    subY = assertFiniteNumber(raw.player.subY, 'player.subY');
+    if (subY < 0 || subY > activeZoneState.height) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'player.subY out of bounds');
+    }
+  }
+  if (typeof raw.player.facing !== 'string' || !VALID_DIRECTIONS.has(raw.player.facing)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid player.facing');
+  }
+  const maxStamina = assertIntInRange(raw.player.maxStamina, 1, 10000, 'player.maxStamina');
+  const stamina = assertFiniteNumber(raw.player.stamina, 'player.stamina');
+  if (stamina < 0 || stamina > maxStamina) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'player.stamina out of bounds');
+  }
+  const gold = assertIntInRange(raw.player.gold, 0, 1000000000, 'player.gold');
+  const selectedSlot = assertIntInRange(
+    raw.player.selectedSlot,
+    0,
+    INVENTORY_SIZE - 1,
+    'player.selectedSlot',
+  );
+
+  if (!Array.isArray(raw.player.inventory) || raw.player.inventory.length !== INVENTORY_SIZE) {
+    throw new SaveValidationError(
+      'CORRUPT_WORLD',
+      `player.inventory must have length ${INVENTORY_SIZE}`,
+    );
+  }
+  const inventory = raw.player.inventory.map((entry, idx) =>
+    entry === null ? null : validateItemStack(entry, `player.inventory[${idx}]`),
+  );
+
+  if (!isPlainObject(raw.player.toolTiers)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Missing player.toolTiers');
+  }
+  const toolTiers = {
+    hoe: validateToolTier(raw.player.toolTiers.hoe, 'toolTiers.hoe'),
+    wateringCan: validateToolTier(raw.player.toolTiers.wateringCan, 'toolTiers.wateringCan'),
+    axe: validateToolTier(raw.player.toolTiers.axe, 'toolTiers.axe'),
+    pickaxe: validateToolTier(raw.player.toolTiers.pickaxe, 'toolTiers.pickaxe'),
+    fishingRod: validateToolTier(raw.player.toolTiers.fishingRod, 'toolTiers.fishingRod'),
+  };
+
+  const wateringCanMax = assertIntInRange(
+    raw.player.wateringCanMax,
+    1,
+    1000,
+    'player.wateringCanMax',
+  );
+  const wateringCanWater = assertIntInRange(
+    raw.player.wateringCanWater,
+    0,
+    wateringCanMax,
+    'player.wateringCanWater',
+  );
+
+  const restorationStage = assertIntInRange(raw.restorationStage, 0, 4, 'restorationStage');
+  if (!Array.isArray(raw.discoveredItems) || !raw.discoveredItems.every((s) => typeof s === 'string')) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid discoveredItems');
+  }
+  if (!Array.isArray(raw.shippingBin)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid shippingBin');
+  }
+  const shippingBin = raw.shippingBin.map((entry, idx) =>
+    validateItemStack(entry, `shippingBin[${idx}]`),
+  );
+
+  const objectiveStep = assertIntInRange(raw.objectiveStep, 0, 100, 'objectiveStep');
+  const objectiveDismissed = assertBoolean(raw.objectiveDismissed, 'objectiveDismissed');
+
+  if (!Array.isArray(raw.worldDrops)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid worldDrops');
+  }
+  const worldDrops = raw.worldDrops.map((entry, idx) => {
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid worldDrop[${idx}]`);
+    }
+    if (typeof entry.zone !== 'string' || !VALID_ZONES.has(entry.zone as ZoneId)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid worldDrop[${idx}].zone`);
+    }
+    return {
+      id: assertNonEmptyString(entry.id, `worldDrops[${idx}].id`),
+      zone: entry.zone as ZoneId,
+      x: assertFiniteNumber(entry.x, `worldDrops[${idx}].x`),
+      y: assertFiniteNumber(entry.y, `worldDrops[${idx}].y`),
+      itemId: assertNonEmptyString(entry.itemId, `worldDrops[${idx}].itemId`),
+      count: assertIntInRange(entry.count, 1, 9999, `worldDrops[${idx}].count`),
+      quality: validateQuality(entry.quality, `worldDrops[${idx}].quality`),
+    };
+  });
+
+  const world: WorldState = {
+    seed,
+    calendar: {
+      year,
+      season: season as Season,
+      day,
+      minuteOfDay,
+      totalDay,
+      totalMinutes,
+    },
+    weather: raw.weather as Weather,
+    tomorrowWeather: raw.tomorrowWeather as Weather,
+    activeZone: activeZoneId,
+    zones,
+    player: {
+      x: px,
+      y: py,
+      ...(subX !== undefined ? { subX } : {}),
+      ...(subY !== undefined ? { subY } : {}),
+      facing: raw.player.facing as WorldState['player']['facing'],
+      stamina,
+      maxStamina,
+      gold,
+      selectedSlot,
+      inventory,
+      toolTiers,
+      wateringCanWater,
+      wateringCanMax,
+    },
+    restorationStage,
+    discoveredItems: [...(raw.discoveredItems as string[])],
+    shippingBin,
+    objectiveStep,
+    objectiveDismissed,
+    worldDrops,
+  };
+
+  if (raw.morningNoteKey !== undefined) {
+    world.morningNoteKey = assertNonEmptyString(raw.morningNoteKey, 'morningNoteKey');
+  }
+
+  if (raw.lastDaySummary !== undefined) {
+    if (!isPlainObject(raw.lastDaySummary) || !Array.isArray(raw.lastDaySummary.items)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid lastDaySummary');
+    }
+    world.lastDaySummary = {
+      totalDay: assertIntInRange(raw.lastDaySummary.totalDay, 1, 1000000, 'lastDaySummary.totalDay'),
+      totalGold: assertIntInRange(raw.lastDaySummary.totalGold, 0, 1000000000, 'lastDaySummary.totalGold'),
+      items: raw.lastDaySummary.items.map((line, idx) => {
+        if (!isPlainObject(line)) {
+          throw new SaveValidationError('CORRUPT_WORLD', `Invalid lastDaySummary.items[${idx}]`);
+        }
+        return {
+          itemId: assertNonEmptyString(line.itemId, `lastDaySummary.items[${idx}].itemId`),
+          quality: validateQuality(line.quality, `lastDaySummary.items[${idx}].quality`),
+          count: assertIntInRange(line.count, 1, 999999, `lastDaySummary.items[${idx}].count`),
+          unitPrice: assertIntInRange(
+            line.unitPrice,
+            0,
+            1000000,
+            `lastDaySummary.items[${idx}].unitPrice`,
+          ),
+          totalPrice: assertIntInRange(
+            line.totalPrice,
+            0,
+            1000000000,
+            `lastDaySummary.items[${idx}].totalPrice`,
+          ),
+        };
+      }),
+    };
+  }
+
+  return world;
+}
+
+export function migrateSaveData(raw: unknown): SaveData {
+  if (!isPlainObject(raw)) {
+    throw new SaveValidationError('INVALID_SCHEMA', 'Save payload must be a JSON object');
+  }
+  if (typeof raw.schemaVersion !== 'number' || !Number.isInteger(raw.schemaVersion)) {
+    throw new SaveValidationError('INVALID_SCHEMA', 'Missing integer schemaVersion');
+  }
+  if (raw.schemaVersion < 1 || raw.schemaVersion > SAVE_SCHEMA_VERSION) {
+    throw new SaveValidationError(
+      'UNSUPPORTED_VERSION',
+      `Unsupported save schemaVersion: ${raw.schemaVersion}`,
+    );
+  }
+
+  const savedAtIso = assertNonEmptyString(raw.savedAtIso, 'savedAtIso');
+  if (typeof raw.slotName !== 'string') {
+    throw new SaveValidationError('INVALID_SCHEMA', 'Missing slotName');
+  }
+
+  const world = validateWorldState(raw.world);
+  return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    savedAtIso,
+    slotName: raw.slotName,
+    world,
+  };
+}
+
+export function serializeSave(
+  world: WorldState,
+  slotName: string,
+  savedAtIso = new Date().toISOString(),
+): string {
+  const payload: SaveData = {
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    savedAtIso,
+    slotName,
+    world,
+  };
+  return JSON.stringify(payload);
+}
+
+export function deserializeSave(rawJson: string): SaveData {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (err) {
+    throw new SaveValidationError(
+      'INVALID_JSON',
+      err instanceof Error ? err.message : 'Invalid save JSON',
+    );
+  }
+  return migrateSaveData(parsed);
+}

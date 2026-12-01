@@ -35,9 +35,13 @@ export interface Dictionary {
     stroll: string;
     paused: string;
     langToggle: string;
+    waterCan: string;
+    starQuality: string;
   };
   landmarks: {
     farmhouse: string;
+    farmhouseDoor: string;
+    farmhouseExit: string;
     shippingBin: string;
     workbench: string;
     stoneWell: string;
@@ -46,6 +50,127 @@ export interface Dictionary {
     brokenBridge: string;
     northExit: string;
     eastExit: string;
+  };
+  farmhouse: {
+    bed: string;
+    bedPrompt: string;
+    fireplace: string;
+    trophyShelf: string;
+    desk: string;
+    sleepConfirm: string;
+    sleepCancel: string;
+  };
+  crops: {
+    turnip: string;
+    potato: string;
+    tulip: string;
+    strawberry: string;
+    sunburst_melon: string;
+    blueberry: string;
+    sweet_corn: string;
+    golden_wheat: string;
+    sweet_yam: string;
+    cranberry: string;
+    golden_pumpkin: string;
+    frost_radish: string;
+    snowdrop_herb: string;
+    starlight_root: string;
+  };
+  seeds: {
+    turnip: string;
+    potato: string;
+    tulip: string;
+    strawberry: string;
+    sunburst_melon: string;
+    blueberry: string;
+    sweet_corn: string;
+    golden_wheat: string;
+    sweet_yam: string;
+    cranberry: string;
+    golden_pumpkin: string;
+    frost_radish: string;
+    snowdrop_herb: string;
+    starlight_root: string;
+  };
+  tools: {
+    hoe: string;
+    watering_can: string;
+    axe: string;
+    pickaxe: string;
+    sickle: string;
+    fishing_rod: string;
+  };
+  resources: {
+    wood: string;
+    hardwood: string;
+    stone: string;
+    coal: string;
+    copper_ore: string;
+    gold_ore: string;
+    copper_bar: string;
+    gold_bar: string;
+    fiber: string;
+  };
+  shipping: {
+    title: string;
+    emptyBin: string;
+    itemHeader: string;
+    qtyHeader: string;
+    totalHeader: string;
+    totalEarned: string;
+    continueBtn: string;
+    shippedToast: string;
+  };
+  pause: {
+    title: string;
+    resume: string;
+    saveNow: string;
+    loadSlot: string;
+    slotLabel: string;
+    autosaveSlot: string;
+    emptySlot: string;
+    savedSuccess: string;
+    loadedSuccess: string;
+    exportJson: string;
+    importJson: string;
+    masterVolume: string;
+    musicVolume: string;
+    sfxVolume: string;
+  };
+  objectives: {
+    title: string;
+    stepTill: string;
+    stepPlant: string;
+    stepWater: string;
+    stepSleep: string;
+    completed: string;
+    dismiss: string;
+  };
+  notes: {
+    orenTitle: string;
+    orenPassOut: string;
+    orenWelcome: string;
+  };
+  weathervane: {
+    title: string;
+    tomorrowLabel: string;
+    sunnyForecast: string;
+    breezyForecast: string;
+    rainyForecast: string;
+    snowfallForecast: string;
+  };
+  toasts: {
+    outOfReach: string;
+    wrongSeason: string;
+    needTilledSoil: string;
+    wateringCanEmpty: string;
+    needCopperAxe: string;
+    cannotEat: string;
+    cannotShip: string;
+    cannotPlantHere: string;
+    cannotUseIndoors: string;
+    useNearWater: string;
+    bridgeBroken: string;
   };
 }
 
@@ -86,9 +211,13 @@ export const zh: Dictionary = {
     stroll: '漫步',
     paused: '已暂停',
     langToggle: '中文 / EN',
+    waterCan: '水量',
+    starQuality: '星级',
   },
   landmarks: {
     farmhouse: '温馨农舍',
+    farmhouseDoor: '进入农舍',
+    farmhouseExit: '离开农舍',
     shippingBin: '出货箱',
     workbench: '木工台',
     stoneWell: '石砌水井',
@@ -97,5 +226,126 @@ export const zh: Dictionary = {
     brokenBridge: '断石桥',
     northExit: '通往溪畔广场',
     eastExit: '通往微风河岸',
+  },
+  farmhouse: {
+    bed: '木床',
+    bedPrompt: '休息并结束今天',
+    fireplace: '暖炉',
+    trophyShelf: '溪谷纪念架',
+    desk: '气象年历桌',
+    sleepConfirm: '睡到明天清晨',
+    sleepCancel: '再待一会儿',
+  },
+  crops: {
+    turnip: '白萝卜',
+    potato: '土豆',
+    tulip: '郁金香',
+    strawberry: '草莓',
+    sunburst_melon: '日光甜瓜',
+    blueberry: '蓝莓',
+    sweet_corn: '甜玉米',
+    golden_wheat: '金麦',
+    sweet_yam: '红薯',
+    cranberry: '蔓越莓',
+    golden_pumpkin: '金南瓜',
+    frost_radish: '霜雪萝卜',
+    snowdrop_herb: '雪铃草',
+    starlight_root: '星光根',
+  },
+  seeds: {
+    turnip: '白萝卜种子',
+    potato: '土豆种子',
+    tulip: '郁金香球茎',
+    strawberry: '草莓种子',
+    sunburst_melon: '日光甜瓜种子',
+    blueberry: '蓝莓种子',
+    sweet_corn: '甜玉米种子',
+    golden_wheat: '金麦种子',
+    sweet_yam: '红薯种子',
+    cranberry: '蔓越莓种子',
+    golden_pumpkin: '金南瓜种子',
+    frost_radish: '霜雪萝卜种子',
+    snowdrop_herb: '雪铃草种子',
+    starlight_root: '星光根种子',
+  },
+  tools: {
+    hoe: '锄头',
+    watering_can: '洒水壶',
+    axe: '斧头',
+    pickaxe: '十字镐',
+    sickle: '镰刀',
+    fishing_rod: '钓竿',
+  },
+  resources: {
+    wood: '木材',
+    hardwood: '硬木',
+    stone: '石料',
+    coal: '煤炭',
+    copper_ore: '铜矿石',
+    gold_ore: '金矿石',
+    copper_bar: '铜锭',
+    gold_bar: '金锭',
+    fiber: '纤维',
+  },
+  shipping: {
+    title: '今日农庄出货清单',
+    emptyBin: '昨晚没有寄出农作物',
+    itemHeader: '物品',
+    qtyHeader: '数量',
+    totalHeader: '金额',
+    totalEarned: '总计收入',
+    continueBtn: '迎接新的一天',
+    shippedToast: '已放入出货箱',
+  },
+  pause: {
+    title: '系统菜单',
+    resume: '继续游戏',
+    saveNow: '立即存档',
+    loadSlot: '读取存档',
+    slotLabel: '存档槽 {slot}',
+    autosaveSlot: '清晨自动存档',
+    emptySlot: '空存档位',
+    savedSuccess: '进度已保存',
+    loadedSuccess: '进度已读取',
+    exportJson: '导出 JSON 备份',
+    importJson: '导入 JSON 备份',
+    masterVolume: '主音量',
+    musicVolume: '音乐音量',
+    sfxVolume: '音效音量',
+  },
+  objectives: {
+    title: '农庄初日指引',
+    stepTill: '用锄头开垦一片土地',
+    stepPlant: '播下白萝卜种子',
+    stepWater: '用洒水壶浇透作物',
+    stepSleep: '回到农舍木床休息',
+    completed: '农庄步入正轨啦',
+    dismiss: '收起',
+  },
+  notes: {
+    orenTitle: '奥伦爷爷的字条',
+    orenPassOut: '昨晚见你在田边累得睡着了，我顺道把你送回屋里休息。别太勉强自己，先吃点东西再下地吧。',
+    orenWelcome: '欢迎来到微光溪谷！桌上留了十粒白萝卜种子和全套农具，趁着春光正好，先开垦一小块田地吧。',
+  },
+  weathervane: {
+    title: '屋顶风向标预报',
+    tomorrowLabel: '明日天气',
+    sunnyForecast: '明天阳光明媚，适合下地干活与户外散步。',
+    breezyForecast: '明天微风轻拂，花瓣与树叶会随风飘落。',
+    rainyForecast: '明天将有细雨滋润溪谷，露天的耕地会自动浇水。',
+    snowfallForecast: '明天将飘起轻雪，记得在壁炉旁暖暖身子。',
+  },
+  toasts: {
+    outOfReach: '距离太远，够不到那里',
+    wrongSeason: '这颗种子不适合当前季节',
+    needTilledSoil: '需要先用锄头翻耕土地',
+    wateringCanEmpty: '洒水壶没水了，去池塘或水井装水吧',
+    needCopperAxe: '需要铜斧头才能砍伐硬木',
+    cannotEat: '这个物品无法直接食用',
+    cannotShip: '工具不能放入出货箱',
+    cannotPlantHere: '室内无法播种作物',
+    cannotUseIndoors: '这件工具无法在室内使用',
+    useNearWater: '请靠近池塘或河岸再抛竿',
+    bridgeBroken: '南侧石桥尚未修好，暂无法通行',
   },
 };

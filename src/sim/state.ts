@@ -18,6 +18,7 @@ export interface CropState {
   growthDays: number;
   harvestable: boolean;
   regrowCountdown: number;
+  withered?: boolean;
 }
 
 export type ObstacleKind =
@@ -72,7 +73,12 @@ export type ZoneLayoutPropKind =
   | 'lantern_post'
   | 'cedar_fence'
   | 'flower_cluster'
-  | 'tree_groves';
+  | 'tree_groves'
+  | 'farmhouse_bed'
+  | 'farmhouse_fireplace'
+  | 'farmhouse_trophy_shelf'
+  | 'farmhouse_desk'
+  | 'interior_wall';
 
 export interface ZoneLayoutProp {
   id: string;
@@ -130,6 +136,8 @@ export interface ToolTiers {
 export interface PlayerState {
   x: number;
   y: number;
+  subX?: number;
+  subY?: number;
   facing: Direction;
   stamina: number;
   maxStamina: number;
@@ -150,6 +158,30 @@ export interface CalendarState {
   totalMinutes: number;
 }
 
+export interface ShippingLineItem {
+  itemId: string;
+  quality: Quality;
+  count: number;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+export interface ShippingSummary {
+  totalDay: number;
+  items: ShippingLineItem[];
+  totalGold: number;
+}
+
+export interface WorldDrop {
+  id: string;
+  zone: ZoneId;
+  x: number;
+  y: number;
+  itemId: string;
+  count: number;
+  quality: Quality;
+}
+
 export interface WorldState {
   seed: number;
   calendar: CalendarState;
@@ -160,6 +192,12 @@ export interface WorldState {
   player: PlayerState;
   restorationStage: number;
   discoveredItems: string[];
+  shippingBin: ItemStack[];
+  lastDaySummary?: ShippingSummary;
+  morningNoteKey?: string;
+  objectiveStep: number;
+  objectiveDismissed: boolean;
+  worldDrops: WorldDrop[];
 }
 
 export interface SaveData {

@@ -254,6 +254,17 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
 
   const portals: ZonePortal[] = [
     {
+      id: 'portal_homestead_to_farmhouse',
+      x: 17,
+      y: 6,
+      width: 2,
+      height: 1,
+      targetZone: 'farmhouse',
+      targetX: 5,
+      targetY: 8,
+      labelKey: 'landmarks.farmhouseDoor',
+    },
+    {
       id: 'portal_homestead_to_square',
       x: 23,
       y: 0,

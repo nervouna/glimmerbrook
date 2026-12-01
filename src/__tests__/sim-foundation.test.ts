@@ -221,7 +221,7 @@ describe('Glimmer Homestead 36x32 grid & initial world state', () => {
     expect(isWalkable(homestead, world.player.x, world.player.y)).toBe(true);
   });
 
-  it('contains pond depth gradient, elevated NW bluff, key landmarks, and 3 exits', () => {
+  it('contains pond depth gradient, elevated NW bluff, key landmarks, and 4 portals (3 exits + farmhouse)', () => {
     const world = createInitialWorldState(2026);
     const homestead = world.zones.homestead;
 
@@ -248,7 +248,7 @@ describe('Glimmer Homestead 36x32 grid & initial world state', () => {
     expect(propKinds.has('lantern_post')).toBe(true);
 
     const portalTargets = new Set(homestead.portals.map((p) => p.targetZone));
-    expect(portalTargets).toEqual(new Set(['square', 'riverbank', 'quarry']));
+    expect(portalTargets).toEqual(new Set(['farmhouse', 'square', 'riverbank', 'quarry']));
   });
 
   it('supports getTile, setTile, and 4-bit cardinal computeAutoTileMask', () => {

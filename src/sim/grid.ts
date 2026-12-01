@@ -1,6 +1,24 @@
+import { buildFarmhouseZone } from '../content/zones/farmhouse';
 import { buildHomesteadZone } from '../content/zones/homestead';
-import type { TileState, WorldState, ZoneDefinition, ZoneState } from './state';
+import type { SimActionResult } from './events';
+import { createStarterInventory } from './inventory';
+import type { PlayerState, TileState, WorldState, ZoneDefinition, ZoneId, ZonePortal, ZoneState } from './state';
 import { DAY_START_MINUTE, createCalendarState, forecastWeather } from './time';
+
+export const MAX_TILE_REACH = 2.25;
+
+export function isWithinTileReach(
+  player: Pick<PlayerState, 'x' | 'y' | 'subX' | 'subY'>,
+  targetX: number,
+  targetY: number,
+  maxReach = MAX_TILE_REACH,
+): boolean {
+  const useSubX = player.subX !== undefined && Math.floor(player.subX) === player.x;
+  const useSubY = player.subY !== undefined && Math.floor(player.subY) === player.y;
+  const px = useSubX ? player.subX! : player.x + 0.5;
+  const py = useSubY ? player.subY! : player.y + 0.5;
+  return Math.hypot(targetX + 0.5 - px, targetY + 0.5 - py) <= maxReach;
+}
 
 export function isInBounds(
   zone: { width: number; height: number },
@@ -55,6 +73,21 @@ export function isWalkable(zone: ZoneState, x: number, y: number): boolean {
   return true;
 }
 
+export function isBlockedByProp(zone: ZoneState, x: number, y: number): boolean {
+  for (const prop of zone.props) {
+    if (
+      !prop.walkable &&
+      x >= prop.x &&
+      x < prop.x + prop.width &&
+      y >= prop.y &&
+      y < prop.y + prop.height
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function computeAutoTileMask(
   zone: ZoneState,
   x: number,
@@ -80,7 +113,7 @@ export function computeAutoTileMask(
   return mask;
 }
 
-function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
+export function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
   return {
     id: definition.id,
     width: definition.width,
@@ -89,16 +122,74 @@ function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
       ...tile,
       ...(tile.crop ? { crop: { ...tile.crop } } : {}),
       ...(tile.obstacle ? { obstacle: { ...tile.obstacle } } : {}),
-      ...(tile.placeable ? { placeable: { ...tile.placeable } } : {}),
+      ...(tile.placeable
+        ? {
+            placeable: {
+              ...tile.placeable,
+              ...(tile.placeable.processing
+                ? { processing: { ...tile.placeable.processing } }
+                : {}),
+              ...(tile.placeable.inventory
+                ? { inventory: tile.placeable.inventory.map((s) => ({ ...s })) }
+                : {}),
+            },
+          }
+        : {}),
     })),
     props: definition.props.map((prop) => ({ ...prop })),
     portals: definition.portals.map((portal) => ({ ...portal })),
   };
 }
 
+export function ensureZone(world: WorldState, zoneId: ZoneId): ZoneState {
+  const existing = world.zones[zoneId];
+  if (existing) {
+    return existing;
+  }
+  if (zoneId === 'farmhouse') {
+    const farmhouse = cloneZoneDefinition(buildFarmhouseZone());
+    world.zones.farmhouse = farmhouse;
+    return farmhouse;
+  }
+  return world.zones.homestead;
+}
+
+export function getActiveZone(world: WorldState): ZoneState {
+  return world.zones[world.activeZone] ?? world.zones.homestead;
+}
+
+export function usePortal(world: WorldState, portal: ZonePortal): SimActionResult {
+  if (
+    portal.gatedByRestorationStage !== undefined &&
+    world.restorationStage < portal.gatedByRestorationStage
+  ) {
+    return { changed: false, events: [], toastKey: 'toasts.bridgeBroken' };
+  }
+  const fromZone = world.activeZone;
+  ensureZone(world, portal.targetZone);
+  world.activeZone = portal.targetZone;
+  world.player.x = portal.targetX;
+  world.player.y = portal.targetY;
+  world.player.subX = portal.targetX + 0.5;
+  world.player.subY = portal.targetY + 0.5;
+  return {
+    changed: true,
+    events: [
+      {
+        type: 'ZONE_CHANGED',
+        fromZone,
+        toZone: portal.targetZone,
+        x: portal.targetX,
+        y: portal.targetY,
+      },
+    ],
+  };
+}
+
 export function createInitialWorldState(seed = 1024): WorldState {
   const homesteadDef = buildHomesteadZone(seed);
   const homestead = cloneZoneDefinition(homesteadDef);
+  const farmhouse = cloneZoneDefinition(buildFarmhouseZone());
   const calendar = createCalendarState(1, 'spring', 1, DAY_START_MINUTE + 30);
 
   return {
@@ -109,6 +200,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     activeZone: 'homestead',
     zones: {
       homestead,
+      farmhouse,
     },
     player: {
       x: homesteadDef.spawnX,
@@ -118,14 +210,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
       maxStamina: 100,
       gold: 150,
       selectedSlot: 0,
-      inventory: [
-        { itemId: 'tool_hoe', count: 1, quality: 0 },
-        { itemId: 'tool_watering_can', count: 1, quality: 0 },
-        { itemId: 'tool_axe', count: 1, quality: 0 },
-        { itemId: 'tool_pickaxe', count: 1, quality: 0 },
-        { itemId: 'tool_sickle', count: 1, quality: 0 },
-        { itemId: 'seed_turnip', count: 10, quality: 0 },
-      ],
+      inventory: createStarterInventory(),
       toolTiers: {
         hoe: 0,
         wateringCan: 0,
@@ -138,5 +223,9 @@ export function createInitialWorldState(seed = 1024): WorldState {
     },
     restorationStage: 0,
     discoveredItems: [],
+    shippingBin: [],
+    objectiveStep: 0,
+    objectiveDismissed: false,
+    worldDrops: [],
   };
 }
