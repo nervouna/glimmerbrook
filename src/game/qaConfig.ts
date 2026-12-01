@@ -92,7 +92,7 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     minuteOfDay: 720,
     weather: 'sunny',
     cameraYawIndex: 0,
-    playerPosition: { x: 16.4, z: 1.55 },
+    playerPosition: { x: 17.5, z: 1.55 },
     paused: true,
   },
 };
@@ -107,6 +107,7 @@ export interface ParsedQAQuery {
   cameraYawIndex?: CameraYawIndex;
   hudVisible?: boolean;
   locale?: Locale;
+  telemetry?: boolean;
 }
 
 const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
@@ -182,6 +183,13 @@ export function parseQAQueryParams(search: string): ParsedQAQuery {
     result.locale = 'en';
   } else if (langRaw === 'zh-CN' || langRaw === 'zh') {
     result.locale = 'zh-CN';
+  }
+
+  const telemetryRaw = params.get('telemetry');
+  if (telemetryRaw === '1' || telemetryRaw === 'true') {
+    result.telemetry = true;
+  } else if (telemetryRaw === '0' || telemetryRaw === 'false') {
+    result.telemetry = false;
   }
 
   return result;

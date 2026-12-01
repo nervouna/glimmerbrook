@@ -112,6 +112,45 @@ class GeometryBuilder {
     }
   }
 
+  addShadedQuad(
+    p0: Vec3Tuple,
+    p1: Vec3Tuple,
+    p2: Vec3Tuple,
+    p3: Vec3Tuple,
+    normal: Vec3Tuple,
+    u0: number,
+    v0: number,
+    u1: number,
+    v1: number,
+    c0: number,
+    c1: number,
+    c2: number,
+    c3: number,
+  ): void {
+    const e1x = p1.x - p0.x;
+    const e1y = p1.y - p0.y;
+    const e1z = p1.z - p0.z;
+    const e2x = p3.x - p0.x;
+    const e2y = p3.y - p0.y;
+    const e2z = p3.z - p0.z;
+
+    const cx = e1y * e2z - e1z * e2y;
+    const cy = e1z * e2x - e1x * e2z;
+    const cz = e1x * e2y - e1y * e2x;
+    const dot = cx * normal.x + cy * normal.y + cz * normal.z;
+
+    const i0 = this.addVertex(p0, normal, u0, v0, c0, 0);
+    const i1 = this.addVertex(p1, normal, u1, v0, c1, 0);
+    const i2 = this.addVertex(p2, normal, u1, v1, c2, 0);
+    const i3 = this.addVertex(p3, normal, u0, v1, c3, 0);
+
+    if (dot >= 0) {
+      this.indices.push(i0, i1, i2, i0, i2, i3);
+    } else {
+      this.indices.push(i0, i2, i1, i0, i3, i2);
+    }
+  }
+
   addTiledFace(
     origin: Vec3Tuple,
     axisU: Vec3Tuple,
@@ -540,8 +579,111 @@ function groundSlotFor(ground: TileGround): AtlasSlot {
   }
 }
 
-function tileSurfaceY(zone: ZoneState, tx: number, ty: number): number {
-  const tile = getTile(zone, tx, ty);
+export const VALLEY_SKIRT_MARGIN = 20;
+
+const POND_CENTER_X = 29.0;
+const POND_CENTER_Z = 20.0;
+const POND_RADIUS = 2.95;
+const BASIN_SHALLOW_Y = -0.19;
+const BASIN_DEEP_Y = -1.15;
+
+interface TerrainCellSpec {
+  ground: TileGround;
+  elevation: number;
+  waterDepth?: number;
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function lerpRgbHex(t: number): number {
+  const k = clamp01(t);
+  const r = Math.round(255 + (196 - 255) * k);
+  const g = Math.round(255 + (206 - 255) * k);
+  const b = Math.round(255 + (220 - 255) * k);
+  return (r << 16) | (g << 8) | b;
+}
+
+function getTerrainOrSkirtCell(
+  zone: ZoneState,
+  tx: number,
+  ty: number,
+): TerrainCellSpec | undefined {
+  const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
+  if (inPlayable) {
+    return getTile(zone, tx, ty);
+  }
+  if (
+    tx < -VALLEY_SKIRT_MARGIN ||
+    tx >= zone.width + VALLEY_SKIRT_MARGIN ||
+    ty < -VALLEY_SKIRT_MARGIN ||
+    ty >= zone.height + VALLEY_SKIRT_MARGIN
+  ) {
+    return undefined;
+  }
+
+  if (ty >= 26 && ty <= 29) {
+    return {
+      ground: 'water',
+      elevation: 0,
+      waterDepth: ty === 26 || ty === 29 ? 0.45 : 1.0,
+    };
+  }
+  if (ty === 25 || ty === 30) {
+    return { ground: 'grass', elevation: 0 };
+  }
+  if (ty < 0 && (tx === 23 || tx === 24)) {
+    return { ground: 'stone', elevation: 0 };
+  }
+  if (ty < 0 && tx >= 21 && tx <= 26) {
+    return { ground: 'grass', elevation: 0 };
+  }
+  if (tx >= zone.width && (ty === 13 || ty === 14)) {
+    return { ground: 'dirt', elevation: 0 };
+  }
+  if (tx >= zone.width && ty >= 11 && ty <= 16) {
+    return { ground: 'grass', elevation: 0 };
+  }
+  if (ty >= zone.height && tx >= 16 && tx <= 19) {
+    return { ground: ty < zone.height + 5 ? 'stone' : 'dirt', elevation: 0 };
+  }
+  if (ty >= zone.height && tx >= 14 && tx <= 21) {
+    return { ground: 'grass', elevation: 0 };
+  }
+
+  const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
+  const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
+  const distOut = Math.hypot(dxOut, dzOut);
+
+  let elevCap = 3;
+  if (ty < 0 && tx >= 20 && tx <= 27) {
+    elevCap = distOut > 8 ? 1 : 0;
+  } else if (tx >= zone.width && ty >= 10 && ty <= 17) {
+    elevCap = distOut > 8 ? 1 : 0;
+  } else if (ty >= zone.height && tx >= 13 && tx <= 22) {
+    elevCap = distOut > 8 ? 1 : 0;
+  } else if (ty >= 23 && ty <= 32) {
+    elevCap = ty === 24 || ty === 31 ? 1 : 0;
+  }
+
+  const wobble =
+    Math.sin(tx * 0.29 + ty * 0.21) * 1.15 + Math.cos(tx * 0.19 - ty * 0.33) * 0.85;
+  const eff = distOut + wobble;
+  const rawElev = eff >= 13.5 ? 3 : eff >= 8.2 ? 2 : eff >= 3.2 ? 1 : 0;
+  return {
+    ground: 'grass',
+    elevation: Math.min(rawElev, elevCap),
+  };
+}
+
+function cellSurfaceY(zone: ZoneState, tx: number, ty: number): number {
+  const tile = getTerrainOrSkirtCell(zone, tx, ty);
   if (!tile) return 0;
   if (tile.ground === 'water' || tile.ground === 'bridge') {
     return -0.35;
@@ -552,35 +694,38 @@ function tileSurfaceY(zone: ZoneState, tx: number, ty: number): number {
   return tile.elevation * ELEVATION_HEIGHT;
 }
 
-function depthToBasinY(depth: number): number {
-  if (depth >= 0.9) return -1.2;
-  if (depth >= 0.6) return -0.74;
-  if (depth >= 0.4) return -0.46;
-  return -0.36;
-}
+export function samplePondBasinY(zone: ZoneState, wx: number, wz: number): number {
+  const baseTx = Math.floor(wx);
+  const baseTz = Math.floor(wz);
+  let minDryDist = Infinity;
 
-function sampleBasinVertexY(zone: ZoneState, vx: number, vz: number): number {
-  let sum = 0;
-  let count = 0;
-  let touchesDryLand = false;
-
-  for (let dz = -1; dz <= 0; dz += 1) {
-    for (let dx = -1; dx <= 0; dx += 1) {
-      const tile = getTile(zone, vx + dx, vz + dz);
-      if (!tile) continue;
-      if (tile.ground === 'water' || tile.ground === 'bridge') {
-        sum += depthToBasinY(tile.waterDepth ?? (tile.ground === 'bridge' ? 0.85 : 0.45));
-        count += 1;
-      } else {
-        touchesDryLand = true;
+  for (let dz = -1; dz <= 1; dz += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const tx = baseTx + dx;
+      const tz = baseTz + dz;
+      const tile = getTerrainOrSkirtCell(zone, tx, tz);
+      if (tile && (tile.ground === 'water' || tile.ground === 'bridge')) {
+        continue;
       }
+      const bx = Math.max(tx - wx, 0, wx - (tx + 1));
+      const bz = Math.max(tz - wz, 0, wz - (tz + 1));
+      minDryDist = Math.min(minDryDist, Math.hypot(bx, bz));
     }
   }
 
-  if (touchesDryLand) {
-    return -0.22;
-  }
-  return count > 0 ? sum / count : -0.4;
+  const edgeSmooth = smoothstep(0, 0.65, minDryDist);
+  const radialDist = Math.hypot(wx - POND_CENTER_X, wz - POND_CENTER_Z);
+  const radialRatio = clamp01(1 - radialDist / POND_RADIUS);
+  const radialBowl = radialRatio * radialRatio * (3 - 2 * radialRatio);
+  const bowl = radialBowl * edgeSmooth;
+  return BASIN_SHALLOW_Y + (BASIN_DEEP_Y - BASIN_SHALLOW_Y) * bowl;
+}
+
+function sampleCreekBasinY(wx: number, wz: number): number {
+  const t = clamp01(1 - Math.abs(wz - 28.0) / 2.0);
+  const bowl = t * t * (3 - 2 * t);
+  const ripple = Math.sin(wx * 0.45) * 0.04 * bowl;
+  return BASIN_SHALLOW_Y + (BASIN_DEEP_Y - BASIN_SHALLOW_Y) * bowl + ripple;
 }
 
 export interface HomesteadSceneObjects {
@@ -683,20 +828,19 @@ export function buildHomesteadScene(
   const materials: THREE.Material[] = [];
   const pointLights: PointLightSource[] = [];
 
-  // 1. Merged Terrain + Cliff Ledges + Stairs + Recessed Water Basin (1 draw call)
+  // 1. Merged Terrain + Out-of-Bounds Valley Skirt + Cliff Ledges + Stairs + Smooth Basins (1 draw call)
   const terrainBuilder = new GeometryBuilder();
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const tile = getTile(zone, tx, ty);
+  const minGridX = -VALLEY_SKIRT_MARGIN;
+  const maxGridX = zone.width + VALLEY_SKIRT_MARGIN;
+  const minGridY = -VALLEY_SKIRT_MARGIN;
+  const maxGridY = zone.height + VALLEY_SKIRT_MARGIN;
+
+  for (let ty = minGridY; ty < maxGridY; ty += 1) {
+    for (let tx = minGridX; tx < maxGridX; tx += 1) {
+      const tile = getTerrainOrSkirtCell(zone, tx, ty);
       if (!tile) continue;
 
       if (tile.ground === 'water' || tile.ground === 'bridge') {
-        const y00 = sampleBasinVertexY(zone, tx, ty);
-        const y10 = sampleBasinVertexY(zone, tx + 1, ty);
-        const y11 = sampleBasinVertexY(zone, tx + 1, ty + 1);
-        const y01 = sampleBasinVertexY(zone, tx, ty + 1);
-        const avgY = (y00 + y10 + y11 + y01) * 0.25;
-        const shade = avgY < -0.9 ? '#b8bec9' : avgY < -0.5 ? '#d4dae3' : '#ffffff';
         const uv = computeAtlasUVRect(
           TERRAIN_ATLAS_SPEC,
           TERRAIN_SLOTS.basin,
@@ -705,25 +849,73 @@ export function buildHomesteadScene(
           16,
           16,
         );
-        const ax = 1;
-        const az = 1;
         const n = v3(0, 1, 0);
-        terrainBuilder.addQuad(
-          v3(tx, y00, ty),
-          v3(tx + ax, y10, ty),
-          v3(tx + ax, y11, ty + az),
-          v3(tx, y01, ty + az),
-          n,
-          uv.u0,
-          uv.v0,
-          uv.u1,
-          uv.v1,
-          shade,
-        );
+        const uSpan = uv.u1 - uv.u0;
+        const vSpan = uv.v1 - uv.v0;
+
+        if (ty <= 24) {
+          const sub = 4;
+          const step = 1 / sub;
+          for (let sz = 0; sz < sub; sz += 1) {
+            for (let sx = 0; sx < sub; sx += 1) {
+              const x0 = tx + sx * step;
+              const z0 = ty + sz * step;
+              const x1 = x0 + step;
+              const z1 = z0 + step;
+              const y00 = samplePondBasinY(zone, x0, z0);
+              const y10 = samplePondBasinY(zone, x1, z0);
+              const y11 = samplePondBasinY(zone, x1, z1);
+              const y01 = samplePondBasinY(zone, x0, z1);
+              const depthSpan = BASIN_SHALLOW_Y - BASIN_DEEP_Y;
+              terrainBuilder.addShadedQuad(
+                v3(x0, y00, z0),
+                v3(x1, y10, z0),
+                v3(x1, y11, z1),
+                v3(x0, y01, z1),
+                n,
+                uv.u0 + sx * step * uSpan,
+                uv.v0 + sz * step * vSpan,
+                uv.u0 + (sx + 1) * step * uSpan,
+                uv.v0 + (sz + 1) * step * vSpan,
+                lerpRgbHex((BASIN_SHALLOW_Y - y00) / depthSpan),
+                lerpRgbHex((BASIN_SHALLOW_Y - y10) / depthSpan),
+                lerpRgbHex((BASIN_SHALLOW_Y - y11) / depthSpan),
+                lerpRgbHex((BASIN_SHALLOW_Y - y01) / depthSpan),
+              );
+            }
+          }
+        } else {
+          const subZ = 4;
+          const stepZ = 1 / subZ;
+          for (let sz = 0; sz < subZ; sz += 1) {
+            const z0 = ty + sz * stepZ;
+            const z1 = z0 + stepZ;
+            const y00 = sampleCreekBasinY(tx, z0);
+            const y10 = sampleCreekBasinY(tx + 1, z0);
+            const y11 = sampleCreekBasinY(tx + 1, z1);
+            const y01 = sampleCreekBasinY(tx, z1);
+            const depthSpan = BASIN_SHALLOW_Y - BASIN_DEEP_Y;
+            terrainBuilder.addShadedQuad(
+              v3(tx, y00, z0),
+              v3(tx + 1, y10, z0),
+              v3(tx + 1, y11, z1),
+              v3(tx, y01, z1),
+              n,
+              uv.u0,
+              uv.v0 + sz * stepZ * vSpan,
+              uv.u1,
+              uv.v0 + (sz + 1) * stepZ * vSpan,
+              lerpRgbHex((BASIN_SHALLOW_Y - y00) / depthSpan),
+              lerpRgbHex((BASIN_SHALLOW_Y - y10) / depthSpan),
+              lerpRgbHex((BASIN_SHALLOW_Y - y11) / depthSpan),
+              lerpRgbHex((BASIN_SHALLOW_Y - y01) / depthSpan),
+            );
+          }
+        }
         continue;
       }
 
-      if (isStairTile(zone, tx, ty)) {
+      if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height && isStairTile(zone, tx, ty)) {
         const stepCount = 4;
         const stepDepth = 1 / stepCount;
         const stepHeight = ELEVATION_HEIGHT / stepCount;
@@ -783,7 +975,7 @@ export function buildHomesteadScene(
         continue;
       }
 
-      const yTop = tileSurfaceY(zone, tx, ty);
+      const yTop = cellSurfaceY(zone, tx, ty);
       const slot = groundSlotFor(tile.ground);
       const uv = computeAtlasUVRect(
         TERRAIN_ATLAS_SPEC,
@@ -822,15 +1014,14 @@ export function buildHomesteadScene(
       for (const side of cardinals) {
         const nx = tx + side.dx;
         const ny = ty + side.dy;
-        const neighbor = getTile(zone, nx, ny);
+        const neighbor = getTerrainOrSkirtCell(zone, nx, ny);
         if (!neighbor) {
-          // Outer diorama tabletop skirt
-          const skirtUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.cliff, 0, 0, 16, 8);
+          const skirtUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.cliff, 0, 0, 16, 16);
           terrainBuilder.addQuad(
             side.p0,
             side.p1,
-            v3(side.p1.x, -0.5, side.p1.z),
-            v3(side.p0.x, -0.5, side.p0.z),
+            v3(side.p1.x, -2.0, side.p1.z),
+            v3(side.p0.x, -2.0, side.p0.z),
             side.normal,
             skirtUv.u0,
             skirtUv.v0,
@@ -840,11 +1031,19 @@ export function buildHomesteadScene(
           continue;
         }
 
-        if (isStairTile(zone, nx, ny) && side.dy === 1 && (tx === 7 || tx === 8)) {
+        if (
+          nx >= 0 &&
+          nx < zone.width &&
+          ny >= 0 &&
+          ny < zone.height &&
+          isStairTile(zone, nx, ny) &&
+          side.dy === 1 &&
+          (tx === 7 || tx === 8)
+        ) {
           continue;
         }
 
-        const nY = tileSurfaceY(zone, nx, ny);
+        const nY = cellSurfaceY(zone, nx, ny);
         if (yTop > nY + 0.01) {
           const drop = yTop - nY;
           const wallSlot =
@@ -890,17 +1089,18 @@ export function buildHomesteadScene(
   assignRenderLayers(terrainMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(terrainMesh);
 
-  // 2. Water Surfaces (Pond + Southern Ravine Creek) — strictly LAYER_WATER only!
+  // 2. Water Surfaces (Pond + Southern Ravine Creek extending off-screen West & East) — strictly LAYER_WATER only!
   const waterMeshes: THREE.Mesh[] = [];
   const buildWaterMesh = (predicate: (tx: number, ty: number) => boolean, mat: THREE.ShaderMaterial) => {
     const wb = new GeometryBuilder();
-    const sub = 2;
-    const step = 1 / sub;
-    for (let ty = 0; ty < zone.height; ty += 1) {
-      for (let tx = 0; tx < zone.width; tx += 1) {
-        const tile = getTile(zone, tx, ty);
+    for (let ty = minGridY; ty < maxGridY; ty += 1) {
+      for (let tx = minGridX; tx < maxGridX; tx += 1) {
+        const tile = getTerrainOrSkirtCell(zone, tx, ty);
         if (!tile || (tile.ground !== 'water' && tile.ground !== 'bridge')) continue;
         if (!predicate(tx, ty)) continue;
+        const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
+        const sub = inPlayable ? 2 : 1;
+        const step = 1 / sub;
         for (let sz = 0; sz < sub; sz += 1) {
           for (let sx = 0; sx < sub; sx += 1) {
             const x0 = tx + sx * step;
@@ -956,19 +1156,28 @@ export function buildHomesteadScene(
   const archBaseMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
     outlineObjectId: 10,
   });
+  const archOcclusionMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 10,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
+  });
   const roofOcclusionMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
     outlineObjectId: 11,
     occlusionCutout: true,
-    occlusionRadius: 0.105,
+    occlusionRadius: 0.095,
     occlusionInnerRadius: 0.052,
   });
   const emissiveGlassMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
     outlineObjectId: 12,
     emissive: PALETTE.warmLantern,
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 0.8,
     emissiveNightScaled: true,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
   });
-  materials.push(archBaseMat, roofOcclusionMat, emissiveGlassMat);
+  materials.push(archBaseMat, archOcclusionMat, roofOcclusionMat, emissiveGlassMat);
 
   // 3. Farmhouse Exterior (x: 15..20, y: 2..5, porch y: 6)
   const fhBody = new GeometryBuilder();
@@ -1002,9 +1211,21 @@ export function buildHomesteadScene(
   fhBody.addTiledBox(15.75, 4.4375, 3.125, 1.0, 0.375, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   fhBody.addTiledBox(15.75, 4.75, 3.125, 0.5, 0.3125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
 
+  const mullionColor = PALETTE.warmBark;
+  for (const wx of [16.1875, 19.8125]) {
+    fhBody.addTiledBox(wx, 1.375, 5.9875, 0.075, 0.78, 0.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+    fhBody.addTiledBox(wx, 1.375, 5.9875, 0.84, 0.075, 0.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  }
+  fhBody.addTiledBox(20.9875, 1.375, 4.0, 0.05, 0.78, 0.075, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  fhBody.addTiledBox(20.9875, 1.375, 4.0, 0.05, 0.075, 0.84, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  fhBody.addTiledBox(20.9875, 2.8125, 4.0, 0.05, 0.59, 0.065, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  fhBody.addTiledBox(20.9875, 2.8125, 4.0, 0.05, 0.065, 0.59, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  fhBody.addTiledBox(15.0125, 1.375, 4.0, 0.05, 0.78, 0.075, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+  fhBody.addTiledBox(15.0125, 1.375, 4.0, 0.05, 0.075, 0.84, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, mullionColor);
+
   const fhBodyGeom = fhBody.build();
   geometries.push(fhBodyGeom);
-  const fhBodyMesh = new THREE.Mesh(fhBodyGeom, archBaseMat);
+  const fhBodyMesh = new THREE.Mesh(fhBodyGeom, archOcclusionMat);
   fhBodyMesh.castShadow = true;
   fhBodyMesh.receiveShadow = true;
   assignRenderLayers(fhBodyMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -1101,6 +1322,9 @@ export function buildHomesteadScene(
     windAmp: 0.025,
     windFreq: 2.2,
     useWindAttribute: true,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
   });
   materials.push(flowerBoxMat);
   const fbBuilder = new GeometryBuilder();
@@ -1127,8 +1351,8 @@ export function buildHomesteadScene(
     const clonedMat = makeToonMaterial(sharedUniforms, mat.uniforms['uMap']!.value as THREE.Texture, ARCH_ATLAS_SPEC, {
       outlineObjectId,
       occlusionCutout,
-      occlusionRadius: 0.09,
-      occlusionInnerRadius: 0.045,
+      occlusionRadius: 0.095,
+      occlusionInnerRadius: 0.052,
     });
     materials.push(clonedMat);
     const mesh = new THREE.Mesh(geom, clonedMat);
@@ -1395,24 +1619,63 @@ export function buildHomesteadScene(
   const leafTrees: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [];
   const accentTrees: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [];
 
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const tile = getTile(zone, tx, ty);
-      if (tile?.obstacle?.kind === 'tree') {
-        const treeRng = createRng(hashSeed(tx, ty, 0x54524545));
-        const scale = 0.88 + treeRng.next() * 0.24;
-        const rot = treeRng.next() * Math.PI * 2;
-        const wx = tx + 0.5 + (treeRng.next() - 0.5) * 0.16;
-        const wz = ty + 0.5 + (treeRng.next() - 0.5) * 0.16;
-        const wy = tile.elevation * ELEVATION_HEIGHT;
-        const roll = treeRng.next();
-        if (roll < 0.52) {
-          pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-        } else if (roll < 0.78) {
-          leafTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-        } else {
-          accentTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+  for (let ty = minGridY + 1; ty < maxGridY - 1; ty += 1) {
+    for (let tx = minGridX + 1; tx < maxGridX - 1; tx += 1) {
+      const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
+      if (inPlayable) {
+        const tile = getTile(zone, tx, ty);
+        if (tile?.obstacle?.kind === 'tree') {
+          const treeRng = createRng(hashSeed(tx, ty, 0x54524545));
+          const scale = 0.88 + treeRng.next() * 0.24;
+          const rot = treeRng.next() * Math.PI * 2;
+          const wx = tx + 0.5 + (treeRng.next() - 0.5) * 0.16;
+          const wz = ty + 0.5 + (treeRng.next() - 0.5) * 0.16;
+          const wy = tile.elevation * ELEVATION_HEIGHT;
+          const roll = treeRng.next();
+          if (roll < 0.52) {
+            pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+          } else if (roll < 0.78) {
+            leafTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+          } else {
+            accentTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+          }
         }
+        continue;
+      }
+
+      if ((tx + ty) % 2 !== 0) continue;
+      const cell = getTerrainOrSkirtCell(zone, tx, ty);
+      if (!cell || cell.ground !== 'grass') continue;
+
+      const inNorthCorridor = ty < 0 && tx >= 21 && tx <= 26;
+      const inEastCorridor = tx >= zone.width && ty >= 11 && ty <= 16;
+      const inSouthCorridor = ty >= zone.height && tx >= 14 && tx <= 21;
+      const inCreekCorridor = ty >= 25 && ty <= 30;
+      if (inNorthCorridor || inEastCorridor || inSouthCorridor || inCreekCorridor) {
+        continue;
+      }
+
+      const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
+      const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
+      const distOut = Math.hypot(dxOut, dzOut);
+      if (distOut > 18) continue;
+
+      const skirtRng = createRng(hashSeed(tx, ty, 0x534b5452));
+      const density = distOut <= 3 ? 0.34 : 0.44;
+      if (skirtRng.next() > density) continue;
+
+      const scale = 0.86 + skirtRng.next() * 0.34;
+      const rot = skirtRng.next() * Math.PI * 2;
+      const wx = tx + 0.5 + (skirtRng.next() - 0.5) * 0.24;
+      const wz = ty + 0.5 + (skirtRng.next() - 0.5) * 0.24;
+      const wy = cell.elevation * ELEVATION_HEIGHT;
+      const roll = skirtRng.next();
+      if (roll < 0.54) {
+        pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+      } else if (roll < 0.79) {
+        leafTrees.push({ x: wx, y: wy, z: wz, scale, rot });
+      } else {
+        accentTrees.push({ x: wx, y: wy, z: wz, scale, rot });
       }
     }
   }
@@ -1428,6 +1691,9 @@ export function buildHomesteadScene(
     trunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
       outlineObjectId: 48,
       instanceIdStride: 1,
+      occlusionCutout: true,
+      occlusionRadius: 0.095,
+      occlusionInnerRadius: 0.052,
     });
     materials.push(trunkMat);
     const trunkInst = new THREE.InstancedMesh(trunkGeom, trunkMat, allTrunks.length);
@@ -1461,8 +1727,8 @@ export function buildHomesteadScene(
       windFreq: 1.75,
       useWindAttribute: true,
       occlusionCutout: true,
-      occlusionRadius: 0.09,
-      occlusionInnerRadius: 0.044,
+      occlusionRadius: 0.095,
+      occlusionInnerRadius: 0.052,
     });
     materials.push(mat);
     foliageMaterials.push(mat);
@@ -1604,6 +1870,42 @@ export function buildHomesteadScene(
           z: ty + 0.25 + scatterRng.next() * 0.5,
           scale: 0.8 + scatterRng.next() * 0.3,
           rot: scatterRng.next() * Math.PI,
+        });
+      }
+    }
+  }
+
+  const skirtScatterRng = createRng(0x736b6772);
+  for (let ty = -9; ty < zone.height + 9; ty += 1) {
+    for (let tx = -9; tx < zone.width + 9; tx += 1) {
+      if (tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height) continue;
+      const cell = getTerrainOrSkirtCell(zone, tx, ty);
+      if (!cell || cell.ground !== 'grass') continue;
+      const elevY = cell.elevation * ELEVATION_HEIGHT;
+      const roll = skirtScatterRng.next();
+      if (roll < 0.28) {
+        grassPositions.push({
+          x: tx + 0.2 + skirtScatterRng.next() * 0.6,
+          y: elevY,
+          z: ty + 0.2 + skirtScatterRng.next() * 0.6,
+          scale: 0.78 + skirtScatterRng.next() * 0.42,
+          rot: skirtScatterRng.next() * Math.PI,
+        });
+      } else if (roll < 0.33) {
+        flowerPositions.push({
+          x: tx + 0.25 + skirtScatterRng.next() * 0.5,
+          y: elevY,
+          z: ty + 0.25 + skirtScatterRng.next() * 0.5,
+          scale: 0.85 + skirtScatterRng.next() * 0.25,
+          rot: skirtScatterRng.next() * Math.PI,
+        });
+      } else if (roll < 0.36 && (cell.elevation >= 1 || ty === 25 || ty === 30)) {
+        stonePositions.push({
+          x: tx + 0.5,
+          y: elevY,
+          z: ty + 0.5,
+          scale: 0.85 + skirtScatterRng.next() * 0.35,
+          rot: skirtScatterRng.next() * Math.PI,
         });
       }
     }
@@ -1781,8 +2083,186 @@ export function buildHomesteadScene(
     group.add(stInst);
   }
 
+  // 14. Organic Pond & Creek Shoreline Props (Reeds, Lily Pads with Pink Buds, Mossy River Stones)
+  const reedSpots: ReadonlyArray<{ x: number; y: number; z: number; scale: number; rot: number }> = [
+    { x: 26.28, y: -0.2, z: 18.55, scale: 1.0, rot: 0.3 },
+    { x: 26.32, y: -0.2, z: 21.1, scale: 0.92, rot: 1.4 },
+    { x: 27.35, y: -0.2, z: 22.42, scale: 1.08, rot: 2.1 },
+    { x: 30.82, y: -0.2, z: 22.18, scale: 0.96, rot: 0.8 },
+    { x: 31.52, y: -0.2, z: 18.6, scale: 1.05, rot: 2.6 },
+    { x: 31.42, y: -0.2, z: 21.15, scale: 0.9, rot: 1.9 },
+    { x: 28.25, y: -0.2, z: 17.32, scale: 0.88, rot: 0.5 },
+    { x: 29.85, y: -0.2, z: 17.36, scale: 0.95, rot: 2.8 },
+    { x: 6.4, y: -0.2, z: 26.28, scale: 1.0, rot: 0.4 },
+    { x: 9.6, y: -0.2, z: 26.28, scale: 0.92, rot: 1.7 },
+    { x: 12.5, y: -0.2, z: 26.28, scale: 1.06, rot: 2.5 },
+    { x: 22.1, y: -0.2, z: 26.28, scale: 0.95, rot: 0.9 },
+    { x: 25.8, y: -0.2, z: 26.28, scale: 1.04, rot: 1.3 },
+    { x: 29.6, y: -0.2, z: 26.28, scale: 0.92, rot: 2.2 },
+    { x: 7.8, y: -0.2, z: 29.72, scale: 1.0, rot: 1.1 },
+    { x: 13.4, y: -0.2, z: 29.72, scale: 0.94, rot: 2.7 },
+    { x: 23.8, y: -0.2, z: 29.72, scale: 1.02, rot: 0.6 },
+    { x: 28.9, y: -0.2, z: 29.72, scale: 0.9, rot: 1.8 },
+  ];
+
+  const reedBuilder = new GeometryBuilder();
+  const reedUv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
+  const reedStalks: ReadonlyArray<{ ox: number; oz: number; h: number; leanX: number; leanZ: number; cattail: boolean }> = [
+    { ox: 0.0, oz: 0.0, h: 0.72, leanX: 0.04, leanZ: -0.03, cattail: true },
+    { ox: -0.09, oz: 0.05, h: 0.56, leanX: -0.08, leanZ: 0.04, cattail: false },
+    { ox: 0.08, oz: -0.05, h: 0.62, leanX: 0.07, leanZ: 0.05, cattail: true },
+    { ox: 0.03, oz: 0.09, h: 0.48, leanX: 0.02, leanZ: 0.09, cattail: false },
+  ];
+  for (const stalk of reedStalks) {
+    const hw = 0.035;
+    reedBuilder.addQuad(
+      v3(stalk.ox - hw, 0, stalk.oz),
+      v3(stalk.ox + hw, 0, stalk.oz),
+      v3(stalk.ox + stalk.leanX + hw * 0.45, stalk.h, stalk.oz + stalk.leanZ),
+      v3(stalk.ox + stalk.leanX - hw * 0.45, stalk.h, stalk.oz + stalk.leanZ),
+      v3(0, 0.25, 1),
+      reedUv.u0,
+      reedUv.v1,
+      reedUv.u1,
+      reedUv.v0,
+      0xffffff,
+      0,
+      0,
+      1,
+      1,
+    );
+    if (stalk.cattail) {
+      reedBuilder.addTiledBox(
+        stalk.ox + stalk.leanX * 0.86,
+        stalk.h * 0.82,
+        stalk.oz + stalk.leanZ * 0.86,
+        0.065,
+        0.14,
+        0.065,
+        FOLIAGE_ATLAS_SPEC,
+        FOLIAGE_SLOTS.grassTuft,
+        PALETTE.warmBark,
+        { windBaseY: 0 },
+      );
+    }
+  }
+  const reedGeom = reedBuilder.build();
+  geometries.push(reedGeom);
+  const reedMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
+    side: THREE.DoubleSide,
+    windAmp: 0.045,
+    windFreq: 2.0,
+    useWindAttribute: true,
+  });
+  materials.push(reedMat);
+  foliageMaterials.push(reedMat);
+  const reedInst = new THREE.InstancedMesh(reedGeom, reedMat, reedSpots.length);
+  reedInst.receiveShadow = true;
+  assignRenderLayers(reedInst, [LAYER_OPAQUE]);
+  reedSpots.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.rot, 0);
+    dummy.scale.set(p.scale, p.scale, p.scale);
+    dummy.updateMatrix();
+    reedInst.setMatrixAt(idx, dummy.matrix);
+  });
+  reedInst.instanceMatrix.needsUpdate = true;
+  group.add(reedInst);
+
+  const lilySpots: ReadonlyArray<{ x: number; z: number; scale: number; rot: number }> = [
+    { x: 27.55, z: 18.85, scale: 1.0, rot: 0.4 },
+    { x: 28.2, z: 21.35, scale: 0.88, rot: 1.7 },
+    { x: 30.25, z: 18.8, scale: 1.05, rot: 2.4 },
+    { x: 30.55, z: 20.85, scale: 0.94, rot: 0.9 },
+    { x: 27.65, z: 20.25, scale: 0.84, rot: 2.9 },
+    { x: 29.35, z: 18.2, scale: 0.92, rot: 1.2 },
+    { x: 29.65, z: 21.65, scale: 1.02, rot: 2.1 },
+  ];
+
+  const lilyBuilder = new GeometryBuilder();
+  lilyBuilder.addOctagonPrism(0, 0, 0.03, 0, 0.28, 0.28, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xffffff, {
+    capTop: true,
+    windBaseY: 0,
+  });
+  lilyBuilder.addTiledBox(0.02, 0.065, -0.01, 0.11, 0.075, 0.11, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, PALETTE.blossomPink, {
+    windBaseY: 0,
+  });
+  lilyBuilder.addTiledBox(0.02, 0.11, -0.01, 0.065, 0.045, 0.065, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, PALETTE.blossomLight, {
+    windBaseY: 0,
+  });
+  const lilyGeom = lilyBuilder.build();
+  geometries.push(lilyGeom);
+  const lilyMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
+    windAmp: 0.012,
+    windFreq: 1.4,
+    useWindAttribute: true,
+  });
+  materials.push(lilyMat);
+  foliageMaterials.push(lilyMat);
+  const lilyInst = new THREE.InstancedMesh(lilyGeom, lilyMat, lilySpots.length);
+  lilyInst.receiveShadow = true;
+  assignRenderLayers(lilyInst, [LAYER_OPAQUE]);
+  lilySpots.forEach((p, idx) => {
+    dummy.position.set(p.x, -0.078, p.z);
+    dummy.rotation.set(0, p.rot, 0);
+    dummy.scale.setScalar(p.scale);
+    dummy.updateMatrix();
+    lilyInst.setMatrixAt(idx, dummy.matrix);
+  });
+  lilyInst.instanceMatrix.needsUpdate = true;
+  group.add(lilyInst);
+
+  const shoreStoneSpots: ReadonlyArray<{ x: number; y: number; z: number; scale: number; rot: number }> = [
+    { x: 26.22, y: -0.1, z: 19.65, scale: 0.92, rot: 0.4 },
+    { x: 27.15, y: -0.09, z: 17.28, scale: 0.85, rot: 1.3 },
+    { x: 30.85, y: -0.1, z: 17.6, scale: 1.05, rot: 2.2 },
+    { x: 31.78, y: -0.1, z: 19.95, scale: 0.95, rot: 0.7 },
+    { x: 28.9, y: -0.1, z: 22.78, scale: 1.1, rot: 1.9 },
+    { x: 26.6, y: -0.09, z: 21.85, scale: 0.82, rot: 2.7 },
+    { x: 4.5, y: -0.1, z: 26.15, scale: 1.0, rot: 0.8 },
+    { x: 10.8, y: -0.1, z: 26.15, scale: 0.88, rot: 2.1 },
+    { x: 14.7, y: -0.1, z: 26.15, scale: 1.05, rot: 1.5 },
+    { x: 20.6, y: -0.1, z: 26.15, scale: 0.95, rot: 0.3 },
+    { x: 27.4, y: -0.1, z: 26.15, scale: 1.08, rot: 2.5 },
+    { x: 33.2, y: -0.1, z: 26.15, scale: 0.9, rot: 1.1 },
+    { x: 5.9, y: -0.1, z: 29.85, scale: 0.96, rot: 2.4 },
+    { x: 11.9, y: -0.1, z: 29.85, scale: 1.04, rot: 0.5 },
+    { x: 21.7, y: -0.1, z: 29.85, scale: 0.9, rot: 1.7 },
+    { x: 30.4, y: -0.1, z: 29.85, scale: 1.0, rot: 2.9 },
+  ];
+
+  const shoreStoneBuilder = new GeometryBuilder();
+  shoreStoneBuilder.addOctagonPrism(0, 0, 0.16, 0, 0.28, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
+    capTop: true,
+  });
+  shoreStoneBuilder.addOctagonPrism(0.18, 0, 0.11, 0.12, 0.16, 0.11, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xeaeaea, {
+    capTop: true,
+  });
+  const shoreStoneGeom = shoreStoneBuilder.build();
+  geometries.push(shoreStoneGeom);
+  const shoreStoneMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 236,
+    instanceIdStride: 1,
+  });
+  materials.push(shoreStoneMat);
+  extraArchMaterials.push(shoreStoneMat);
+  const shoreStoneInst = new THREE.InstancedMesh(shoreStoneGeom, shoreStoneMat, shoreStoneSpots.length);
+  shoreStoneInst.castShadow = true;
+  shoreStoneInst.receiveShadow = true;
+  assignRenderLayers(shoreStoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  shoreStoneSpots.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.rot, 0);
+    dummy.scale.set(p.scale, p.scale, p.scale);
+    dummy.updateMatrix();
+    shoreStoneInst.setMatrixAt(idx, dummy.matrix);
+  });
+  shoreStoneInst.instanceMatrix.needsUpdate = true;
+  group.add(shoreStoneInst);
+
   const archMaterials: PixelToonMaterial[] = [
     archBaseMat,
+    archOcclusionMat,
     roofOcclusionMat,
     workbenchMat,
     binMat,

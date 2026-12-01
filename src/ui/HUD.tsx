@@ -1,7 +1,27 @@
+import type { QATelemetry } from '../game/QAHarness';
 import { useGameStore } from '../game/store';
 import { t } from '../i18n';
 import type { Season, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
+
+export function QATelemetryBadge({ telemetry }: { telemetry: QATelemetry }) {
+  return (
+    <aside className="glimmer-qa-telemetry" data-testid="qa-telemetry">
+      <div>drawCalls: {telemetry.drawCalls}</div>
+      <div>triangles: {telemetry.triangles}</div>
+      <div>jsFrameMs: {telemetry.jsFrameMs.toFixed(2)}</div>
+      <div>renderer: {telemetry.webglRenderer}</div>
+      <div>consoleErrors: {telemetry.consoleErrors}</div>
+      <div>yaw: {telemetry.cameraYawIndex}</div>
+      <div>
+        tile: {telemetry.playerTile.x},{telemetry.playerTile.y}
+      </div>
+      <div>
+        lowRes: {telemetry.lowResWidth}x{telemetry.lowResHeight}
+      </div>
+    </aside>
+  );
+}
 
 function SeasonGlyph({ season }: { season: Season }) {
   const colors: Record<Season, string> = {
@@ -73,8 +93,11 @@ export function HUD() {
   const weather = useGameStore((s) => s.weather);
   const zone = useGameStore((s) => s.zone);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
+  const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
+  const qaTelemetry = useGameStore((s) => s.qaTelemetry);
 
-  if (!hudVisible) {
+  const showTelemetryBadge = qaTelemetryEnabled && qaTelemetry !== null;
+  if (!hudVisible && !showTelemetryBadge) {
     return null;
   }
 
@@ -86,52 +109,58 @@ export function HUD() {
 
   return (
     <div className="glimmer-ui-overlay">
-      <aside className="glimmer-hud-top-right" aria-label={t(locale, 'zones.homestead')}>
-        <div className="glimmer-hud-pill">
-          <div className="glimmer-hud-row">
-            <span className="glimmer-zone-badge">{t(locale, `zones.${zone}`)}</span>
-            <span className="glimmer-season-chip">
-              <SeasonGlyph season={season} />
-              <span>{t(locale, `seasons.${season}`)}</span>
-              <span>{dayText}</span>
-            </span>
-          </div>
+      {hudVisible && (
+        <>
+          <aside className="glimmer-hud-top-right" aria-label={t(locale, 'zones.homestead')}>
+            <div className="glimmer-hud-pill">
+              <div className="glimmer-hud-row">
+                <span className="glimmer-zone-badge">{t(locale, `zones.${zone}`)}</span>
+                <span className="glimmer-season-chip">
+                  <SeasonGlyph season={season} />
+                  <span>{t(locale, `seasons.${season}`)}</span>
+                  <span>{dayText}</span>
+                </span>
+              </div>
 
-          <div className="glimmer-hud-row glimmer-hud-row-bottom">
-            <span className="glimmer-clock-readout">{formatClock(minuteOfDay)}</span>
-            <span className="glimmer-weather-chip">
-              <WeatherGlyph season={season} weather={weather} />
-              <span>{t(locale, weatherKey)}</span>
-            </span>
-            {paused && <span className="glimmer-paused-tag">{t(locale, 'hud.paused')}</span>}
-            <button
-              type="button"
-              className="glimmer-locale-btn"
-              onClick={toggleLocale}
-              title={t(locale, 'app.languageLabel')}
-            >
-              {t(locale, 'hud.langToggle')}
-            </button>
-          </div>
-        </div>
-      </aside>
+              <div className="glimmer-hud-row glimmer-hud-row-bottom">
+                <span className="glimmer-clock-readout">{formatClock(minuteOfDay)}</span>
+                <span className="glimmer-weather-chip">
+                  <WeatherGlyph season={season} weather={weather} />
+                  <span>{t(locale, weatherKey)}</span>
+                </span>
+                {paused && <span className="glimmer-paused-tag">{t(locale, 'hud.paused')}</span>}
+                <button
+                  type="button"
+                  className="glimmer-locale-btn"
+                  onClick={toggleLocale}
+                  title={t(locale, 'app.languageLabel')}
+                >
+                  {t(locale, 'hud.langToggle')}
+                </button>
+              </div>
+            </div>
+          </aside>
 
-      <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
-        <div className="glimmer-controls-pill">
-          <span className="glimmer-control-item">
-            <kbd className="glimmer-kbd">WASD</kbd>
-            <span>{t(locale, 'hud.move')}</span>
-          </span>
-          <span className="glimmer-control-item">
-            <kbd className="glimmer-kbd">Q / E</kbd>
-            <span>{t(locale, 'hud.rotate')}</span>
-          </span>
-          <span className="glimmer-control-item">
-            <kbd className="glimmer-kbd">Shift</kbd>
-            <span>{t(locale, 'hud.stroll')}</span>
-          </span>
-        </div>
-      </div>
+          <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
+            <div className="glimmer-controls-pill">
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">WASD</kbd>
+                <span>{t(locale, 'hud.move')}</span>
+              </span>
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">Q / E</kbd>
+                <span>{t(locale, 'hud.rotate')}</span>
+              </span>
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">Shift</kbd>
+                <span>{t(locale, 'hud.stroll')}</span>
+              </span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {showTelemetryBadge && <QATelemetryBadge telemetry={qaTelemetry} />}
     </div>
   );
 }

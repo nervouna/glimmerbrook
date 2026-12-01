@@ -62,6 +62,21 @@ describe('palette & atmospheric lighting', () => {
     const noon = sampleLightingState(720, 'spring', 'sunny');
     const night = sampleLightingState(1290, 'spring', 'sunny');
     expect(night.lanternEmissiveIntensity).toBeGreaterThan(noon.lanternEmissiveIntensity);
+
+    const dawnKf = LIGHTING_KEYFRAMES.find((k) => k.name === 'dawn')!;
+    const goldenKf = LIGHTING_KEYFRAMES.find((k) => k.name === 'goldenHour')!;
+    expect(dawnKf.sunElevationDeg).toBe(20);
+    expect(dawnKf.sunIntensity).toBe(1.15);
+    expect(goldenKf.sunElevationDeg).toBe(22);
+    expect(goldenKf.sunIntensity).toBe(1.38);
+    expect(goldenKf.shadowTint.toLowerCase()).toBe('#56487a');
+
+    const dawnSample = sampleLightingState(390, 'spring', 'sunny');
+    expect(dawnSample.sunElevationDeg).toBeGreaterThanOrEqual(20);
+    expect(dawnSample.sunIntensity).toBeGreaterThanOrEqual(1.15);
+
+    const goldenSample = sampleLightingState(1050, 'spring', 'breezy');
+    expect(goldenSample.sunIntensity).toBeGreaterThan(1.1);
   });
 });
 

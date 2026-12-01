@@ -41,9 +41,12 @@ export interface SharedLightingUniforms {
   uOutlineInkColor: THREE.IUniform<THREE.Color>;
   uFogColor: THREE.IUniform<THREE.Color>;
   uFogDensity: THREE.IUniform<number>;
+  uMistStart: THREE.IUniform<number>;
+  uMistMax: THREE.IUniform<number>;
   uSkyColor: THREE.IUniform<THREE.Color>;
   uColorGradeTint: THREE.IUniform<THREE.Color>;
   uNightFactor: THREE.IUniform<number>;
+  uCloudShadowStrength: THREE.IUniform<number>;
   uLanternEmissiveIntensity: THREE.IUniform<number>;
   uGlowStrength: THREE.IUniform<number>;
   uTime: THREE.IUniform<number>;
@@ -169,9 +172,12 @@ export function createSharedLightingUniforms(
     uOutlineInkColor: { value: new THREE.Color('#2b2633') },
     uFogColor: { value: new THREE.Color('#d8eadf') },
     uFogDensity: { value: 0.006 },
+    uMistStart: { value: 56 },
+    uMistMax: { value: 0.22 },
     uSkyColor: { value: new THREE.Color('#98cbe0') },
     uColorGradeTint: { value: new THREE.Color('#fffbf2') },
     uNightFactor: { value: 0 },
+    uCloudShadowStrength: { value: 0.21 },
     uLanternEmissiveIntensity: { value: 0 },
     uGlowStrength: { value: 0 },
     uTime: { value: 0 },
@@ -313,11 +319,19 @@ export class LightingController {
     u.uSkyColor.value.set(lighting.skyColor);
     u.uColorGradeTint.value.set(lighting.colorGradeTint);
     u.uLanternEmissiveIntensity.value = lighting.lanternEmissiveIntensity;
-    u.uNightFactor.value = THREE.MathUtils.clamp(
+    const nightFactor = THREE.MathUtils.clamp(
       (lighting.lanternEmissiveIntensity - 0.15) / 1.7,
       0,
       1,
     );
+    u.uNightFactor.value = nightFactor;
+    const isRainy = params.weather === 'rainy';
+    const mistNightBlend = THREE.MathUtils.smoothstep(nightFactor, 0.45, 0.85);
+    u.uMistStart.value = 56;
+    u.uMistMax.value = isRainy ? 0.34 : THREE.MathUtils.lerp(0.22, 0.34, mistNightBlend);
+    const cloudNightFade = 1 - THREE.MathUtils.smoothstep(nightFactor, 0.35, 0.55);
+    const cloudSunFade = THREE.MathUtils.clamp((lighting.sunIntensity - 0.35) / 0.4, 0, 1);
+    u.uCloudShadowStrength.value = isRainy ? 0 : 0.21 * cloudNightFade * cloudSunFade;
     u.uGlowStrength.value =
       lighting.lanternEmissiveIntensity <= 0.05
         ? 0

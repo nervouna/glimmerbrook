@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import type { Season, Weather, WorldState, ZoneId } from '../sim/state';
 import { DAY_START_MINUTE } from '../sim/time';
+import type { QATelemetry } from './QAHarness';
 import type { CameraYawIndex } from './qaConfig';
 
 export interface HoveredTileSnapshot {
@@ -24,6 +25,8 @@ export interface GameUIState {
   playerTile: { x: number; y: number };
   cameraYawIndex: CameraYawIndex;
   hoveredTile: HoveredTileSnapshot | null;
+  qaTelemetryEnabled: boolean;
+  qaTelemetry: QATelemetry | null;
 
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
@@ -32,6 +35,7 @@ export interface GameUIState {
   setSeason: (season: Season, day?: number) => void;
   setWeather: (weather: Weather) => void;
   setTime: (minuteOfDay: number) => void;
+  setQATelemetry: (enabled: boolean, telemetry: QATelemetry | null) => void;
   syncFromWorld: (
     world: WorldState,
     cameraYawIndex: CameraYawIndex,
@@ -54,6 +58,8 @@ export function createGameStore() {
     playerTile: { x: 17, y: 7 },
     cameraYawIndex: 0,
     hoveredTile: null,
+    qaTelemetryEnabled: false,
+    qaTelemetry: null,
 
     setLocale: (locale) => set({ locale }),
     toggleLocale: () =>
@@ -69,6 +75,8 @@ export function createGameStore() {
       })),
     setWeather: (weather) => set({ weather }),
     setTime: (minuteOfDay) => set({ minuteOfDay }),
+    setQATelemetry: (qaTelemetryEnabled, qaTelemetry) =>
+      set({ qaTelemetryEnabled, qaTelemetry }),
     syncFromWorld: (world, cameraYawIndex, hoveredTile, paused) =>
       set((state) => {
         const sameTile =

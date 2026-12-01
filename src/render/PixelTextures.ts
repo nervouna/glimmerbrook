@@ -501,7 +501,7 @@ function buildArchAtlas(season: Season): THREE.Texture {
     }
   });
 
-  // Layered scalloped terracotta roof shingles (with seasonal snow cap in winter)
+  // Layered scalloped terracotta roof shingles (with organic winter snow drifts)
   surface.paintSlot(ARCH_SLOTS.roofTerracotta, (set) => {
     const rng = createRng(702);
     const tileMain = C.terracotta;
@@ -514,9 +514,27 @@ function buildArchAtlas(season: Season): THREE.Texture {
       const shift = (row % 2) * 4;
       for (let x = 0; x < 32; x += 1) {
         const rx = (x + shift) % 8;
+        const shingleCol = Math.floor(((x + shift) % 32) / 8);
         const isBottomCurve = ry === 7 || (ry === 6 && (rx === 0 || rx === 7));
-        if (season === 'winter' && (ry <= 3 || (ry === 4 && (rx + row) % 2 === 0))) {
-          set(x, y, ry === 0 ? C.snowShadow : C.snowLight);
+
+        let isSnow = false;
+        let isSnowLip = false;
+        if (season === 'winter') {
+          const ax = (x / 32) * Math.PI * 2;
+          const ay = (y / 32) * Math.PI * 2;
+          const driftWave =
+            Math.sin(ax + 0.6) * 0.42 +
+            Math.cos(ax * 2.0 - ay) * 0.28 +
+            Math.sin(ay + Math.cos(ax)) * 0.34;
+          const shingleSeed = ((row * 13 + shingleCol * 7) % 11) / 11;
+          const snowThreshold = 0.08 + (shingleSeed - 0.5) * 0.28;
+          const snowDepth = driftWave - snowThreshold;
+          isSnow = snowDepth > 0;
+          isSnowLip = isSnow && snowDepth < 0.14;
+        }
+
+        if (isSnow) {
+          set(x, y, isSnowLip || ry === 7 ? C.snowShadow : C.snowLight);
         } else if (isBottomCurve || rx === 0) {
           set(x, y, tileDeep);
         } else if (ry <= 1) {
