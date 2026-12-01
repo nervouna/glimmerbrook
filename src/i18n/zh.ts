@@ -44,9 +44,11 @@ export interface Dictionary {
     action: string;
     slotSelect: string;
     edibleHint: string;
+    mapBtn: string;
   };
   prompts: {
     harvest: string;
+    forage: string;
     shipItem: string;
     refillWater: string;
     sleep: string;
@@ -55,6 +57,7 @@ export interface Dictionary {
     exitFarmhouse: string;
     inspectTrophy: string;
     warmHearth: string;
+    travelTo: string;
   };
   landmarks: {
     farmhouse: string;
@@ -68,6 +71,21 @@ export interface Dictionary {
     brokenBridge: string;
     northExit: string;
     eastExit: string;
+    southToHomestead: string;
+    westToHomestead: string;
+    nwToSquare: string;
+    northToHomestead: string;
+    stoneFountain: string;
+    minaStore: string;
+    bramSmithy: string;
+    bulletinBoard: string;
+    villagerCottage: string;
+    fishingPier: string;
+    steppingStones: string;
+    soraEasel: string;
+    glimmerShrine: string;
+    waterfall: string;
+    signpost: string;
   };
   farmhouse: {
     bed: string;
@@ -128,6 +146,33 @@ export interface Dictionary {
     copper_bar: string;
     gold_bar: string;
     fiber: string;
+  };
+  forage: {
+    wild_daffodil: string;
+    spring_berry: string;
+    sweet_mint: string;
+    sun_berry: string;
+    chanterelle: string;
+    wild_chestnut: string;
+    frost_truffle: string;
+    winter_holly: string;
+  };
+  map: {
+    title: string;
+    subtitle: string;
+    playerHere: string;
+    lockedQuarry: string;
+    unlockedQuarry: string;
+    weatherNow: string;
+    forecastTomorrow: string;
+    closeHint: string;
+    descriptions: {
+      homestead: string;
+      farmhouse: string;
+      square: string;
+      riverbank: string;
+      quarry: string;
+    };
   };
   shipping: {
     title: string;
@@ -211,6 +256,13 @@ export interface Dictionary {
     workbenchSoon: string;
     roadClosed: string;
     corruptRecovery: string;
+    fountainCool: string;
+    shopSoon: string;
+    smithySoon: string;
+    bulletinSoon: string;
+    easelView: string;
+    shrineGlow: string;
+    riverbankSign: string;
   };
 }
 
@@ -260,9 +312,11 @@ export const zh: Dictionary = {
     action: '使用',
     slotSelect: '快捷栏',
     edibleHint: '可食用 (+{stamina} 体力)',
+    mapBtn: '地图',
   },
   prompts: {
     harvest: '采摘 {item}',
+    forage: '拾取 {item}',
     shipItem: '放入出货箱',
     refillWater: '水井装水',
     sleep: '上床休息',
@@ -271,6 +325,7 @@ export const zh: Dictionary = {
     exitFarmhouse: '走出农舍',
     inspectTrophy: '查看溪谷纪念架',
     warmHearth: '烤烤暖炉',
+    travelTo: '前往 {item}',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -284,6 +339,21 @@ export const zh: Dictionary = {
     brokenBridge: '断石桥',
     northExit: '通往溪畔广场',
     eastExit: '通往微风河岸',
+    southToHomestead: '返回微光农庄',
+    westToHomestead: '返回微光农庄',
+    nwToSquare: '前往溪畔广场',
+    northToHomestead: '返回微光农庄',
+    stoneFountain: '广场喷泉',
+    minaStore: '米娜的种子杂货铺',
+    bramSmithy: '布拉姆铁匠铺',
+    bulletinBoard: '溪谷公告栏',
+    villagerCottage: '村民木屋',
+    fishingPier: '木质垂钓栈桥',
+    steppingStones: '过河汀步石',
+    soraEasel: '索拉的写生画架',
+    glimmerShrine: '微光灯龛',
+    waterfall: '幽林飞瀑',
+    signpost: '河畔路牌',
   },
   farmhouse: {
     bed: '木床',
@@ -344,6 +414,33 @@ export const zh: Dictionary = {
     copper_bar: '铜锭',
     gold_bar: '金锭',
     fiber: '纤维',
+  },
+  forage: {
+    wild_daffodil: '野水仙',
+    spring_berry: '春野莓',
+    sweet_mint: '甜薄荷',
+    sun_berry: '阳光莓',
+    chanterelle: '鸡油菌',
+    wild_chestnut: '野山栗',
+    frost_truffle: '冬霜松露',
+    winter_holly: '冬青浆果',
+  },
+  map: {
+    title: '微光溪谷全图',
+    subtitle: '点击区域卡片查看介绍与位置',
+    playerHere: '当前位置',
+    lockedQuarry: '南石桥尚未修复（第1阶段解锁）',
+    unlockedQuarry: '南石桥已修复通行',
+    weatherNow: '今日天气',
+    forecastTomorrow: '明日预报',
+    closeHint: '关闭',
+    descriptions: {
+      homestead: '你的山间农庄与耕地所在，北连溪畔广场，东通微风河岸，南端跨过断桥通往幽林采石场。',
+      farmhouse: '温暖的木屋居所，有壁炉、气象年历桌、溪谷纪念架与安睡的木床。',
+      square: '小镇中心鹅卵石广场，矗立着喷泉、米娜种子铺、布拉姆铁匠铺与公告栏。',
+      riverbank: '碧绿河湾与木质钓台所在，水岸边总有应季野生采集物与写生画架。',
+      quarry: '古松环抱的采石与飞瀑秘境，出产铜矿、金矿、硬木与古老的微光灯龛。',
+    },
   },
   shipping: {
     title: '今日农庄出货清单',
@@ -427,5 +524,12 @@ export const zh: Dictionary = {
     workbenchSoon: '木工台配方将在后续阶段解锁',
     roadClosed: '农庄外围道路将于后续阶段开放',
     corruptRecovery: '已安全跳过损坏的存档记录',
+    fountainCool: '喷泉清冽的水花拂去了一身疲惫',
+    shopSoon: '米娜的种子杂货铺将在下一阶段开门营业',
+    smithySoon: '布拉姆的铁匠炉正旺，工具升级即将开放',
+    bulletinSoon: '公告栏贴着几张泛黄的手写便条与复兴倡议',
+    easelView: '画架上留着未完成的溪谷水彩写生',
+    shrineGlow: '微光灯龛静静散发着古老而柔和的暖光',
+    riverbankSign: '路牌指向：西往微光农庄，西北往溪畔广场',
   },
 };

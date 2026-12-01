@@ -12,7 +12,12 @@ export type QAPresetName =
   | 'occlusion_test'
   | 'farming_showcase'
   | 'farmhouse_interior'
-  | 'ledger_preview';
+  | 'ledger_preview'
+  | 'square_dusk'
+  | 'riverbank_golden'
+  | 'quarry_shrine'
+  | 'summer_homestead'
+  | 'autumn_homestead';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -26,6 +31,7 @@ export interface QAPresetConfig {
   cameraYawIndex: CameraYawIndex;
   playerPosition: { x: number; z: number };
   paused: boolean;
+  restorationStage?: number;
 }
 
 export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
@@ -132,11 +138,68 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 5.5, z: 4.5 },
     paused: true,
   },
+  square_dusk: {
+    name: 'square_dusk',
+    season: 'spring',
+    day: 5,
+    minuteOfDay: 1110,
+    weather: 'sunny',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.0, z: 18.5 },
+    paused: true,
+  },
+  riverbank_golden: {
+    name: 'riverbank_golden',
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 1020,
+    weather: 'sunny',
+    activeZone: 'riverbank',
+    cameraYawIndex: 0,
+    playerPosition: { x: 12.5, z: 12.5 },
+    paused: true,
+  },
+  quarry_shrine: {
+    name: 'quarry_shrine',
+    season: 'spring',
+    day: 8,
+    minuteOfDay: 960,
+    weather: 'sunny',
+    activeZone: 'quarry',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: true,
+    restorationStage: 1,
+  },
+  summer_homestead: {
+    name: 'summer_homestead',
+    season: 'summer',
+    day: 6,
+    minuteOfDay: 780,
+    weather: 'sunny',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: true,
+  },
+  autumn_homestead: {
+    name: 'autumn_homestead',
+    season: 'autumn',
+    day: 8,
+    minuteOfDay: 1020,
+    weather: 'breezy',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 17.5, z: 10.5 },
+    paused: true,
+  },
 };
 
 export interface ParsedQAQuery {
   enabled: boolean;
   preset?: QAPresetName;
+  zone?: ZoneId;
   season?: Season;
   day?: number;
   minuteOfDay?: number;
@@ -149,6 +212,7 @@ export interface ParsedQAQuery {
 
 const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
 const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
+const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
 const VALID_PRESETS = new Set<QAPresetName>(Object.keys(QA_PRESETS) as QAPresetName[]);
 
 export function parseQAQueryParams(search: string): ParsedQAQuery {
@@ -163,6 +227,11 @@ export function parseQAQueryParams(search: string): ParsedQAQuery {
   const presetRaw = params.get('preset');
   if (presetRaw && VALID_PRESETS.has(presetRaw as QAPresetName)) {
     result.preset = presetRaw as QAPresetName;
+  }
+
+  const zoneRaw = params.get('zone');
+  if (zoneRaw && VALID_ZONES.has(zoneRaw as ZoneId)) {
+    result.zone = zoneRaw as ZoneId;
   }
 
   const seasonRaw = params.get('season');

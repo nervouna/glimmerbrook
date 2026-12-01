@@ -1,6 +1,10 @@
 import { buildFarmhouseZone } from '../content/zones/farmhouse';
 import { buildHomesteadZone } from '../content/zones/homestead';
+import { buildQuarryZone } from '../content/zones/quarry';
+import { buildRiverbankZone } from '../content/zones/riverbank';
+import { buildSquareZone } from '../content/zones/square';
 import type { SimActionResult } from './events';
+import { regenerateZoneForage } from './foraging';
 import { createStarterInventory } from './inventory';
 import type { PlayerState, TileState, WorldState, ZoneDefinition, ZoneId, ZonePortal, ZoneState } from './state';
 import { DAY_START_MINUTE, createCalendarState, forecastWeather } from './time';
@@ -122,6 +126,7 @@ export function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
       ...tile,
       ...(tile.crop ? { crop: { ...tile.crop } } : {}),
       ...(tile.obstacle ? { obstacle: { ...tile.obstacle } } : {}),
+      ...(tile.forage ? { forage: { ...tile.forage } } : {}),
       ...(tile.placeable
         ? {
             placeable: {
@@ -146,12 +151,30 @@ export function ensureZone(world: WorldState, zoneId: ZoneId): ZoneState {
   if (existing) {
     return existing;
   }
-  if (zoneId === 'farmhouse') {
-    const farmhouse = cloneZoneDefinition(buildFarmhouseZone());
-    world.zones.farmhouse = farmhouse;
-    return farmhouse;
+  let created: ZoneState;
+  switch (zoneId) {
+    case 'farmhouse':
+      created = cloneZoneDefinition(buildFarmhouseZone());
+      break;
+    case 'square':
+      created = cloneZoneDefinition(buildSquareZone(world.seed));
+      break;
+    case 'riverbank':
+      created = cloneZoneDefinition(buildRiverbankZone(world.seed));
+      break;
+    case 'quarry':
+      created = cloneZoneDefinition(buildQuarryZone(world.seed));
+      break;
+    case 'homestead':
+    default:
+      created = cloneZoneDefinition(buildHomesteadZone(world.seed));
+      break;
   }
-  return world.zones.homestead;
+  world.zones[zoneId] = created;
+  if (zoneId === 'homestead' || zoneId === 'riverbank' || zoneId === 'quarry') {
+    regenerateZoneForage(world, created);
+  }
+  return created;
 }
 
 export function getActiveZone(world: WorldState): ZoneState {
@@ -192,7 +215,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
   const farmhouse = cloneZoneDefinition(buildFarmhouseZone());
   const calendar = createCalendarState(1, 'spring', 1, DAY_START_MINUTE + 30);
 
-  return {
+  const world: WorldState = {
     seed,
     calendar,
     weather: forecastWeather(seed, 1, 'spring'),
@@ -228,4 +251,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     objectiveDismissed: false,
     worldDrops: [],
   };
+
+  regenerateZoneForage(world, world.zones.homestead);
+  return world;
 }

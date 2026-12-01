@@ -37,6 +37,8 @@ export interface ContextualPromptState {
 export interface GameUIActions {
   selectHotbarSlot: (slotIndex: number) => void;
   togglePauseModal: () => void;
+  toggleWorldMap: () => void;
+  closeWorldMap: () => void;
   resumeGame: () => void;
   saveNow: () => Promise<void>;
   saveToSlot: (slotId: SaveSlotId) => Promise<void>;
@@ -60,6 +62,8 @@ export interface GameUIState {
   day: number;
   minuteOfDay: number;
   weather: Weather;
+  tomorrowWeather: Weather;
+  restorationStage: number;
   zone: ZoneId;
   playerTile: { x: number; y: number };
   cameraYawIndex: CameraYawIndex;
@@ -82,6 +86,7 @@ export interface GameUIState {
   contextualPrompt: ContextualPromptState | null;
 
   pauseModalOpen: boolean;
+  worldMapOpen: boolean;
   dayEndLedgerOpen: boolean;
   dayEndSummary: ShippingSummary | null;
   dayEndPassedOut: boolean;
@@ -108,6 +113,7 @@ export interface GameUIState {
   setToast: (toast: ActiveToast | null) => void;
   setMorningNoteKey: (key: string | null) => void;
   setPauseModalOpen: (open: boolean) => void;
+  setWorldMapOpen: (open: boolean) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
   setAudioState: (audio: {
@@ -167,6 +173,8 @@ export function createGameStore() {
     day: 1,
     minuteOfDay: DAY_START_MINUTE + 30,
     weather: 'sunny',
+    tomorrowWeather: 'sunny',
+    restorationStage: 0,
     zone: 'homestead',
     playerTile: { x: 17, y: 7 },
     cameraYawIndex: 0,
@@ -195,6 +203,7 @@ export function createGameStore() {
     contextualPrompt: null,
 
     pauseModalOpen: false,
+    worldMapOpen: false,
     dayEndLedgerOpen: false,
     dayEndSummary: null,
     dayEndPassedOut: false,
@@ -229,6 +238,7 @@ export function createGameStore() {
     setToast: (toast) => set({ toast }),
     setMorningNoteKey: (morningNoteKey) => set({ morningNoteKey }),
     setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
+    setWorldMapOpen: (worldMapOpen) => set({ worldMapOpen }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
     setSaveSlots: (saveSlots, activeSlot) =>
@@ -269,6 +279,8 @@ export function createGameStore() {
           state.day === world.calendar.day &&
           Math.floor(state.minuteOfDay) === Math.floor(world.calendar.minuteOfDay) &&
           state.weather === world.weather &&
+          state.tomorrowWeather === world.tomorrowWeather &&
+          state.restorationStage === world.restorationStage &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -295,6 +307,8 @@ export function createGameStore() {
           day: world.calendar.day,
           minuteOfDay: world.calendar.minuteOfDay,
           weather: world.weather,
+          tomorrowWeather: world.tomorrowWeather,
+          restorationStage: world.restorationStage,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,

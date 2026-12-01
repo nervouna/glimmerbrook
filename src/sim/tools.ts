@@ -189,6 +189,7 @@ export function useToolOnTile(
         !tile.tilled &&
         !tile.obstacle &&
         !tile.placeable &&
+        !tile.forage &&
         !isBlockedByProp(zone, pos.x, pos.y) &&
         (tile.ground === 'grass' || tile.ground === 'dirt')
       ) {

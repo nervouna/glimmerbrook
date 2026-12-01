@@ -213,6 +213,16 @@ function validateTileState(raw: unknown, label: string): TileState {
     }
   }
 
+  if (raw.forage !== undefined) {
+    if (!isPlainObject(raw.forage)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid forage at ${label}`);
+    }
+    tile.forage = {
+      itemId: assertNonEmptyString(raw.forage.itemId, `${label}.forage.itemId`),
+      quality: validateQuality(raw.forage.quality, `${label}.forage.quality`),
+    };
+  }
+
   return tile;
 }
 

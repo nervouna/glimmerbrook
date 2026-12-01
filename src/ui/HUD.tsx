@@ -102,6 +102,18 @@ function SpeakerGlyph({ muted }: { muted: boolean }) {
   );
 }
 
+function MapGlyph() {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#a86a3d" d="M1 3l4-1 5 2 4-1v10l-4 1-5-2-4 1V3z" />
+      <path fill="#efe4cf" d="M2 4l3-1v9l-3 1V4zm8 0l3-1v9l-3 1V4z" />
+      <path fill="#d8943a" d="M5 3l5 2v9l-5-2V3z" />
+      <path fill="#368ba8" d="M11 5h1v5h-1z" />
+      <path fill="#629c44" d="M6 6h2v2H6z" />
+    </svg>
+  );
+}
+
 function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): ToolTier {
   switch (toolKind) {
     case 'hoe':
@@ -150,6 +162,7 @@ export function HUD() {
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
   const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
+  const worldMapOpen = useGameStore((s) => s.worldMapOpen);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
@@ -173,7 +186,7 @@ export function HUD() {
 
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
-  const modalOpen = pauseModalOpen || dayEndLedgerOpen;
+  const modalOpen = pauseModalOpen || worldMapOpen || dayEndLedgerOpen;
 
   return (
     <div className="glimmer-ui-overlay">
@@ -312,6 +325,20 @@ export function HUD() {
                   className="glimmer-hud-icon-btn"
                   onClick={(e) => {
                     e.currentTarget.blur();
+                    actions?.toggleWorldMap();
+                  }}
+                  title={`${t(locale, 'hud.mapBtn')} (M)`}
+                  aria-label={t(locale, 'hud.mapBtn')}
+                  data-testid="hud-map-btn"
+                >
+                  <MapGlyph />
+                  <span>M</span>
+                </button>
+                <button
+                  type="button"
+                  className="glimmer-hud-icon-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
                     actions?.togglePauseModal();
                   }}
                   title={`${t(locale, 'hud.pauseBtn')} (Esc)`}
@@ -404,7 +431,8 @@ export function HUD() {
                   (stack.count > 1 ||
                     def?.category === 'seed' ||
                     def?.category === 'crop' ||
-                    def?.category === 'resource');
+                    def?.category === 'resource' ||
+                    def?.category === 'forage');
 
                 return (
                   <button

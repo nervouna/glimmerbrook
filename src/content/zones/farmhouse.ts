@@ -4,6 +4,8 @@ export const FARMHOUSE_WIDTH = 12;
 export const FARMHOUSE_HEIGHT = 10;
 export const FARMHOUSE_ENTRY_X = 5;
 export const FARMHOUSE_ENTRY_Y = 8;
+export const FARMHOUSE_SPAWN_X = FARMHOUSE_ENTRY_X;
+export const FARMHOUSE_SPAWN_Y = FARMHOUSE_ENTRY_Y;
 export const FARMHOUSE_BED_WAKE_X = 5;
 export const FARMHOUSE_BED_WAKE_Y = 4;
 

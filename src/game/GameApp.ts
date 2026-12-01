@@ -2,6 +2,9 @@ import { getCropDef } from '../content/crops';
 import { getItemDef, isEdibleItem } from '../content/items';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
 import { HOMESTEAD_SPAWN_X, HOMESTEAD_SPAWN_Y } from '../content/zones/homestead';
+import { QUARRY_SPAWN_X, QUARRY_SPAWN_Y } from '../content/zones/quarry';
+import { RIVERBANK_SPAWN_X, RIVERBANK_SPAWN_Y } from '../content/zones/riverbank';
+import { SQUARE_SPAWN_X, SQUARE_SPAWN_Y } from '../content/zones/square';
 import type { Locale } from '../i18n';
 import { SceneManager } from '../render/SceneManager';
 import {
@@ -12,6 +15,7 @@ import {
 } from '../sim/economy';
 import type { SimActionResult, SimEvent } from '../sim/events';
 import { harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
+import { pickupForageOnTile } from '../sim/foraging';
 import {
   createInitialWorldState,
   ensureZone,
@@ -54,6 +58,7 @@ import { type ContextualPromptState, gameStore } from './store';
 
 type ContextualTarget =
   | { kind: 'harvest'; x: number; y: number; cropId: string }
+  | { kind: 'forage'; x: number; y: number; itemId: string }
   | { kind: 'portal'; portal: ZonePortal }
   | { kind: 'prop'; prop: ZoneLayoutProp }
   | { kind: 'water'; x: number; y: number };
@@ -84,6 +89,22 @@ function distanceToBox(px: number, pz: number, x: number, y: number, w: number, 
   return Math.hypot(px - cx, pz - cz);
 }
 
+function getZoneSpawn(zoneId: ZoneId): { x: number; y: number; facing: Direction } {
+  switch (zoneId) {
+    case 'farmhouse':
+      return { x: FARMHOUSE_ENTRY_X, y: FARMHOUSE_ENTRY_Y, facing: 'north' };
+    case 'square':
+      return { x: SQUARE_SPAWN_X, y: SQUARE_SPAWN_Y, facing: 'north' };
+    case 'riverbank':
+      return { x: RIVERBANK_SPAWN_X, y: RIVERBANK_SPAWN_Y, facing: 'east' };
+    case 'quarry':
+      return { x: QUARRY_SPAWN_X, y: QUARRY_SPAWN_Y, facing: 'south' };
+    case 'homestead':
+    default:
+      return { x: HOMESTEAD_SPAWN_X, y: HOMESTEAD_SPAWN_Y, facing: 'south' };
+  }
+}
+
 function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
   return (
     kind === 'shipping_bin' ||
@@ -93,7 +114,14 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'farmhouse_bed' ||
     kind === 'farmhouse_desk' ||
     kind === 'farmhouse_fireplace' ||
-    kind === 'farmhouse_trophy_shelf'
+    kind === 'farmhouse_trophy_shelf' ||
+    kind === 'stone_fountain' ||
+    kind === 'mina_store' ||
+    kind === 'bram_smithy' ||
+    kind === 'bulletin_board' ||
+    kind === 'sora_easel' ||
+    kind === 'glimmer_shrine' ||
+    kind === 'signpost'
   );
 }
 
@@ -114,8 +142,11 @@ export class GameApp {
   private playerZ: number;
   private paused = false;
   private pauseModalOpen = false;
+  private worldMapOpen = false;
   private dayEndLedgerOpen = false;
   private activeSaveSlot: SaveSlotId = 'slot-1';
+  private zonePortalCooldown = 0;
+  private bridgeToastCooldown = 0;
   private rafId: number | null = null;
   private lastTimestampMs: number | null = null;
   private lastStoreTelemetrySyncMs = 0;
@@ -144,6 +175,7 @@ export class GameApp {
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
         onToggleMute: () => this.toggleMute(),
         onTogglePause: () => this.togglePauseModal(),
+        onToggleWorldMap: () => this.toggleWorldMap(),
       },
     );
 
@@ -194,6 +226,7 @@ export class GameApp {
     return (
       this.paused ||
       this.pauseModalOpen ||
+      this.worldMapOpen ||
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
     );
@@ -256,7 +289,7 @@ export class GameApp {
     if (paused) {
       this.inputController.clearHeldKeys();
     }
-    gameStore.getState().setPaused(paused || this.pauseModalOpen || this.dayEndLedgerOpen);
+    gameStore.getState().setPaused(paused || this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen);
     this.syncStore(null);
   }
 
@@ -265,18 +298,18 @@ export class GameApp {
   }
 
   enterZone(zoneId: ZoneId): void {
-    const targetZone = zoneId === 'farmhouse' ? 'farmhouse' : 'homestead';
-    ensureZone(this.world, targetZone);
-    this.world.activeZone = targetZone;
-    const tx = targetZone === 'farmhouse' ? FARMHOUSE_ENTRY_X : HOMESTEAD_SPAWN_X;
-    const ty = targetZone === 'farmhouse' ? FARMHOUSE_ENTRY_Y : HOMESTEAD_SPAWN_Y;
-    this.playerX = tx + 0.5;
-    this.playerZ = ty + 0.5;
-    this.world.player.x = tx;
-    this.world.player.y = ty;
+    ensureZone(this.world, zoneId);
+    this.world.activeZone = zoneId;
+    const spawn = getZoneSpawn(zoneId);
+    this.playerX = spawn.x + 0.5;
+    this.playerZ = spawn.y + 0.5;
+    this.world.player.x = spawn.x;
+    this.world.player.y = spawn.y;
     this.world.player.subX = this.playerX;
     this.world.player.subY = this.playerZ;
-    this.world.player.facing = targetZone === 'farmhouse' ? 'north' : 'south';
+    this.world.player.facing = spawn.facing;
+    this.zonePortalCooldown = 0.5;
+    this.syncBrokenBridgeWalkability();
     this.sceneManager.juiceFX.clear();
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
     this.sceneManager.syncZoneState(this.world);
@@ -338,15 +371,15 @@ export class GameApp {
   applyPreset(name: QAPresetName): void {
     const preset = QA_PRESETS[name];
     this.pauseModalOpen = false;
+    this.worldMapOpen = false;
     this.dayEndLedgerOpen = false;
     gameStore.getState().setPauseModalOpen(false);
+    gameStore.getState().setWorldMapOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setToast(null);
 
     const targetZone = preset.activeZone ?? 'homestead';
-    ensureZone(this.world, targetZone);
-    this.world.activeZone = targetZone;
     this.world.calendar = createCalendarState(
       this.world.calendar.year,
       preset.season,
@@ -354,11 +387,21 @@ export class GameApp {
       preset.minuteOfDay,
     );
     this.world.weather = preset.weather;
+    if (preset.restorationStage !== undefined) {
+      this.world.restorationStage = preset.restorationStage;
+    }
+    ensureZone(this.world, targetZone);
+    this.world.activeZone = targetZone;
+    this.syncBrokenBridgeWalkability();
     this.paused = preset.paused;
     gameStore.getState().setPaused(preset.paused);
 
     if (name === 'farming_showcase') {
       this.setupFarmingShowcaseWorld();
+      this.world.player.facing = 'south';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    } else if (name === 'summer_homestead' || name === 'autumn_homestead') {
+      this.setupSeasonalShowcaseWorld(preset.season);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'farmhouse_interior') {
@@ -420,6 +463,8 @@ export class GameApp {
     gameStore.getState().setActions({
       selectHotbarSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
       togglePauseModal: () => this.togglePauseModal(),
+      toggleWorldMap: () => this.toggleWorldMap(),
+      closeWorldMap: () => this.closeWorldMap(),
       resumeGame: () => this.closePauseModal(),
       saveNow: async () => {
         this.sceneManager.foleySynth.playUiClick();
@@ -558,11 +603,59 @@ export class GameApp {
       { x: 22, y: 12, watered: true, crop: { id: 'potato', growthDays: 4, harvestable: true } },
     ];
 
+    this.applyShowcasePlots(zone, showcasePlots);
+  }
+
+  private setupSeasonalShowcaseWorld(season: Season): void {
+    const zone = this.world.zones.homestead;
+    const plots =
+      season === 'summer'
+        ? [
+            { x: 13, y: 10, watered: true, crop: { id: 'sunburst_melon', growthDays: 6, harvestable: true } },
+            { x: 14, y: 10, watered: true, crop: { id: 'sunburst_melon', growthDays: 4, harvestable: false } },
+            { x: 15, y: 10, watered: true, crop: { id: 'blueberry', growthDays: 6, harvestable: true } },
+            { x: 16, y: 10, watered: true, crop: { id: 'blueberry', growthDays: 6, harvestable: true } },
+            { x: 13, y: 11, watered: true, crop: { id: 'sweet_corn', growthDays: 6, harvestable: true } },
+            { x: 14, y: 11, watered: true, crop: { id: 'sweet_corn', growthDays: 4, harvestable: false } },
+            { x: 15, y: 11, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+            { x: 16, y: 11, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+            { x: 19, y: 10, watered: true, crop: { id: 'sunburst_melon', growthDays: 6, harvestable: true } },
+            { x: 20, y: 10, watered: true, crop: { id: 'blueberry', growthDays: 6, harvestable: true } },
+            { x: 21, y: 10, watered: true, crop: { id: 'sweet_corn', growthDays: 6, harvestable: true } },
+            { x: 22, y: 10, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+          ]
+        : [
+            { x: 13, y: 10, watered: true, crop: { id: 'golden_pumpkin', growthDays: 6, harvestable: true } },
+            { x: 14, y: 10, watered: true, crop: { id: 'golden_pumpkin', growthDays: 6, harvestable: true } },
+            { x: 15, y: 10, watered: true, crop: { id: 'sweet_yam', growthDays: 4, harvestable: true } },
+            { x: 16, y: 10, watered: true, crop: { id: 'cranberry', growthDays: 5, harvestable: true } },
+            { x: 13, y: 11, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+            { x: 14, y: 11, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+            { x: 15, y: 11, watered: true, crop: { id: 'sweet_corn', growthDays: 6, harvestable: true } },
+            { x: 16, y: 11, watered: true, crop: { id: 'cranberry', growthDays: 5, harvestable: true } },
+            { x: 19, y: 10, watered: true, crop: { id: 'golden_pumpkin', growthDays: 6, harvestable: true } },
+            { x: 20, y: 10, watered: true, crop: { id: 'golden_pumpkin', growthDays: 4, harvestable: false } },
+            { x: 21, y: 10, watered: true, crop: { id: 'golden_wheat', growthDays: 3, harvestable: true } },
+            { x: 22, y: 10, watered: true, crop: { id: 'sweet_yam', growthDays: 4, harvestable: true } },
+          ];
+    this.applyShowcasePlots(zone, plots);
+  }
+
+  private applyShowcasePlots(
+    zone: ZoneState,
+    showcasePlots: ReadonlyArray<{
+      x: number;
+      y: number;
+      watered: boolean;
+      crop?: { id: string; growthDays: number; harvestable: boolean };
+    }>,
+  ): void {
     for (const plot of showcasePlots) {
       const tile = getTile(zone, plot.x, plot.y);
       if (!tile) continue;
       delete tile.obstacle;
       delete tile.placeable;
+      delete tile.forage;
       tile.ground = 'grass';
       tile.tilled = true;
       tile.watered = plot.watered;
@@ -576,6 +669,14 @@ export class GameApp {
       } else {
         delete tile.crop;
       }
+    }
+  }
+
+  private syncBrokenBridgeWalkability(): void {
+    const homestead = this.world.zones.homestead;
+    const bridgeProp = homestead.props.find((p) => p.kind === 'broken_bridge');
+    if (bridgeProp) {
+      bridgeProp.walkable = this.world.restorationStage >= 1;
     }
   }
 
@@ -632,6 +733,10 @@ export class GameApp {
     if (this.dayEndLedgerOpen) {
       return;
     }
+    if (this.worldMapOpen) {
+      this.closeWorldMap();
+      return;
+    }
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
     if (this.pauseModalOpen) {
@@ -639,6 +744,34 @@ export class GameApp {
     } else {
       this.openPauseModal();
     }
+  }
+
+  private toggleWorldMap(): void {
+    if (this.dayEndLedgerOpen || this.pauseModalOpen) {
+      return;
+    }
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    if (this.worldMapOpen) {
+      this.closeWorldMap();
+    } else {
+      this.openWorldMap();
+    }
+  }
+
+  private openWorldMap(): void {
+    this.worldMapOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setWorldMapOpen(true);
+    gameStore.getState().setPaused(true);
+    this.syncStore(null);
+  }
+
+  private closeWorldMap(): void {
+    this.worldMapOpen = false;
+    gameStore.getState().setWorldMapOpen(false);
+    gameStore.getState().setPaused(this.paused || this.pauseModalOpen || this.dayEndLedgerOpen);
+    this.syncStore(null);
   }
 
   private openPauseModal(): void {
@@ -652,7 +785,7 @@ export class GameApp {
   private closePauseModal(): void {
     this.pauseModalOpen = false;
     gameStore.getState().setPauseModalOpen(false);
-    gameStore.getState().setPaused(this.paused || this.dayEndLedgerOpen);
+    gameStore.getState().setPaused(this.paused || this.worldMapOpen || this.dayEndLedgerOpen);
   }
 
   private async refreshSlotList(): Promise<void> {
@@ -753,6 +886,12 @@ export class GameApp {
       return;
     }
 
+    if (target.kind === 'forage') {
+      const res = pickupForageOnTile(this.world, target.x, target.y);
+      this.applySimResult(res);
+      return;
+    }
+
     if (target.kind === 'water') {
       const res = refillWateringCan(this.world, target.x, target.y);
       this.applySimResult(res);
@@ -827,17 +966,40 @@ export class GameApp {
         this.sceneManager.foleySynth.playUiClick();
         this.showToast('toasts.bridgeBroken');
         break;
+      case 'stone_fountain':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.fountainCool');
+        break;
+      case 'mina_store':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.shopSoon');
+        break;
+      case 'bram_smithy':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.smithySoon');
+        break;
+      case 'bulletin_board':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.bulletinSoon');
+        break;
+      case 'sora_easel':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.easelView');
+        break;
+      case 'glimmer_shrine':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.shrineGlow');
+        break;
+      case 'signpost':
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.riverbankSign');
+        break;
       default:
         break;
     }
   }
 
   private activatePortal(portal: ZonePortal): void {
-    if (portal.targetZone === 'square' || portal.targetZone === 'riverbank') {
-      this.sceneManager.foleySynth.playUiClick();
-      this.showToast('toasts.roadClosed');
-      return;
-    }
     if (
       portal.gatedByRestorationStage !== undefined &&
       this.world.restorationStage < portal.gatedByRestorationStage
@@ -847,13 +1009,29 @@ export class GameApp {
       return;
     }
 
+    this.zonePortalCooldown = 0.8;
     this.inputController.clearHeldKeys();
+    const targetFacing: Direction =
+      portal.targetZone === 'farmhouse'
+        ? 'north'
+        : portal.targetZone === 'square' && portal.targetY > 20
+          ? 'north'
+          : portal.targetZone === 'riverbank' && portal.targetX <= 2
+            ? 'east'
+            : portal.targetZone === 'homestead' && portal.targetX >= 33
+              ? 'west'
+              : portal.targetZone === 'square' && portal.targetX >= 28
+                ? 'west'
+                : portal.targetZone === 'homestead' && portal.targetY >= 28
+                  ? 'north'
+                  : 'south';
+
     this.sceneManager.startZoneTransition(() => {
       const res = usePortal(this.world, portal);
       if (res.changed) {
         this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
         this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
-        this.world.player.facing = portal.targetZone === 'farmhouse' ? 'north' : 'south';
+        this.world.player.facing = targetFacing;
         this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
         this.sceneManager.handleSimEvents(res.events, this.world);
         this.syncStore(null);
@@ -868,7 +1046,7 @@ export class GameApp {
     zone: ZoneState,
     hovered: HoveredTileResult | null,
   ): ContextualTarget | null {
-    // Priority 1: Ripe crop on hovered (in-range) tile, facing tile, or underfoot tile
+    // Priority 1: Ripe crop or ground forageable on hovered (in-range) tile, facing tile, or underfoot tile
     const cropCandidates: Array<{ x: number; y: number }> = [];
     if (hovered && hovered.inRange) {
       cropCandidates.push({ x: hovered.x, y: hovered.y });
@@ -880,6 +1058,9 @@ export class GameApp {
       const tile = getTile(zone, pos.x, pos.y);
       if (tile?.crop?.harvestable && !tile.crop.withered) {
         return { kind: 'harvest', x: pos.x, y: pos.y, cropId: tile.crop.id };
+      }
+      if (tile?.forage) {
+        return { kind: 'forage', x: pos.x, y: pos.y, itemId: tile.forage.itemId };
       }
     }
 
@@ -930,7 +1111,6 @@ export class GameApp {
     let bestDist = Infinity;
 
     for (const portal of zone.portals) {
-      if (portal.targetZone === 'square' || portal.targetZone === 'riverbank') continue;
       const dist = distanceToBox(
         this.playerX,
         this.playerZ,
@@ -961,7 +1141,7 @@ export class GameApp {
     zone: ZoneState,
     hovered: HoveredTileResult | null,
   ): ContextualPromptState | null {
-    if (this.pauseModalOpen || this.dayEndLedgerOpen) {
+    if (this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen) {
       return null;
     }
     const target = this.findContextualTarget(zone, hovered);
@@ -978,6 +1158,15 @@ export class GameApp {
       };
     }
 
+    if (target.kind === 'forage') {
+      const def = getItemDef(target.itemId);
+      if (!def) return null;
+      return {
+        actionKey: 'prompts.forage',
+        itemKey: def.nameKey,
+      };
+    }
+
     if (target.kind === 'water') {
       return { actionKey: 'prompts.refillWater' };
     }
@@ -986,13 +1175,16 @@ export class GameApp {
       if (target.portal.targetZone === 'farmhouse') {
         return { actionKey: 'prompts.enterFarmhouse' };
       }
-      if (target.portal.targetZone === 'homestead') {
+      if (target.portal.targetZone === 'homestead' && zone.id === 'farmhouse') {
         return { actionKey: 'prompts.exitFarmhouse' };
       }
-      if (target.portal.targetZone === 'quarry') {
+      if (target.portal.targetZone === 'quarry' && this.world.restorationStage < 1) {
         return { actionKey: 'landmarks.brokenBridge' };
       }
-      return null;
+      return {
+        actionKey: 'prompts.travelTo',
+        itemKey: `zones.${target.portal.targetZone}`,
+      };
     }
 
     switch (target.prop.kind) {
@@ -1012,6 +1204,20 @@ export class GameApp {
         return { actionKey: 'landmarks.workbench' };
       case 'broken_bridge':
         return { actionKey: 'landmarks.brokenBridge' };
+      case 'stone_fountain':
+        return { actionKey: 'landmarks.stoneFountain' };
+      case 'mina_store':
+        return { actionKey: 'landmarks.minaStore' };
+      case 'bram_smithy':
+        return { actionKey: 'landmarks.bramSmithy' };
+      case 'bulletin_board':
+        return { actionKey: 'landmarks.bulletinBoard' };
+      case 'sora_easel':
+        return { actionKey: 'landmarks.soraEasel' };
+      case 'glimmer_shrine':
+        return { actionKey: 'landmarks.glimmerShrine' };
+      case 'signpost':
+        return { actionKey: 'landmarks.signpost' };
       default:
         return null;
     }
@@ -1109,6 +1315,10 @@ export class GameApp {
   }
 
   private stepSimulation(dt: number): void {
+    this.zonePortalCooldown = Math.max(0, this.zonePortalCooldown - dt);
+    this.bridgeToastCooldown = Math.max(0, this.bridgeToastCooldown - dt);
+    this.syncBrokenBridgeWalkability();
+
     const zone = getActiveZone(this.world);
     const gameplayPaused = this.isGameplayPaused();
 
@@ -1147,10 +1357,41 @@ export class GameApp {
       this.syncPlayerPositionToWorld();
       this.world.player.facing = this.sceneManager.characterRig.getFacingDirection();
 
-      if (zone.id === 'farmhouse' && this.playerX >= 5 && this.playerX <= 7 && this.playerZ >= 9.15) {
-        const exitPortal = zone.portals[0];
-        if (exitPortal) {
-          this.activatePortal(exitPortal);
+      // Broken Southern Bridge warning toast when stepping onto bridge deck before Stage 1
+      if (
+        zone.id === 'homestead' &&
+        this.world.restorationStage < 1 &&
+        this.bridgeToastCooldown <= 0 &&
+        this.playerX >= 16 &&
+        this.playerX <= 20 &&
+        this.playerZ >= 27.25 &&
+        vz > 0.1
+      ) {
+        this.bridgeToastCooldown = 2.6;
+        this.sceneManager.foleySynth.playUiClick();
+        this.showToast('toasts.bridgeBroken');
+      }
+
+      if (this.zonePortalCooldown <= 0) {
+        if (zone.id === 'farmhouse' && this.playerX >= 5 && this.playerX <= 7 && this.playerZ >= 9.15) {
+          const exitPortal = zone.portals[0];
+          if (exitPortal) {
+            this.activatePortal(exitPortal);
+          }
+        } else if (zone.id !== 'farmhouse') {
+          const px = this.world.player.x;
+          const py = this.world.player.y;
+          const steppedPortal = zone.portals.find(
+            (portal) =>
+              portal.targetZone !== 'farmhouse' &&
+              px >= portal.x &&
+              px < portal.x + portal.width &&
+              py >= portal.y &&
+              py < portal.y + portal.height,
+          );
+          if (steppedPortal) {
+            this.activatePortal(steppedPortal);
+          }
         }
       }
     }
@@ -1213,7 +1454,7 @@ export class GameApp {
         this.world,
         yaw,
         hovered,
-        this.paused || this.pauseModalOpen || this.dayEndLedgerOpen,
+        this.paused || this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen,
         prompt,
       );
   }

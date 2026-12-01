@@ -82,6 +82,11 @@ describe('QA query param and preset parsing', () => {
       'farming_showcase',
       'farmhouse_interior',
       'ledger_preview',
+      'square_dusk',
+      'riverbank_golden',
+      'quarry_shrine',
+      'summer_homestead',
+      'autumn_homestead',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);
@@ -408,8 +413,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('lowRes: 569x320');
   });
 
-  it('provides dedicated 16x16 pixel icons for all 43 items and syncs DayEndLedger & PauseModal store state', () => {
-    expect(ITEM_LIST.length).toBe(43);
+  it('provides dedicated 16x16 pixel icons for all 51 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(51);
     for (const item of ITEM_LIST) {
       expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
       const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));

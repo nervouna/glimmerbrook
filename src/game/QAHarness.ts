@@ -88,6 +88,9 @@ export class QAHarness implements QAHarnessBridge {
     if (parsed.preset) {
       this.applyPreset(parsed.preset);
     }
+    if (parsed.zone !== undefined) {
+      this.enterZone(parsed.zone);
+    }
     if (parsed.season !== undefined) {
       this.setSeason(parsed.season, parsed.day);
     } else if (parsed.day !== undefined) {
