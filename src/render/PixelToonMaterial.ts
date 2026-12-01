@@ -43,7 +43,7 @@ vec3 computeWindDisplacement(vec3 localPos) {
   #ifdef USE_INSTANCING
     worldRef = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   #else
-    worldRef = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    worldRef = (modelMatrix * vec4(localPos.x, 0.0, localPos.z, 1.0)).xyz;
   #endif
   float phase = uTime * uWindFreq + uWindPhase + worldRef.x * 0.73 + worldRef.z * 0.51;
   float swayX = sin(phase) * uWindAmp * uWindStrength * weight;

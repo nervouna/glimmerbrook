@@ -6,6 +6,7 @@ import {
   PENTATONIC_PICKUP_FREQS,
   resolveFootstepSurface,
 } from '../audio/FoleySynth';
+import { PORCH_HEIGHT } from '../game/collision';
 import { CROP_LIST } from '../content/crops';
 import { PALETTE } from '../content/palette';
 import { CharacterRig } from '../render/CharacterRig';
@@ -17,6 +18,7 @@ import {
 import { JuiceFX } from '../render/JuiceFX';
 import { LightingController } from '../render/LightingController';
 import { buildFarmhouseScene, buildHomesteadScene } from '../render/MeshFactory';
+import { LAYER_EMISSIVE, LAYER_OPAQUE, LAYER_OUTLINE } from '../render/layers';
 import {
   PixelTextures,
   SLOT_GUTTER_PX,
@@ -355,11 +357,56 @@ describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior 
     }
 
     cropRenderer.syncFromZone(zone);
-    // 1 dry tilled + 1 wet tilled + 14 ripe crop buckets + 1 ripe sparkle mesh = 17
-    expect(cropRenderer.getActiveDrawBucketCount()).toBe(17);
+    // 1 dry tilled + 1 wet tilled + 3 merged crop meshes (small, largeRipe, emissive) + 1 ripe sparkle = 6
+    const visibleMeshesRipe = cropRenderer.group.children.filter(
+      (c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible,
+    );
+    expect(visibleMeshesRipe.length).toBeLessThanOrEqual(6);
+    expect(cropRenderer.getActiveDrawBucketCount()).toBeLessThanOrEqual(6);
+
+    // Add multi-stage immature crops + withered crop simultaneously; visible meshes remain <= 6
+    for (let i = 0; i < CROP_LIST.length; i += 1) {
+      const crop = CROP_LIST[i]!;
+      const tx = 10 + (i % 7);
+      const ty = 15 + Math.floor(i / 7);
+      const tile = getTile(zone, tx, ty)!;
+      delete tile.obstacle;
+      delete tile.placeable;
+      tile.ground = 'grass';
+      tile.tilled = true;
+      tile.watered = i % 2 === 1;
+      tile.crop = {
+        id: crop.id,
+        growthDays: i % Math.max(1, crop.daysToGrow),
+        harvestable: false,
+        regrowCountdown: 0,
+        withered: i === CROP_LIST.length - 1,
+      };
+    }
+    cropRenderer.syncFromZone(zone);
+    const visibleMeshesMultiStage = cropRenderer.group.children.filter(
+      (c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible,
+    );
+    expect(visibleMeshesMultiStage.length).toBeLessThanOrEqual(6);
+    expect(cropRenderer.getActiveDrawBucketCount()).toBeLessThanOrEqual(6);
+
+    const outlinedCropMesh = visibleMeshesMultiStage.find((m) => m.layers.isEnabled(LAYER_OUTLINE));
+    expect(outlinedCropMesh).toBeDefined();
+    expect(outlinedCropMesh!.castShadow).toBe(true);
+
+    const emissiveCropMesh = visibleMeshesMultiStage.find(
+      (m) => m.layers.isEnabled(LAYER_OPAQUE) && m.layers.isEnabled(LAYER_EMISSIVE),
+    );
+    expect(emissiveCropMesh).toBeDefined();
+    expect(emissiveCropMesh!.castShadow).toBe(false);
 
     cropRenderer.triggerWaterBounce(10, 12);
     cropRenderer.update(0.05, 0.5);
+    expect(
+      cropRenderer.group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.visible)
+        .length,
+    ).toBeLessThanOrEqual(6);
+    cropRenderer.update(0.5, 1.0);
 
     cropRenderer.dispose();
     lighting.dispose();
@@ -383,6 +430,53 @@ describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior 
 
     fh.setRestorationStage(4);
     expect(fh.getVisibleTrophyCount()).toBe(4);
+
+    // Verify plinth top is strictly below PORCH_HEIGHT (no floor Z-fighting)
+    const plinthColor = new THREE.Color('#342938');
+    const fireboxColor = new THREE.Color('#221a24');
+    let plinthMaxY = -Infinity;
+    let fireboxMaxZ = -Infinity;
+    let flameMesh: THREE.Mesh | null = null;
+
+    fh.group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const pos = obj.geometry.getAttribute('position');
+      const col = obj.geometry.getAttribute('color');
+      if (pos && col) {
+        for (let i = 0; i < pos.count; i += 1) {
+          const r = col.getX(i);
+          const g = col.getY(i);
+          const b = col.getZ(i);
+          if (
+            Math.abs(r - plinthColor.r) < 0.01 &&
+            Math.abs(g - plinthColor.g) < 0.01 &&
+            Math.abs(b - plinthColor.b) < 0.01
+          ) {
+            plinthMaxY = Math.max(plinthMaxY, pos.getY(i));
+          }
+          if (
+            Math.abs(r - fireboxColor.r) < 0.01 &&
+            Math.abs(g - fireboxColor.g) < 0.01 &&
+            Math.abs(b - fireboxColor.b) < 0.01
+          ) {
+            fireboxMaxZ = Math.max(fireboxMaxZ, pos.getZ(i));
+          }
+        }
+      }
+      if (
+        obj.layers.isEnabled(LAYER_OPAQUE) &&
+        obj.layers.isEnabled(LAYER_EMISSIVE) &&
+        Math.abs(obj.position.x - 7.0) < 0.01
+      ) {
+        flameMesh = obj;
+      }
+    });
+
+    expect(plinthMaxY).toBeGreaterThan(-Infinity);
+    expect(plinthMaxY).toBeLessThan(PORCH_HEIGHT);
+    expect(fireboxMaxZ).toBeGreaterThan(-Infinity);
+    expect(flameMesh).not.toBeNull();
+    expect(flameMesh!.position.z).toBeGreaterThan(fireboxMaxZ);
 
     lighting.update({
       minuteOfDay: 720,
@@ -412,6 +506,21 @@ describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior 
       lighting.sharedUniforms,
       water,
     );
+
+    const clutterNames = [
+      'clutter_grass',
+      'clutter_flower',
+      'clutter_weed',
+      'clutter_twig',
+      'clutter_reed',
+      'clutter_lily',
+      'clutter_shore_stone',
+    ];
+    for (const clutterName of clutterNames) {
+      const clutterMesh = built.group.getObjectByName(clutterName);
+      expect(clutterMesh, `missing ${clutterName}`).toBeDefined();
+      expect(clutterMesh!.castShadow, `${clutterName} castShadow`).toBe(false);
+    }
 
     const rig = new CharacterRig(lighting.sharedUniforms);
     const toolIds = [

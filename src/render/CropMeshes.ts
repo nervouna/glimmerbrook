@@ -696,20 +696,30 @@ export function getCropBucketKey(cropId: string, stage: number, withered = false
   return withered ? 'withered' : `${cropId}:${stage}`;
 }
 
-interface CropBucket {
-  readonly key: string;
-  readonly geometry: THREE.BufferGeometry;
+type MergedCropBucketName = 'small' | 'largeRipe' | 'emissive';
+
+interface MergedCropBuffers {
+  positions: number[];
+  normals: number[];
+  uvs: number[];
+  colors: number[];
+  windWeights: number[];
+  indices: number[];
+}
+
+interface MergedCropBucket {
+  readonly mesh: THREE.Mesh;
   readonly material: PixelToonMaterial;
-  readonly layers: readonly RenderLayer[];
-  mesh: THREE.InstancedMesh;
-  capacity: number;
-  instances: Array<{
-    tileKey: string;
-    x: number;
-    y: number;
-    z: number;
-    rotY: number;
-  }>;
+  restPositions: Float32Array;
+}
+
+interface MergedTileSlice {
+  readonly bucketName: MergedCropBucketName;
+  readonly startVertex: number;
+  readonly endVertex: number;
+  readonly baseX: number;
+  readonly baseY: number;
+  readonly baseZ: number;
 }
 
 interface WaterBounceEntry {
@@ -721,10 +731,31 @@ interface WaterBounceEntry {
 
 const MAX_RIPE_SPARKLES = 128;
 
+function createEmptyMergedBuffers(): MergedCropBuffers {
+  return {
+    positions: [],
+    normals: [],
+    uvs: [],
+    colors: [],
+    windWeights: [],
+    indices: [],
+  };
+}
+
+function createEmptyBufferGeometry(): THREE.BufferGeometry {
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute([], 2));
+  geom.setAttribute('color', new THREE.Float32BufferAttribute([], 3));
+  geom.setAttribute('aWindWeight', new THREE.Float32BufferAttribute([], 1));
+  return geom;
+}
+
 export class CropBatchRenderer {
   readonly group = new THREE.Group();
 
-  private readonly buckets = new Map<string, CropBucket>();
+  private readonly templateGeometries = new Map<string, THREE.BufferGeometry>();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: PixelToonMaterial[] = [];
 
@@ -735,16 +766,24 @@ export class CropBatchRenderer {
   private tilledDryCapacity = 128;
   private tilledWetCapacity = 128;
 
+  private readonly smallCropMesh: THREE.Mesh;
+  private readonly largeRipeMesh: THREE.Mesh;
+  private readonly emissiveCropMesh: THREE.Mesh;
+  private readonly mergedBuckets: Record<MergedCropBucketName, MergedCropBucket>;
+
   private readonly sparkleGeom: THREE.BufferGeometry;
   private readonly sparkleMat: THREE.MeshBasicMaterial;
   private readonly sparkleMesh: THREE.InstancedMesh;
   private ripeLocations: Array<{ x: number; y: number; z: number; seed: number }> = [];
 
   private readonly activeBounces = new Map<string, WaterBounceEntry>();
-  private readonly tileToBucket = new Map<string, { bucket: CropBucket; index: number }>();
+  private readonly tileSlices = new Map<string, MergedTileSlice>();
 
   private readonly tmpMatrix = new THREE.Matrix4();
+  private readonly tmpNormalMatrix = new THREE.Matrix3();
   private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpVec = new THREE.Vector3();
+  private readonly tmpNorm = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpEuler = new THREE.Euler();
   private readonly tmpScale = new THREE.Vector3(1, 1, 1);
@@ -791,82 +830,65 @@ export class CropBatchRenderer {
         const key = getCropBucketKey(crop.id, stage, false);
         const geom = buildCropGeometry(crop.id, stage);
         this.geometries.push(geom);
-
-        const isRipe = stage === crop.stages - 1;
-        const isStarlight = crop.id === 'starlight_root' && isRipe;
-        const useOutline = isRipe && LARGE_RIPE_OUTLINE_CROPS.has(crop.id);
-
-        const mat = new PixelToonMaterial({
-          sharedUniforms,
-          vertexColors: true,
-          windAmp: stage === 0 ? 0 : 0.032,
-          windFreq: 2.3,
-          useWindAttribute: true,
-          outlineObjectId: 240,
-          instanceIdStride: 1,
-          ...(isStarlight
-            ? {
-                emissive: PALETTE.fireflyGlow,
-                emissiveIntensity: 0.35,
-                emissiveNightScaled: false,
-              }
-            : {}),
-        });
-        this.materials.push(mat);
-
-        const layers: readonly RenderLayer[] = isStarlight
-          ? [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE]
-          : useOutline
-            ? [LAYER_OPAQUE, LAYER_OUTLINE]
-            : [LAYER_OPAQUE];
-        const capacity = 64;
-        const mesh = new THREE.InstancedMesh(geom, mat, capacity);
-        mesh.castShadow = isRipe;
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-        mesh.visible = false;
-        mesh.count = 0;
-        assignRenderLayers(mesh, layers);
-        this.group.add(mesh);
-
-        this.buckets.set(key, {
-          key,
-          geometry: geom,
-          material: mat,
-          layers,
-          mesh,
-          capacity,
-          instances: [],
-        });
+        this.templateGeometries.set(key, geom);
       }
     }
 
     const witheredGeom = buildWitheredCropGeometry();
     this.geometries.push(witheredGeom);
-    const witheredMat = new PixelToonMaterial({
+    this.templateGeometries.set('withered', witheredGeom);
+
+    const smallCropMat = new PixelToonMaterial({
       sharedUniforms,
       vertexColors: true,
-      windAmp: 0.014,
-      windFreq: 1.8,
+      windAmp: 0.032,
+      windFreq: 2.3,
       useWindAttribute: true,
+      outlineObjectId: 240,
     });
-    this.materials.push(witheredMat);
-    const witheredMesh = new THREE.InstancedMesh(witheredGeom, witheredMat, 64);
-    witheredMesh.receiveShadow = true;
-    witheredMesh.frustumCulled = false;
-    witheredMesh.visible = false;
-    witheredMesh.count = 0;
-    assignRenderLayers(witheredMesh, [LAYER_OPAQUE]);
-    this.group.add(witheredMesh);
-    this.buckets.set('withered', {
-      key: 'withered',
-      geometry: witheredGeom,
-      material: witheredMat,
-      layers: [LAYER_OPAQUE],
-      mesh: witheredMesh,
-      capacity: 64,
-      instances: [],
+    const largeRipeMat = new PixelToonMaterial({
+      sharedUniforms,
+      vertexColors: true,
+      windAmp: 0.032,
+      windFreq: 2.3,
+      useWindAttribute: true,
+      outlineObjectId: 240,
     });
+    const emissiveCropMat = new PixelToonMaterial({
+      sharedUniforms,
+      vertexColors: true,
+      windAmp: 0.032,
+      windFreq: 2.3,
+      useWindAttribute: true,
+      outlineObjectId: 240,
+      emissive: PALETTE.fireflyGlow,
+      emissiveIntensity: 0.35,
+      emissiveNightScaled: false,
+    });
+    this.materials.push(smallCropMat, largeRipeMat, emissiveCropMat);
+
+    this.smallCropMesh = this.createMergedCropMesh(smallCropMat, [LAYER_OPAQUE], false);
+    this.largeRipeMesh = this.createMergedCropMesh(largeRipeMat, [LAYER_OPAQUE, LAYER_OUTLINE], true);
+    this.emissiveCropMesh = this.createMergedCropMesh(emissiveCropMat, [LAYER_OPAQUE, LAYER_EMISSIVE], false);
+    this.group.add(this.smallCropMesh, this.largeRipeMesh, this.emissiveCropMesh);
+
+    this.mergedBuckets = {
+      small: {
+        mesh: this.smallCropMesh,
+        material: smallCropMat,
+        restPositions: new Float32Array(0),
+      },
+      largeRipe: {
+        mesh: this.largeRipeMesh,
+        material: largeRipeMat,
+        restPositions: new Float32Array(0),
+      },
+      emissive: {
+        mesh: this.emissiveCropMesh,
+        material: emissiveCropMat,
+        restPositions: new Float32Array(0),
+      },
+    };
 
     this.sparkleGeom = new THREE.BoxGeometry(0.075, 0.075, 0.075);
     this.geometries.push(this.sparkleGeom);
@@ -905,21 +927,17 @@ export class CropBatchRenderer {
   }
 
   syncFromZone(zone: ZoneState): void {
-    this.tileToBucket.clear();
+    this.tileSlices.clear();
     this.ripeLocations = [];
-    for (const bucket of this.buckets.values()) {
-      bucket.instances.length = 0;
-    }
 
     if (zone.id === 'farmhouse') {
       this.tilledDryMesh.visible = false;
       this.tilledDryMesh.count = 0;
       this.tilledWetMesh.visible = false;
       this.tilledWetMesh.count = 0;
-      for (const bucket of this.buckets.values()) {
-        bucket.mesh.visible = false;
-        bucket.mesh.count = 0;
-      }
+      this.smallCropMesh.visible = false;
+      this.largeRipeMesh.visible = false;
+      this.emissiveCropMesh.visible = false;
       this.sparkleMesh.visible = false;
       this.sparkleMesh.count = 0;
       return;
@@ -927,6 +945,11 @@ export class CropBatchRenderer {
 
     const dryMatrices: Array<{ x: number; y: number; z: number }> = [];
     const wetMatrices: Array<{ x: number; y: number; z: number }> = [];
+    const bucketBuffers: Record<MergedCropBucketName, MergedCropBuffers> = {
+      small: createEmptyMergedBuffers(),
+      largeRipe: createEmptyMergedBuffers(),
+      emissive: createEmptyMergedBuffers(),
+    };
 
     for (let ty = 0; ty < zone.height; ty += 1) {
       for (let tx = 0; tx < zone.width; tx += 1) {
@@ -936,13 +959,14 @@ export class CropBatchRenderer {
         }
         const elevY = tile.elevation * ELEVATION_HEIGHT;
         const wx = tx + 0.5;
+        const groundY = elevY + 0.012;
         const wz = ty + 0.5;
 
         if (tile.tilled) {
           if (tile.watered) {
-            wetMatrices.push({ x: wx, y: elevY + 0.012, z: wz });
+            wetMatrices.push({ x: wx, y: groundY, z: wz });
           } else {
-            dryMatrices.push({ x: wx, y: elevY + 0.012, z: wz });
+            dryMatrices.push({ x: wx, y: groundY, z: wz });
           }
         }
 
@@ -952,18 +976,45 @@ export class CropBatchRenderer {
             continue;
           }
           const stage = getCropVisualStage(tile.crop, def);
-          const bucketKey = getCropBucketKey(def.id, stage, Boolean(tile.crop.withered));
-          const bucket = this.buckets.get(bucketKey);
-          if (!bucket) {
+          const withered = Boolean(tile.crop.withered);
+          const templateKey = getCropBucketKey(def.id, stage, withered);
+          const templateGeom = this.templateGeometries.get(templateKey);
+          if (!templateGeom) {
             continue;
           }
-          const tileKey = `${tx},${ty}`;
-          const rotY = ((tx * 37 + ty * 17) % 4) * (Math.PI * 0.5);
-          const index = bucket.instances.length;
-          bucket.instances.push({ tileKey, x: wx, y: elevY + 0.012, z: wz, rotY });
-          this.tileToBucket.set(tileKey, { bucket, index });
 
-          if (tile.crop.harvestable && !tile.crop.withered) {
+          const isRipe = !withered && stage === def.stages - 1;
+          const isStarlight = isRipe && def.id === 'starlight_root';
+          const bucketName: MergedCropBucketName = isStarlight
+            ? 'emissive'
+            : isRipe && LARGE_RIPE_OUTLINE_CROPS.has(def.id)
+              ? 'largeRipe'
+              : 'small';
+
+          const rotY =
+            ((tx * 37 + ty * 17) % 4) * (Math.PI * 0.5) +
+            (((tx * 13 + ty * 29) % 7) - 3) * 0.035;
+          const jitterScale = 0.95 + ((tx * 19 + ty * 31) % 11) * 0.01;
+          this.tmpPos.set(wx, groundY, wz);
+          this.tmpQuat.setFromEuler(this.tmpEuler.set(0, rotY, 0));
+          this.tmpScale.setScalar(jitterScale);
+          this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+
+          const targetBuf = bucketBuffers[bucketName];
+          const startVertex = targetBuf.positions.length / 3;
+          this.appendTransformedGeometry(targetBuf, templateGeom, this.tmpMatrix);
+          const endVertex = targetBuf.positions.length / 3;
+
+          this.tileSlices.set(`${tx},${ty}`, {
+            bucketName,
+            startVertex,
+            endVertex,
+            baseX: wx,
+            baseY: groundY,
+            baseZ: wz,
+          });
+
+          if (tile.crop.harvestable && !withered) {
             this.ripeLocations.push({
               x: wx,
               y: elevY + 0.55,
@@ -994,43 +1045,20 @@ export class CropBatchRenderer {
       this.tilledWetCapacity,
     );
 
-    for (const bucket of this.buckets.values()) {
-      const count = bucket.instances.length;
-      if (count === 0) {
-        bucket.mesh.visible = false;
-        bucket.mesh.count = 0;
-        continue;
-      }
-      if (count > bucket.capacity) {
-        let nextCap = bucket.capacity;
-        while (nextCap < count) {
-          nextCap *= 2;
-        }
-        const castShadow = bucket.mesh.castShadow;
-        this.group.remove(bucket.mesh);
-        bucket.mesh.dispose();
-        const nextMesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, nextCap);
-        nextMesh.castShadow = castShadow;
-        nextMesh.receiveShadow = true;
-        nextMesh.frustumCulled = false;
-        assignRenderLayers(nextMesh, bucket.layers);
-        this.group.add(nextMesh);
-        bucket.mesh = nextMesh;
-        bucket.capacity = nextCap;
-      }
+    const bucketNames: readonly MergedCropBucketName[] = ['small', 'largeRipe', 'emissive'];
+    for (const bucketName of bucketNames) {
+      const bucket = this.mergedBuckets[bucketName];
+      const buf = bucketBuffers[bucketName];
+      const hasVerts = buf.positions.length > 0;
+      const nextGeom = hasVerts ? this.buildMergedGeometry(buf) : createEmptyBufferGeometry();
+      bucket.mesh.geometry.dispose();
+      bucket.mesh.geometry = nextGeom;
+      bucket.mesh.visible = hasVerts;
+      bucket.restPositions = hasVerts ? new Float32Array(buf.positions) : new Float32Array(0);
+    }
 
-      for (let i = 0; i < count; i += 1) {
-        const inst = bucket.instances[i]!;
-        const bounceScale = this.computeBounceScale(inst.tileKey);
-        this.tmpPos.set(inst.x, inst.y, inst.z);
-        this.tmpQuat.setFromEuler(this.tmpEuler.set(0, inst.rotY, 0));
-        this.tmpScale.set(bounceScale.xz, bounceScale.y, bounceScale.xz);
-        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        bucket.mesh.setMatrixAt(i, this.tmpMatrix);
-      }
-      bucket.mesh.count = count;
-      bucket.mesh.visible = true;
-      bucket.mesh.instanceMatrix.needsUpdate = true;
+    if (this.activeBounces.size > 0) {
+      this.applyActiveBouncesToGeometry();
     }
 
     this.updateSparkles(0);
@@ -1040,31 +1068,14 @@ export class CropBatchRenderer {
     const safeDt = Math.max(0, dt);
 
     if (this.activeBounces.size > 0) {
-      const touchedBuckets = new Set<CropBucket>();
-      for (const [key, bounce] of this.activeBounces) {
+      for (const bounce of this.activeBounces.values()) {
         bounce.age += safeDt;
-        const target = this.tileToBucket.get(key);
-        if (target) {
-          const inst = target.bucket.instances[target.index];
-          if (inst) {
-            const scale =
-              bounce.age >= bounce.duration
-                ? { xz: 1, y: 1 }
-                : this.evaluateBounce(bounce.age / bounce.duration);
-            this.tmpPos.set(inst.x, inst.y, inst.z);
-            this.tmpQuat.setFromEuler(this.tmpEuler.set(0, inst.rotY, 0));
-            this.tmpScale.set(scale.xz, scale.y, scale.xz);
-            this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-            target.bucket.mesh.setMatrixAt(target.index, this.tmpMatrix);
-            touchedBuckets.add(target.bucket);
-          }
-        }
+      }
+      this.applyActiveBouncesToGeometry();
+      for (const [key, bounce] of this.activeBounces) {
         if (bounce.age >= bounce.duration) {
           this.activeBounces.delete(key);
         }
-      }
-      for (const bucket of touchedBuckets) {
-        bucket.mesh.instanceMatrix.needsUpdate = true;
       }
     }
 
@@ -1075,11 +1086,9 @@ export class CropBatchRenderer {
     let active = 0;
     if (this.tilledDryMesh.visible && this.tilledDryMesh.count > 0) active += 1;
     if (this.tilledWetMesh.visible && this.tilledWetMesh.count > 0) active += 1;
-    for (const bucket of this.buckets.values()) {
-      if (bucket.mesh.visible && bucket.mesh.count > 0) {
-        active += 1;
-      }
-    }
+    if (this.smallCropMesh.visible) active += 1;
+    if (this.largeRipeMesh.visible) active += 1;
+    if (this.emissiveCropMesh.visible) active += 1;
     if (this.sparkleMesh.visible && this.sparkleMesh.count > 0) {
       active += 1;
     }
@@ -1089,17 +1098,117 @@ export class CropBatchRenderer {
   dispose(): void {
     this.tilledDryMesh.dispose();
     this.tilledWetMesh.dispose();
+    this.smallCropMesh.geometry.dispose();
+    this.largeRipeMesh.geometry.dispose();
+    this.emissiveCropMesh.geometry.dispose();
     this.sparkleMesh.dispose();
     this.sparkleMat.dispose();
-    for (const bucket of this.buckets.values()) {
-      bucket.mesh.dispose();
-    }
-    this.buckets.clear();
+    this.templateGeometries.clear();
     for (const geom of this.geometries) {
       geom.dispose();
     }
     for (const mat of this.materials) {
       mat.dispose();
+    }
+  }
+
+  private createMergedCropMesh(
+    material: PixelToonMaterial,
+    layers: readonly RenderLayer[],
+    castShadow: boolean,
+  ): THREE.Mesh {
+    const mesh = new THREE.Mesh(createEmptyBufferGeometry(), material);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    assignRenderLayers(mesh, layers);
+    return mesh;
+  }
+
+  private appendTransformedGeometry(
+    target: MergedCropBuffers,
+    source: THREE.BufferGeometry,
+    matrix: THREE.Matrix4,
+  ): void {
+    const posAttr = source.getAttribute('position');
+    const normAttr = source.getAttribute('normal');
+    const uvAttr = source.getAttribute('uv');
+    const colAttr = source.getAttribute('color');
+    const windAttr = source.getAttribute('aWindWeight');
+    const idxAttr = source.getIndex();
+    const baseVertex = target.positions.length / 3;
+
+    this.tmpNormalMatrix.getNormalMatrix(matrix);
+
+    for (let i = 0; i < posAttr.count; i += 1) {
+      this.tmpVec.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)).applyMatrix4(matrix);
+      this.tmpNorm
+        .set(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i))
+        .applyMatrix3(this.tmpNormalMatrix)
+        .normalize();
+
+      target.positions.push(this.tmpVec.x, this.tmpVec.y, this.tmpVec.z);
+      target.normals.push(this.tmpNorm.x, this.tmpNorm.y, this.tmpNorm.z);
+      target.uvs.push(uvAttr.getX(i), uvAttr.getY(i));
+      target.colors.push(colAttr.getX(i), colAttr.getY(i), colAttr.getZ(i));
+      target.windWeights.push(windAttr.getX(i));
+    }
+
+    if (idxAttr) {
+      for (let i = 0; i < idxAttr.count; i += 1) {
+        target.indices.push(baseVertex + idxAttr.getX(i));
+      }
+    }
+  }
+
+  private buildMergedGeometry(buf: MergedCropBuffers): THREE.BufferGeometry {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(buf.positions, 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(buf.normals, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uvs, 2));
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(buf.colors, 3));
+    geom.setAttribute('aWindWeight', new THREE.Float32BufferAttribute(buf.windWeights, 1));
+    geom.setIndex(buf.indices);
+    geom.computeBoundingSphere();
+    return geom;
+  }
+
+  private applyActiveBouncesToGeometry(): void {
+    const touchedBuckets = new Set<MergedCropBucketName>();
+    for (const [key, bounce] of this.activeBounces) {
+      const slice = this.tileSlices.get(key);
+      if (!slice) {
+        continue;
+      }
+      const bucket = this.mergedBuckets[slice.bucketName];
+      const posAttr = bucket.mesh.geometry.getAttribute('position');
+      if (!posAttr || bucket.restPositions.length === 0) {
+        continue;
+      }
+      const arr = posAttr.array as Float32Array;
+      const scale =
+        bounce.age >= bounce.duration
+          ? { xz: 1, y: 1 }
+          : this.evaluateBounce(bounce.age / bounce.duration);
+
+      for (let v = slice.startVertex; v < slice.endVertex; v += 1) {
+        const i = v * 3;
+        const rx = bucket.restPositions[i]!;
+        const ry = bucket.restPositions[i + 1]!;
+        const rz = bucket.restPositions[i + 2]!;
+        arr[i] = slice.baseX + (rx - slice.baseX) * scale.xz;
+        arr[i + 1] = slice.baseY + (ry - slice.baseY) * scale.y;
+        arr[i + 2] = slice.baseZ + (rz - slice.baseZ) * scale.xz;
+      }
+      touchedBuckets.add(slice.bucketName);
+    }
+
+    for (const bucketName of touchedBuckets) {
+      const posAttr = this.mergedBuckets[bucketName].mesh.geometry.getAttribute('position');
+      if (posAttr) {
+        posAttr.needsUpdate = true;
+      }
     }
   }
 
@@ -1127,14 +1236,6 @@ export class CropBatchRenderer {
     this.sparkleMesh.count = count;
     this.sparkleMesh.visible = true;
     this.sparkleMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  private computeBounceScale(tileKey: string): { xz: number; y: number } {
-    const bounce = this.activeBounces.get(tileKey);
-    if (!bounce || bounce.age >= bounce.duration) {
-      return { xz: 1, y: 1 };
-    }
-    return this.evaluateBounce(bounce.age / bounce.duration);
   }
 
   private evaluateBounce(progress: number): { xz: number; y: number } {
