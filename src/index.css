@@ -413,6 +413,13 @@ body,
   pointer-events: auto;
 }
 
+@media (max-width: 1180px) {
+  .glimmer-hud-bottom-left {
+    bottom: 88px;
+    left: 16px;
+  }
+}
+
 .glimmer-controls-pill {
   display: flex;
   align-items: flex-start;

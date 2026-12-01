@@ -372,6 +372,18 @@ describe('M8-C UI/UX integrity', () => {
       );
     });
 
+    it('lifts .glimmer-hud-bottom-left above the hotbar on narrow viewports (max-width: 1180px)', async () => {
+      const fs = await loadNodeFs();
+      const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+      const mediaMatch = css.match(
+        /@media\s*\(\s*max-width:\s*1180px\s*\)\s*\{([\s\S]*?\})\s*\}/,
+      );
+      expect(mediaMatch).not.toBeNull();
+      const innerBlock = extractCssRuleBlock(mediaMatch?.[1] ?? '', '.glimmer-hud-bottom-left');
+      expect(innerBlock).toMatch(/bottom:\s*88px\s*;/);
+      expect(innerBlock).toMatch(/left:\s*16px\s*;/);
+    });
+
     it('keeps src/game free of imports from src/ui and sources sleep cutoff in src/sim/time', async () => {
       expect(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(1080);
       expect(UI_EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE);

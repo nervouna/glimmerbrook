@@ -1,7 +1,7 @@
 {
   "name": "glimmerbrook",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "A browser-playable 45° orthographic 3D pixel-art farming RPG built with TypeScript, Three.js (WebGL2), React 19, and procedural Web Audio.",
   "homepage": "https://nervouna.github.io/glimmerbrook/",
