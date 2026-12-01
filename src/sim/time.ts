@@ -10,8 +10,13 @@ export const DAY_START_MINUTE = 360;
 export const DAY_END_MINUTE = 1440;
 export const LATE_NIGHT_WARN_MINUTE = 1320;
 export const LATE_NIGHT_URGENT_MINUTE = 1410;
+export const EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE = 1080;
 export const GAME_MINUTES_PER_STEP = 10;
 export const REAL_SECONDS_PER_10_GAME_MINUTES = 6.5;
+
+export function shouldConfirmBedSleep(minuteOfDay: number): boolean {
+  return minuteOfDay < EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE;
+}
 
 export type LateNightWarningLevel = 'warn' | 'urgent';
 

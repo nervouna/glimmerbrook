@@ -77,4 +77,24 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].toasts.lateNightUrgent.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M8-C UI/UX polish keys in both locales with unambiguous audio copy', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].farmhouse.earlySleepTitle.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepBody.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepConfirm.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].farmhouse.earlySleepCancel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restoration.inProgressBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restoration.activeBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.audioOnLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].pause.audioMutedLabel.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].title.noSaveTooltip.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].hud.controlsShow.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].hud.controlsHide.trim().length).toBeGreaterThan(0);
+    }
+    expect(DICTIONARIES['zh-CN'].restoration.inProgressBadge).toBe('筹备中');
+    expect(DICTIONARIES['zh-CN'].restoration.activeBadge).toBe('可动工');
+    expect(DICTIONARIES.en.restoration.inProgressBadge).toBe('In Progress');
+    expect(DICTIONARIES.en.restoration.activeBadge).toBe('Ready to Build');
+  });
 });

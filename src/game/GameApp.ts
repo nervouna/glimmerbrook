@@ -135,6 +135,7 @@ import {
   advanceClock,
   createCalendarState,
   getCrossedLateNightWarning,
+  shouldConfirmBedSleep,
 } from '../sim/time';
 import {
   getToolFootprint,
@@ -270,6 +271,7 @@ export class GameApp {
   private activeDialogue: DialogueSnapshot | null = null;
   private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
+  private sleepConfirmOpen = false;
   private pendingWakeUpgrade: { tool: UpgradeableTool; targetTier: ToolTier } | null = null;
   private pendingWakeFestival: { season: Season; festivalId: string } | null = null;
   private toolChargeState: {
@@ -410,6 +412,7 @@ export class GameApp {
       this.festivalModalOpen ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
+      this.sleepConfirmOpen ||
       this.sceneManager.isTransitioning()
     );
   }
@@ -488,10 +491,15 @@ export class GameApp {
   }
 
   enterZone(zoneId: ZoneId): void {
+    const prevZone = this.world.activeZone;
     this.fishingState = createFishingState();
     this.sceneManager.fishingFX.clear();
     ensureZone(this.world, zoneId);
     this.world.activeZone = zoneId;
+    if (prevZone !== zoneId) {
+      delete this.world.morningNoteKey;
+      gameStore.getState().setMorningNoteKey(null);
+    }
     const spawn = getZoneSpawn(zoneId);
     this.playerX = spawn.x + 0.5;
     this.playerZ = spawn.y + 0.5;
@@ -863,6 +871,8 @@ export class GameApp {
       beginNewDay: async () => {
         await this.confirmBeginNewDay();
       },
+      confirmSleep: () => this.confirmSleep(),
+      cancelSleep: () => this.cancelSleep(),
       dismissObjective: () => {
         this.sceneManager.foleySynth.playUiClick();
         this.world.objectiveDismissed = true;
@@ -1898,6 +1908,7 @@ export class GameApp {
     this.windmillModalOpen = false;
     this.celebrationOpen = false;
     this.festivalModalOpen = false;
+    this.sleepConfirmOpen = false;
     this.sceneManager.setCelebrationActive(false);
     gameStore.getState().setDialogue(null);
     gameStore.getState().setBulletinOpen(false);
@@ -1908,6 +1919,7 @@ export class GameApp {
     gameStore.getState().setWindmillModalOpen(false);
     gameStore.getState().setCelebrationOpen(false);
     gameStore.getState().setFestivalModal(false, null);
+    gameStore.getState().setSleepConfirmOpen(false);
   }
 
   private syncPlayerPositionToWorld(): void {
@@ -1970,6 +1982,10 @@ export class GameApp {
 
   private togglePauseModal(): void {
     if (this.dayEndLedgerOpen) {
+      return;
+    }
+    if (this.sleepConfirmOpen) {
+      this.cancelSleep();
       return;
     }
     if (this.fishingState.phase === 'caught') {
@@ -2056,6 +2072,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
+      this.sleepConfirmOpen ||
       this.activeDialogue
     ) {
       return;
@@ -2102,6 +2119,31 @@ export class GameApp {
     this.pauseModalOpen = false;
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setPaused(this.paused || this.worldMapOpen || this.dayEndLedgerOpen);
+  }
+
+  private openSleepConfirm(): void {
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.sleepConfirmOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setSleepConfirmOpen(true);
+    this.syncStore(null);
+  }
+
+  private confirmSleep(): void {
+    if (!this.sleepConfirmOpen) return;
+    this.sceneManager.foleySynth.playUiClick();
+    this.sleepConfirmOpen = false;
+    gameStore.getState().setSleepConfirmOpen(false);
+    this.triggerSleep(false);
+  }
+
+  private cancelSleep(): void {
+    if (!this.sleepConfirmOpen) return;
+    this.sceneManager.foleySynth.playUiClick();
+    this.sleepConfirmOpen = false;
+    gameStore.getState().setSleepConfirmOpen(false);
+    this.syncStore(null);
   }
 
   openShop(shop: ShopModalKind): void {
@@ -2155,6 +2197,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
+      this.sleepConfirmOpen ||
       this.activeDialogue
     ) {
       return;
@@ -2731,7 +2774,11 @@ export class GameApp {
       }
       case 'farmhouse_bed': {
         this.sceneManager.foleySynth.playUiClick();
-        this.triggerSleep(false);
+        if (shouldConfirmBedSleep(this.world.calendar.minuteOfDay)) {
+          this.openSleepConfirm();
+        } else {
+          this.triggerSleep(false);
+        }
         break;
       }
       case 'farmhouse_desk': {
@@ -2828,6 +2875,8 @@ export class GameApp {
       if (res.changed) {
         this.fishingState = createFishingState();
         this.sceneManager.fishingFX.clear();
+        delete this.world.morningNoteKey;
+        gameStore.getState().setMorningNoteKey(null);
         this.playerX = this.world.player.subX ?? this.world.player.x + 0.5;
         this.playerZ = this.world.player.subY ?? this.world.player.y + 0.5;
         this.world.player.facing = targetFacing;
@@ -3130,7 +3179,8 @@ export class GameApp {
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeDialogue !== null ||
-      this.dayEndLedgerOpen
+      this.dayEndLedgerOpen ||
+      this.sleepConfirmOpen
     ) {
       return null;
     }
@@ -3547,6 +3597,7 @@ export class GameApp {
     };
 
     gameStore.getState().setPauseModalOpen(false);
+    gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);
@@ -3562,10 +3613,7 @@ export class GameApp {
     this.paused = false;
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setPaused(false);
-
-    if (this.world.morningNoteKey) {
-      gameStore.getState().setMorningNoteKey(this.world.morningNoteKey);
-    }
+    gameStore.getState().setMorningNoteKey(this.world.morningNoteKey ?? null);
 
     if (this.pendingWakeUpgrade) {
       const upgraded = this.pendingWakeUpgrade;

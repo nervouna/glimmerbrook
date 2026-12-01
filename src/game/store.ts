@@ -30,10 +30,18 @@ import {
 } from '../sim/state';
 import { getTile } from '../sim/grid';
 import { DAY_START_MINUTE } from '../sim/time';
-import type { MapVillagerPin } from '../ui/WorldMapModal';
 import { SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import type { QATelemetry } from './QAHarness';
 import type { CameraYawIndex } from './qaConfig';
+
+export interface MapVillagerPin {
+  id: string;
+  nameKey: string;
+  zone: ZoneId;
+  x: number;
+  y: number;
+  color: string;
+}
 
 export interface HoveredTileSnapshot {
   x: number;
@@ -99,6 +107,8 @@ export interface GameUIActions {
   saveToSlot: (slotId: SaveSlotId) => Promise<void>;
   loadFromSlot: (slotId: SaveSlotId) => Promise<void>;
   beginNewDay: () => Promise<void>;
+  confirmSleep: () => void;
+  cancelSleep: () => void;
   dismissObjective: () => void;
   dismissMorningNote: () => void;
   dismissFishingCatch: () => void;
@@ -229,12 +239,14 @@ export interface GameUIState {
   dayEndLedgerOpen: boolean;
   dayEndSummary: ShippingSummary | null;
   dayEndPassedOut: boolean;
+  sleepConfirmOpen: boolean;
 
   fishing: FishingOverlaySnapshot;
   playerScreenPos: { x: number; y: number };
 
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
+  hasValidSave: boolean;
 
   audioMuted: boolean;
   masterVolume: number;
@@ -272,6 +284,7 @@ export interface GameUIState {
   setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
+  setSleepConfirmOpen: (open: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
   syncFishing: (
     snapshot: FishingOverlaySnapshot,
@@ -498,12 +511,14 @@ export function createGameStore() {
     dayEndLedgerOpen: false,
     dayEndSummary: null,
     dayEndPassedOut: false,
+    sleepConfirmOpen: false,
 
     fishing: createIdleFishingSnapshot(),
     playerScreenPos: { x: 0.5, y: 0.5 },
 
     activeSaveSlot: 'slot-1',
     saveSlots: emptySlotSummaries(),
+    hasValidSave: false,
 
     audioMuted: false,
     masterVolume: 0.85,
@@ -563,9 +578,11 @@ export function createGameStore() {
     setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
+    setSleepConfirmOpen: (sleepConfirmOpen) => set({ sleepConfirmOpen }),
     setSaveSlots: (saveSlots, activeSlot) =>
       set((state) => ({
         saveSlots,
+        hasValidSave: saveSlots.some((slot) => slot.status === 'valid'),
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
       })),
     syncFishing: (fishing, playerScreenPos) =>

@@ -48,6 +48,8 @@ export interface Dictionary {
     journalBtn: string;
     gift: string;
     photoBtn: string;
+    controlsShow: string;
+    controlsHide: string;
   };
   prompts: {
     harvest: string;
@@ -121,6 +123,10 @@ export interface Dictionary {
     desk: string;
     sleepConfirm: string;
     sleepCancel: string;
+    earlySleepTitle: string;
+    earlySleepBody: string;
+    earlySleepConfirm: string;
+    earlySleepCancel: string;
   };
   crops: {
     turnip: string;
@@ -329,6 +335,7 @@ export interface Dictionary {
     buildBtn: string;
     needPrevStageHint: string;
     activeBadge: string;
+    inProgressBadge: string;
     lockedBadge: string;
     requiredMaterials: string;
     rewardLabel: string;
@@ -469,6 +476,8 @@ export interface Dictionary {
     muteToggle: string;
     mutedOn: string;
     mutedOff: string;
+    audioOnLabel: string;
+    audioMutedLabel: string;
     masterVolume: string;
     musicVolume: string;
     sfxVolume: string;
@@ -801,6 +810,7 @@ export interface Dictionary {
     deleteSlotBtn: string;
     slotDeletedToast: string;
     yearDayMeta: string;
+    noSaveTooltip: string;
   };
   letter: {
     eyebrow: string;
@@ -938,6 +948,8 @@ export const zh: Dictionary = {
     journalBtn: '背包 / 制作',
     gift: '赠礼',
     photoBtn: '拍照',
+    controlsShow: '展开操作提示',
+    controlsHide: '收起操作提示',
   },
   prompts: {
     harvest: '采摘 {item}',
@@ -1011,6 +1023,10 @@ export const zh: Dictionary = {
     desk: '气象年历桌',
     sleepConfirm: '睡到明天清晨',
     sleepCancel: '再待一会儿',
+    earlySleepTitle: '早早入睡',
+    earlySleepBody: '天色尚早，现在就要休息并结束今天吗？',
+    earlySleepConfirm: '立即入睡',
+    earlySleepCancel: '继续劳作',
   },
   crops: {
     turnip: '白萝卜',
@@ -1218,7 +1234,8 @@ export const zh: Dictionary = {
     stageProgress: '溪谷复兴进度：{stage} / 4',
     buildBtn: '投入建材并动工',
     needPrevStageHint: '请先完成第 {stage} 阶段复兴工程',
-    activeBadge: '可建造',
+    activeBadge: '可动工',
+    inProgressBadge: '筹备中',
     lockedBadge: '未解锁',
     requiredMaterials: '所需建材与经费',
     rewardLabel: '完成后解锁',
@@ -1368,9 +1385,11 @@ export const zh: Dictionary = {
     audioSection: '声音设置',
     slotsSection: '存档管理',
     languageSection: '界面语言',
-    muteToggle: '静音开关',
+    muteToggle: '游戏音频',
     mutedOn: '已静音',
-    mutedOff: '开启',
+    mutedOff: '已开启',
+    audioOnLabel: '游戏音频：已开启',
+    audioMutedLabel: '游戏音频：已静音',
     masterVolume: '主音量',
     musicVolume: '音乐音量',
     sfxVolume: '音效音量',
@@ -1751,6 +1770,7 @@ export const zh: Dictionary = {
     deleteSlotBtn: '清空',
     slotDeletedToast: '已清空该存档槽位',
     yearDayMeta: '第 {year} 年 {season} 第 {day} 天',
+    noSaveTooltip: '暂无可用存档',
   },
   letter: {
     eyebrow: '微光溪谷 · 抵达来信',
