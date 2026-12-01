@@ -256,6 +256,7 @@ export interface GameUIState {
   journalOpen: boolean;
   journalTab: JournalTabKind;
   chestModal: ChestModalTarget | null;
+  chestPlaceableId: 'chest' | 'auto_collector';
   chestInventory: ItemStack[];
   chestColorTag: string;
   pendingUpgrade: PendingToolUpgrade | null;
@@ -636,6 +637,7 @@ export function createGameStore() {
     journalOpen: false,
     journalTab: 'inventory',
     chestModal: null,
+    chestPlaceableId: 'chest',
     chestInventory: [],
     chestColorTag: 'cedar',
     pendingUpgrade: null,
@@ -811,9 +813,12 @@ export function createGameStore() {
             ? getTile(world.zones[state.chestModal.zone]!, state.chestModal.x, state.chestModal.y)
             : undefined
           : undefined;
+        const nextChestPlaceableId: 'chest' | 'auto_collector' =
+          chestTile?.placeable?.id === 'auto_collector' ? 'auto_collector' : 'chest';
         const nextChestInv = chestTile?.placeable?.inventory ?? [];
         const nextChestTag = chestTile?.placeable?.colorTag ?? 'cedar';
         const sameChest =
+          state.chestPlaceableId === nextChestPlaceableId &&
           state.chestColorTag === nextChestTag &&
           state.chestInventory.length === nextChestInv.length &&
           areInventorySlotsEqual(state.chestInventory, nextChestInv, nextChestInv.length);
@@ -966,6 +971,7 @@ export function createGameStore() {
           objectiveStep: world.objectiveStep,
           objectiveDismissed: world.objectiveDismissed,
           contextualPrompt,
+          chestPlaceableId: nextChestPlaceableId,
           chestInventory: nextChestInv.map((s) => ({ ...s })),
           chestColorTag: nextChestTag,
           pendingUpgrade: world.pendingUpgrade ? { ...world.pendingUpgrade } : null,

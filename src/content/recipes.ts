@@ -5,10 +5,14 @@ export type CraftableId =
   | 'furnace'
   | 'sprinkler_basic'
   | 'sprinkler_quality'
+  | 'sprinkler_glimmer'
   | 'preserve_jar'
   | 'mayo_maker'
   | 'cheese_press'
   | 'loom'
+  | 'auto_collector'
+  | 'winter_brazier'
+  | 'rich_compost'
   | 'lantern'
   | 'fence'
   | 'path_stone'
@@ -66,6 +70,18 @@ export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
     ],
   },
   {
+    id: 'sprinkler_glimmer',
+    nameKey: 'craftables.sprinkler_glimmer',
+    descKey: 'craftableDesc.sprinkler_glimmer',
+    category: 'sprinkler',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'glimmer_bar', count: 1 },
+      { itemId: 'gold_bar', count: 1 },
+      { itemId: 'hardwood', count: 4 },
+    ],
+  },
+  {
     id: 'preserve_jar',
     nameKey: 'craftables.preserve_jar',
     descKey: 'craftableDesc.preserve_jar',
@@ -113,6 +129,42 @@ export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
       { itemId: 'fiber', count: 10 },
       { itemId: 'copper_bar', count: 2 },
       { itemId: 'gold_bar', count: 1 },
+    ],
+  },
+  {
+    id: 'auto_collector',
+    nameKey: 'craftables.auto_collector',
+    descKey: 'craftableDesc.auto_collector',
+    category: 'machine',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'glimmer_bar', count: 2 },
+      { itemId: 'gold_bar', count: 2 },
+      { itemId: 'hardwood', count: 20 },
+    ],
+  },
+  {
+    id: 'winter_brazier',
+    nameKey: 'craftables.winter_brazier',
+    descKey: 'craftableDesc.winter_brazier',
+    category: 'machine',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'glimmer_bar', count: 1 },
+      { itemId: 'stone', count: 10 },
+      { itemId: 'coal', count: 5 },
+    ],
+  },
+  {
+    id: 'rich_compost',
+    nameKey: 'craftables.rich_compost',
+    descKey: 'craftableDesc.rich_compost',
+    category: 'decor',
+    outputCount: 4,
+    ingredients: [
+      { itemId: 'fiber', count: 5 },
+      { itemId: 'coal', count: 2 },
+      { itemId: 'quartz_crystal', count: 1 },
     ],
   },
   {

@@ -188,6 +188,7 @@ export interface TileState {
   waterDepth?: number;
   tilled: boolean;
   watered: boolean;
+  fertilized?: boolean;
   crop?: CropState;
   obstacle?: ObstacleState;
   placeable?: PlaceableState;

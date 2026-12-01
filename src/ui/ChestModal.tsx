@@ -7,6 +7,7 @@ import { ItemIcon } from './ItemIcon';
 
 export function ConnectedChestModal() {
   const target = useGameStore((s) => s.chestModal);
+  const chestPlaceableId = useGameStore((s) => s.chestPlaceableId);
   const chestInventory = useGameStore((s) => s.chestInventory);
   const chestColorTag = useGameStore((s) => s.chestColorTag);
   const playerInventory = useGameStore((s) => s.inventory);
@@ -16,6 +17,10 @@ export function ConnectedChestModal() {
   if (!target) {
     return null;
   }
+
+  const isAutoCollector = chestPlaceableId === 'auto_collector';
+  const titleKey = isAutoCollector ? 'craftables.auto_collector' : 'craftables.chest';
+  const subtitleKey = isAutoCollector ? 'chest.autoCollectorSubtitle' : 'chest.subtitle';
 
   return (
     <div
@@ -34,31 +39,33 @@ export function ConnectedChestModal() {
         <header className="glimmer-pause-header">
           <div className="glimmer-shop-item-info">
             <span className="glimmer-ledger-icon-box">
-              <ItemIcon itemId="chest" size={28} />
+              <ItemIcon itemId={chestPlaceableId} size={28} />
             </span>
             <div>
               <h2 id="glimmer-chest-title" className="glimmer-pause-title">
-                {t(locale, 'craftables.chest')}
+                {t(locale, titleKey)}
               </h2>
-              <span className="glimmer-ledger-subtitle">{t(locale, 'chest.subtitle')}</span>
+              <span className="glimmer-ledger-subtitle">{t(locale, subtitleKey)}</span>
             </div>
           </div>
 
           <div className="glimmer-chest-header-right">
-            <div className="glimmer-chest-colors" aria-label={t(locale, 'chest.colorTagLabel')}>
-              {CHEST_COLOR_TAGS.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  className={`glimmer-color-swatch${chestColorTag === color.id ? ' is-selected' : ''}`}
-                  style={{ backgroundColor: color.hex }}
-                  title={translateKey(locale, color.nameKey)}
-                  aria-label={translateKey(locale, color.nameKey)}
-                  data-testid={`chest-color-${color.id}`}
-                  onClick={() => actions?.setChestColor(color.id)}
-                />
-              ))}
-            </div>
+            {!isAutoCollector && (
+              <div className="glimmer-chest-colors" aria-label={t(locale, 'chest.colorTagLabel')}>
+                {CHEST_COLOR_TAGS.map((color) => (
+                  <button
+                    key={color.id}
+                    type="button"
+                    className={`glimmer-color-swatch${chestColorTag === color.id ? ' is-selected' : ''}`}
+                    style={{ backgroundColor: color.hex }}
+                    title={translateKey(locale, color.nameKey)}
+                    aria-label={translateKey(locale, color.nameKey)}
+                    data-testid={`chest-color-${color.id}`}
+                    onClick={() => actions?.setChestColor(color.id)}
+                  />
+                ))}
+              </div>
+            )}
             <button
               type="button"
               className="glimmer-secondary-btn glimmer-btn-compact"
@@ -73,7 +80,7 @@ export function ConnectedChestModal() {
         <div className="glimmer-chest-panels">
           <section className="glimmer-chest-section">
             <h3 className="glimmer-section-heading">
-              {t(locale, 'craftables.chest')} ({chestInventory.length}/{CHEST_CAPACITY})
+              {t(locale, titleKey)} ({chestInventory.length}/{CHEST_CAPACITY})
             </h3>
             <div className="glimmer-chest-grid">
               {Array.from({ length: CHEST_CAPACITY }, (_, idx) => {

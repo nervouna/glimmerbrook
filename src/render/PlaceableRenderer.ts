@@ -200,6 +200,74 @@ function appendSprinklerGeometry(
   }
 }
 
+function appendGlimmerSprinklerGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+): void {
+  solid.addBox(cx, by + PX * 1.4, cz, PX * 9.0, PX * 2.8, PX * 9.0, PALETTE.darkStone);
+  solid.addBox(cx, by + PX * 3.5, cz, PX * 6.5, PX * 1.8, PX * 6.5, PALETTE.autumnOchre);
+  solid.addBox(cx, by + PX * 6.0, cz, PX * 4.4, PX * 4.2, PX * 4.4, PALETTE.sunflowerGold);
+  solid.addBox(cx, by + PX * 7.6, cz, PX * 10.6, PX * 1.6, PX * 2.2, PALETTE.sunflowerGold);
+  solid.addBox(cx, by + PX * 7.6, cz, PX * 2.2, PX * 1.6, PX * 10.6, PALETTE.sunflowerGold);
+  solid.addBox(cx, by + PX * 7.6, cz, PX * 8.8, PX * 1.4, PX * 1.8, PALETTE.iceBlue, {
+    rotY: Math.PI * 0.25,
+  });
+  solid.addBox(cx, by + PX * 7.6, cz, PX * 8.8, PX * 1.4, PX * 1.8, PALETTE.iceBlue, {
+    rotY: -Math.PI * 0.25,
+  });
+  solid.addBox(cx, by + PX * 9.0, cz, PX * 4.6, PX * 1.2, PX * 4.6, PALETTE.autumnOchre);
+  solid.addBox(cx, by + PX * 11.2, cz, PX * 3.4, PX * 3.4, PX * 3.4, PALETTE.waterShallow);
+  emissive.addBox(cx, by + PX * 11.4, cz, PX * 2.2, PX * 2.6, PX * 2.2, PALETTE.fireflyGlow);
+}
+
+function appendAutoCollectorGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+  hasItems: boolean,
+): void {
+  solid.addBox(cx, by + PX * 4.4, cz, PX * 13.0, PX * 8.8, PX * 10.6, PALETTE.warmCedar);
+  solid.addBox(cx, by + PX * 1.4, cz, PX * 13.6, PX * 1.6, PX * 11.2, PALETTE.sunflowerGold);
+  solid.addBox(cx, by + PX * 8.4, cz, PX * 13.6, PX * 1.4, PX * 11.2, PALETTE.sunflowerGold);
+  solid.addBox(cx - PX * 5.2, by + PX * 5.2, cz, PX * 1.6, PX * 9.6, PX * 11.4, PALETTE.warmBark);
+  solid.addBox(cx + PX * 5.2, by + PX * 5.2, cz, PX * 1.6, PX * 9.6, PX * 11.4, PALETTE.warmBark);
+  solid.addBox(cx, by + PX * 10.2, cz, PX * 6.0, PX * 2.2, PX * 6.0, PALETTE.autumnOchre);
+  solid.addBox(cx, by + PX * 12.2, cz, PX * 9.4, PX * 2.0, PX * 9.4, PALETTE.roofTerracotta);
+  solid.addBox(cx, by + PX * 12.8, cz, PX * 6.8, PX * 1.2, PX * 6.8, PALETTE.darkStone);
+  solid.addBox(cx, by + PX * 5.8, cz + PX * 5.4, PX * 2.8, PX * 2.6, PX * 1.2, PALETTE.slate);
+  if (hasItems) {
+    emissive.addBox(cx, by + PX * 6.0, cz + PX * 5.9, PX * 1.6, PX * 1.4, PX * 0.8, PALETTE.fireflyGlow);
+  } else {
+    solid.addBox(cx, by + PX * 6.0, cz + PX * 5.9, PX * 1.6, PX * 1.4, PX * 0.8, PALETTE.stone);
+  }
+}
+
+function appendWinterBrazierGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+): void {
+  solid.addBox(cx, by + PX * 1.5, cz, PX * 11.5, PX * 3.0, PX * 11.5, PALETTE.darkStone);
+  solid.addBox(cx, by + PX * 4.2, cz, PX * 7.8, PX * 2.8, PX * 7.8, PALETTE.slate);
+  solid.addBox(cx, by + PX * 7.2, cz, PX * 13.0, PX * 3.4, PX * 13.0, PALETTE.darkStone);
+  solid.addBox(cx, by + PX * 9.2, cz, PX * 13.8, PX * 1.4, PX * 13.8, PALETTE.stone);
+  solid.addBox(cx - PX * 5.5, by + PX * 8.4, cz - PX * 5.5, PX * 2.2, PX * 3.2, PX * 2.2, PALETTE.sunflowerGold);
+  solid.addBox(cx + PX * 5.5, by + PX * 8.4, cz - PX * 5.5, PX * 2.2, PX * 3.2, PX * 2.2, PALETTE.sunflowerGold);
+  solid.addBox(cx - PX * 5.5, by + PX * 8.4, cz + PX * 5.5, PX * 2.2, PX * 3.2, PX * 2.2, PALETTE.sunflowerGold);
+  solid.addBox(cx + PX * 5.5, by + PX * 8.4, cz + PX * 5.5, PX * 2.2, PX * 3.2, PX * 2.2, PALETTE.sunflowerGold);
+  solid.addBox(cx, by + PX * 7.4, cz + PX * 6.5, PX * 8.0, PX * 2.0, PX * 1.0, PALETTE.darkStone);
+  emissive.addBox(cx, by + PX * 9.4, cz, PX * 9.2, PX * 2.0, PX * 9.2, PALETTE.hearthOrange);
+  emissive.addBox(cx, by + PX * 11.6, cz, PX * 5.4, PX * 3.6, PX * 5.4, PALETTE.warmLantern);
+  emissive.addBox(cx, by + PX * 14.0, cz, PX * 2.8, PX * 2.6, PX * 2.8, PALETTE.sunflowerGold);
+}
+
 function appendPreserveJarGeometry(
   solid: PlaceableGeomBuilder,
   cx: number,
@@ -624,6 +692,30 @@ export class PlaceableRenderer {
             break;
           case 'sprinkler_quality':
             appendSprinklerGeometry(solidBuilder, cx, by, cz, true);
+            break;
+          case 'sprinkler_glimmer':
+            appendGlimmerSprinklerGeometry(solidBuilder, emissiveBuilder, cx, by, cz);
+            break;
+          case 'auto_collector':
+            appendAutoCollectorGeometry(
+              solidBuilder,
+              emissiveBuilder,
+              cx,
+              by,
+              cz,
+              (placeable.inventory?.length ?? 0) > 0,
+            );
+            break;
+          case 'winter_brazier':
+            appendWinterBrazierGeometry(solidBuilder, emissiveBuilder, cx, by, cz);
+            this.pointLights.push({
+              id: `placed_brazier_${tx}_${ty}`,
+              position: new THREE.Vector3(cx, by + 0.78, cz),
+              color: PALETTE.hearthOrange,
+              radius: 6.4,
+              intensity: 1.05,
+              emissiveScaled: false,
+            });
             break;
           case 'preserve_jar':
             appendPreserveJarGeometry(solidBuilder, cx, by, cz, active);

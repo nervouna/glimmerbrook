@@ -138,6 +138,14 @@ function resolveDropColor(itemId: string): string {
     case 'artisan_jam':
     case 'artisan_pickles':
       return PALETTE.blossomPink;
+    case 'rich_compost':
+      return PALETTE.dryTilled;
+    case 'sprinkler_glimmer':
+      return PALETTE.waterShallow;
+    case 'auto_collector':
+      return PALETTE.warmCedar;
+    case 'winter_brazier':
+      return PALETTE.hearthOrange;
     default:
       return itemId.startsWith('seed_') ? PALETTE.sand : PALETTE.springGrassLight;
   }
@@ -268,6 +276,38 @@ export class JuiceFX {
         );
         this.hitStopRemaining = Math.max(this.hitStopRemaining, HIT_STOP_DURATION_SEC);
         options.cameraRig?.triggerShake(wx - playerX, wz - playerZ, 0.04, 0.09);
+      } else if (ev.type === 'TILE_FERTILIZED') {
+        const wx = ev.x + 0.5;
+        const wz = ev.y + 0.5;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.particles,
+          MAX_PARTICLES,
+          wx,
+          wy + 0.14,
+          wz,
+          7,
+          [PALETTE.dryTilled, PALETTE.autumnOchre, PALETTE.warmCedar],
+          1.7,
+          2.6,
+          12.0,
+          0.42,
+          0.85,
+        );
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 0.25,
+          wz,
+          9,
+          [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.warmLantern],
+          1.8,
+          2.9,
+          4.0,
+          0.56,
+          0.95,
+        );
       } else if (ev.type === 'CROP_WATERED') {
         const wx = ev.x + 0.5;
         const wz = ev.y + 0.5;

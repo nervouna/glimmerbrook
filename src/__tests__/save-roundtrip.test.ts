@@ -276,4 +276,48 @@ describe('save serialization, validation, and round-trips', () => {
       animals: [],
     });
   });
+
+  it('round-trips tile.fertilized and auto_collector inventory while staying backward compatible when fertilized is omitted', () => {
+    const world = createInitialWorldState(920);
+    const tile = getTile(world.zones.homestead, 14, 14)!;
+    delete tile.obstacle;
+    delete tile.placeable;
+    tile.ground = 'grass';
+    tile.tilled = true;
+    tile.fertilized = true;
+
+    const collectorTile = getTile(world.zones.homestead, 15, 14)!;
+    delete collectorTile.obstacle;
+    collectorTile.ground = 'grass';
+    collectorTile.tilled = false;
+    collectorTile.placeable = {
+      id: 'auto_collector',
+      inventory: [
+        { itemId: 'egg', count: 3, quality: 1 },
+        { itemId: 'goat_milk', count: 2, quality: 0 },
+      ],
+    };
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T21:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(getTile(restored.world.zones.homestead, 14, 14)?.fertilized).toBe(true);
+    expect(getTile(restored.world.zones.homestead, 15, 14)?.placeable).toEqual({
+      id: 'auto_collector',
+      inventory: [
+        { itemId: 'egg', count: 3, quality: 1 },
+        { itemId: 'goat_milk', count: 2, quality: 0 },
+      ],
+    });
+
+    const parsed = JSON.parse(raw) as {
+      world: { zones: { homestead: { tiles: Array<Record<string, unknown>> } } };
+    };
+    const rawTile = parsed.world.zones.homestead.tiles[14 * world.zones.homestead.width + 14]!;
+    delete rawTile.fertilized;
+    const migrated = deserializeSave(JSON.stringify(parsed));
+    expect(getTile(migrated.world.zones.homestead, 14, 14)?.fertilized).toBeUndefined();
+
+    rawTile.fertilized = 'yes';
+    expect(() => deserializeSave(JSON.stringify(parsed))).toThrow(SaveValidationError);
+  });
 });

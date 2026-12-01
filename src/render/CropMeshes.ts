@@ -761,10 +761,13 @@ export class CropBatchRenderer {
 
   private readonly tilledDryMat: PixelToonMaterial;
   private readonly tilledWetMat: PixelToonMaterial;
+  private readonly fertilizedMat: PixelToonMaterial;
   private tilledDryMesh: THREE.InstancedMesh;
   private tilledWetMesh: THREE.InstancedMesh;
+  private fertilizedMesh: THREE.InstancedMesh;
   private tilledDryCapacity = 128;
   private tilledWetCapacity = 128;
+  private fertilizedCapacity = 128;
 
   private readonly smallCropMesh: THREE.Mesh;
   private readonly largeRipeMesh: THREE.Mesh;
@@ -803,11 +806,21 @@ export class CropBatchRenderer {
       receiveShadow: true,
       outlineObjectId: 1,
     });
-    this.materials.push(this.tilledDryMat, this.tilledWetMat);
+    this.fertilizedMat = new PixelToonMaterial({
+      sharedUniforms,
+      vertexColors: true,
+      receiveShadow: true,
+      outlineObjectId: 0,
+      emissive: PALETTE.warmLantern,
+      emissiveIntensity: 0.16,
+      emissiveNightScaled: false,
+    });
+    this.materials.push(this.tilledDryMat, this.tilledWetMat, this.fertilizedMat);
 
     const dryGeom = this.buildTilledTileGeometry(TERRAIN_SLOTS.tilledDry);
     const wetGeom = this.buildTilledTileGeometry(TERRAIN_SLOTS.tilledWet);
-    this.geometries.push(dryGeom, wetGeom);
+    const fertGeom = this.buildFertilizedFlecksGeometry();
+    this.geometries.push(dryGeom, wetGeom, fertGeom);
 
     this.tilledDryMesh = new THREE.InstancedMesh(dryGeom, this.tilledDryMat, this.tilledDryCapacity);
     this.tilledDryMesh.receiveShadow = true;
@@ -823,7 +836,14 @@ export class CropBatchRenderer {
     this.tilledWetMesh.count = 0;
     assignRenderLayers(this.tilledWetMesh, [LAYER_OPAQUE]);
 
-    this.group.add(this.tilledDryMesh, this.tilledWetMesh);
+    this.fertilizedMesh = new THREE.InstancedMesh(fertGeom, this.fertilizedMat, this.fertilizedCapacity);
+    this.fertilizedMesh.receiveShadow = true;
+    this.fertilizedMesh.frustumCulled = false;
+    this.fertilizedMesh.visible = false;
+    this.fertilizedMesh.count = 0;
+    assignRenderLayers(this.fertilizedMesh, [LAYER_OPAQUE]);
+
+    this.group.add(this.tilledDryMesh, this.tilledWetMesh, this.fertilizedMesh);
 
     for (const crop of CROP_LIST) {
       for (let stage = 0; stage < crop.stages; stage += 1) {
@@ -935,6 +955,8 @@ export class CropBatchRenderer {
       this.tilledDryMesh.count = 0;
       this.tilledWetMesh.visible = false;
       this.tilledWetMesh.count = 0;
+      this.fertilizedMesh.visible = false;
+      this.fertilizedMesh.count = 0;
       this.smallCropMesh.visible = false;
       this.largeRipeMesh.visible = false;
       this.emissiveCropMesh.visible = false;
@@ -945,6 +967,7 @@ export class CropBatchRenderer {
 
     const dryMatrices: Array<{ x: number; y: number; z: number }> = [];
     const wetMatrices: Array<{ x: number; y: number; z: number }> = [];
+    const fertilizedMatrices: Array<{ x: number; y: number; z: number }> = [];
     const bucketBuffers: Record<MergedCropBucketName, MergedCropBuffers> = {
       small: createEmptyMergedBuffers(),
       largeRipe: createEmptyMergedBuffers(),
@@ -967,6 +990,9 @@ export class CropBatchRenderer {
             wetMatrices.push({ x: wx, y: groundY, z: wz });
           } else {
             dryMatrices.push({ x: wx, y: groundY, z: wz });
+          }
+          if (tile.fertilized) {
+            fertilizedMatrices.push({ x: wx, y: groundY + 0.012, z: wz });
           }
         }
 
@@ -1044,6 +1070,15 @@ export class CropBatchRenderer {
       },
       this.tilledWetCapacity,
     );
+    this.fertilizedMesh = this.syncTilledMesh(
+      this.fertilizedMesh,
+      this.fertilizedMat,
+      fertilizedMatrices,
+      (cap) => {
+        this.fertilizedCapacity = cap;
+      },
+      this.fertilizedCapacity,
+    );
 
     const bucketNames: readonly MergedCropBucketName[] = ['small', 'largeRipe', 'emissive'];
     for (const bucketName of bucketNames) {
@@ -1086,6 +1121,7 @@ export class CropBatchRenderer {
     let active = 0;
     if (this.tilledDryMesh.visible && this.tilledDryMesh.count > 0) active += 1;
     if (this.tilledWetMesh.visible && this.tilledWetMesh.count > 0) active += 1;
+    if (this.fertilizedMesh.visible && this.fertilizedMesh.count > 0) active += 1;
     if (this.smallCropMesh.visible) active += 1;
     if (this.largeRipeMesh.visible) active += 1;
     if (this.emissiveCropMesh.visible) active += 1;
@@ -1098,6 +1134,7 @@ export class CropBatchRenderer {
   dispose(): void {
     this.tilledDryMesh.dispose();
     this.tilledWetMesh.dispose();
+    this.fertilizedMesh.dispose();
     this.smallCropMesh.geometry.dispose();
     this.largeRipeMesh.geometry.dispose();
     this.emissiveCropMesh.geometry.dispose();
@@ -1311,5 +1348,21 @@ export class CropBatchRenderer {
     geom.setIndex([0, 2, 1, 0, 3, 2]);
     geom.computeBoundingSphere();
     return geom;
+  }
+
+  private buildFertilizedFlecksGeometry(): THREE.BufferGeometry {
+    const b = new CropGeomBuilder();
+    const flecks: ReadonlyArray<readonly [number, number, string]> = [
+      [-PX * 4.5, -PX * 4.0, PALETTE.sunflowerGold],
+      [PX * 4.2, -PX * 3.5, PALETTE.warmLantern],
+      [-PX * 2.2, PX * 1.5, PALETTE.autumnOchre],
+      [PX * 2.8, PX * 3.8, PALETTE.sunflowerGold],
+      [-PX * 5.0, PX * 4.5, PALETTE.fireflyGlow],
+      [PX * 5.2, -PX * 0.5, PALETTE.autumnOchre],
+    ];
+    for (const [fx, fz, col] of flecks) {
+      b.addBox(fx, PX * 0.25, fz, PX * 1.4, PX * 0.45, PX * 1.4, col, { windBaseY: null });
+    }
+    return b.build();
   }
 }

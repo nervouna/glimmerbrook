@@ -80,6 +80,8 @@ export interface Dictionary {
     fillBarnTrough: string;
     barnPadCommission: string;
     openChest: string;
+    openAutoCollector: string;
+    inspectBrazier: string;
     collectMachine: string;
     machineWorking: string;
     useMachine: string;
@@ -301,10 +303,14 @@ export interface Dictionary {
     furnace: string;
     sprinkler_basic: string;
     sprinkler_quality: string;
+    sprinkler_glimmer: string;
     preserve_jar: string;
     mayo_maker: string;
     cheese_press: string;
     loom: string;
+    auto_collector: string;
+    winter_brazier: string;
+    rich_compost: string;
     lantern: string;
     fence: string;
     path_stone: string;
@@ -317,10 +323,14 @@ export interface Dictionary {
     furnace: string;
     sprinkler_basic: string;
     sprinkler_quality: string;
+    sprinkler_glimmer: string;
     preserve_jar: string;
     mayo_maker: string;
     cheese_press: string;
     loom: string;
+    auto_collector: string;
+    winter_brazier: string;
+    rich_compost: string;
     lantern: string;
     fence: string;
     path_stone: string;
@@ -496,6 +506,7 @@ export interface Dictionary {
   };
   chest: {
     subtitle: string;
+    autoCollectorSubtitle: string;
     colorTagLabel: string;
     colors: {
       cedar: string;
@@ -702,6 +713,8 @@ export interface Dictionary {
     needGeode: string;
     cavernLadderFound: string;
     geodeCracked: string;
+    alreadyFertilized: string;
+    winterBrazierWarm: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1045,6 +1058,7 @@ export interface Dictionary {
       amber_relic: string;
       moonstone_gem: string;
       glimmer_shard: string;
+      rich_compost: string;
       fiber: string;
       egg: string;
       golden_egg: string;
@@ -1241,6 +1255,8 @@ export const zh: Dictionary = {
     fillBarnTrough: '往畜棚草槽添置干草',
     barnPadCommission: '可前往布拉姆铁匠铺委托建造畜棚',
     openChest: '打开储物木箱',
+    openAutoCollector: '打开自动收集箱',
+    inspectBrazier: '感受暖炉火盆余温',
     collectMachine: '收取 {item} 成品',
     machineWorking: '查看 {item} 加工中',
     useMachine: '投入原料到 {item}',
@@ -1462,10 +1478,14 @@ export const zh: Dictionary = {
     furnace: '石制熔炉',
     sprinkler_basic: '基础洒水器',
     sprinkler_quality: '高级洒水器',
+    sprinkler_glimmer: '微光洒水器',
     preserve_jar: '果酱发酵桶',
     mayo_maker: '蛋黄酱机',
     cheese_press: '手工奶酪压榨机',
     loom: '手织纺布机',
+    auto_collector: '牧场自动收集器',
+    winter_brazier: '暖冬微光火盆',
+    rich_compost: '丰饶微光堆肥',
     lantern: '暖光木灯柱',
     fence: '雪松木篱笆',
     path_stone: '鹅卵石小径',
@@ -1478,10 +1498,14 @@ export const zh: Dictionary = {
     furnace: '用 3 份矿石与 1 煤炭熔炼铜锭或金锭（4 小时）',
     sprinkler_basic: '每天清晨自动浇灌四周十字 4 格耕地',
     sprinkler_quality: '每天清晨自动浇灌周围 3×3 共 8 格耕地',
+    sprinkler_glimmer: '每天清晨自动浇灌周围 5×5 共 24 格耕地，并使范围内作物星级概率 +8%',
     preserve_jar: '将作物或野果酿成果酱与腌菜（18 小时）',
     mayo_maker: '将鸡蛋制成香浓蛋黄酱（6 小时）',
     cheese_press: '将山羊奶压榨成醇厚陈酿奶酪，保留星级品质（8 小时）',
     loom: '将柔软羊毛织成精良手织布匹，保留星级品质（8 小时）',
+    auto_collector: '每天清晨自动收集鸡舍鸡蛋与畜棚奶毛存入 24 格仓储，满格时安全留存在原处',
+    winter_brazier: '令周围 5×5 范围四季如春不结霜，寒冬与换季时均可正常播种且不枯萎',
+    rich_compost: '撒在耕地上（每次制作 4 份），使该格收获星级作物的概率提升 20%',
     lantern: '入夜后发出暖融融的光亮照亮农庄',
     fence: '自动连接成整洁的雪松木围栏',
     path_stone: '自动拼接石板路，行走移速提升 12%',
@@ -1669,6 +1693,7 @@ export const zh: Dictionary = {
   },
   chest: {
     subtitle: '点击箱格或背包格存取物品（按住 Shift 每次存取 1 个）',
+    autoCollectorSubtitle: '自动汇集鸡舍与畜棚清晨产出的蛋、奶与羊毛（按住 Shift 每次存取 1 个）',
     colorTagLabel: '箱盖色标',
     colors: {
       cedar: '雪松原木',
@@ -1875,6 +1900,8 @@ export const zh: Dictionary = {
     needGeode: '背包里还没有晶洞原石可以敲开',
     cavernLadderFound: '岩块下方露出了通往更深层的石梯！',
     geodeCracked: '布拉姆敲开晶洞，获得了 {item} ×{count}！',
+    alreadyFertilized: '这格耕地已经施过肥啦',
+    winterBrazierWarm: '暖冬火盆散发着稳定的融融暖意，周围 5×5 作物四季无霜',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2290,6 +2317,7 @@ export const zh: Dictionary = {
       amber_relic: '砸开微光洞窟晶洞原石时偶有发现的古代琥珀藏品。',
       moonstone_gem: '砸开微光洞窟晶洞原石时可开出的清冽月光宝石。',
       glimmer_shard: '砸开微光洞窟晶洞原石时罕见现世的星辉棱镜碎晶。',
+      rich_compost: '使用野草纤维、煤炭与石英晶在手作制作栏调配而成的农庄秘制肥料。',
       fiber: '使用镰刀割除杂草丛获得。',
       egg: '建成鸡舍并照料小鸡后，每日清晨在鸡舍蛋窝拾取。',
       golden_egg: '与鸡舍小鸡达到 4 颗心以上好感时，清晨在蛋窝产出。',

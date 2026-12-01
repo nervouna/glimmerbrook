@@ -330,7 +330,10 @@ export function JournalModal({
                         <ItemIcon itemId={recipe.id} size={28} />
                       </span>
                       <div className="glimmer-recipe-title-col">
-                        <strong>{translateKey(locale, recipe.nameKey)}</strong>
+                        <strong>
+                          {translateKey(locale, recipe.nameKey)}
+                          {recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
+                        </strong>
                         <span className="glimmer-shop-item-sub">
                           {translateKey(locale, recipe.descKey)}
                         </span>

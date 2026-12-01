@@ -165,6 +165,10 @@ function validateTileState(raw: unknown, label: string): TileState {
     tile.waterDepth = assertFiniteNumber(raw.waterDepth, `${label}.waterDepth`);
   }
 
+  if (raw.fertilized !== undefined) {
+    tile.fertilized = assertBoolean(raw.fertilized, `${label}.fertilized`);
+  }
+
   if (raw.crop !== undefined) {
     if (!isPlainObject(raw.crop)) {
       throw new SaveValidationError('CORRUPT_WORLD', `Invalid crop at ${label}`);

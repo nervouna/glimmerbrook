@@ -79,6 +79,7 @@ const SOURCE_KEYS: Record<string, string> = {
   amber_relic: 'almanac.sources.amber_relic',
   moonstone_gem: 'almanac.sources.moonstone_gem',
   glimmer_shard: 'almanac.sources.glimmer_shard',
+  rich_compost: 'almanac.sources.rich_compost',
   egg: 'almanac.sources.egg',
   golden_egg: 'almanac.sources.golden_egg',
   hay: 'almanac.sources.hay',
@@ -126,6 +127,7 @@ const RESOURCE_ZONES: Record<string, readonly ZoneId[]> = {
   amber_relic: ['cavern', 'square'],
   moonstone_gem: ['cavern', 'square'],
   glimmer_shard: ['cavern', 'square'],
+  rich_compost: ['homestead'],
 };
 
 const STAR_CAPABLE_ARTISAN_OR_ANIMAL = new Set<string>([
