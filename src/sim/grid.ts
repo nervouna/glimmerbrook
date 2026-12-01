@@ -17,6 +17,8 @@ import {
   type ZonePortal,
   type ZoneState,
   createInitialCoopState,
+  createInitialShrineOfferingsState,
+  createInitialWindmillState,
 } from './state';
 import { DAY_START_MINUTE, createCalendarState, forecastWeather } from './time';
 
@@ -265,6 +267,8 @@ export function createInitialWorldState(seed = 1024): WorldState {
     npcs: createInitialNpcStates(weather, calendar.minuteOfDay),
     bulletinRequests: generateDailyBulletinRequests(seed, calendar.season, calendar.totalDay),
     coop: createInitialCoopState(),
+    windmill: createInitialWindmillState(),
+    shrineOfferings: createInitialShrineOfferingsState(),
   };
 
   regenerateZoneForage(world, world.zones.homestead);

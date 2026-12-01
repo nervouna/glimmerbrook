@@ -80,6 +80,12 @@ import {
   getCompletableRequestForNpc,
 } from '../sim/quests';
 import {
+  collectWindmillOutput,
+  completeRestorationStage,
+  depositWheatToWindmill,
+  offerToShrine,
+} from '../sim/restoration';
+import {
   buyFromMinaStore,
   commissionToolUpgrade,
   sellInventoryItemToStore,
@@ -90,6 +96,7 @@ import {
   type NpcId,
   type Quality,
   type Season,
+  type ShrinePillarId,
   type ToolTier,
   type UpgradeableTool,
   type Weather,
@@ -99,6 +106,8 @@ import {
   type ZonePortal,
   type ZoneState,
   createInitialCoopState,
+  createInitialShrineOfferingsState,
+  createInitialWindmillState,
 } from '../sim/state';
 import {
   DAYS_PER_SEASON,
@@ -189,6 +198,8 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'shipping_bin' ||
     kind === 'stone_well' ||
     kind === 'workbench' ||
+    kind === 'coop_pad' ||
+    kind === 'windmill_ruin' ||
     kind === 'broken_bridge' ||
     kind === 'farmhouse_bed' ||
     kind === 'farmhouse_desk' ||
@@ -227,6 +238,9 @@ export class GameApp {
   private journalOpen = false;
   private journalTab: JournalTabKind = 'inventory';
   private chestModal: ChestModalTarget | null = null;
+  private restorationModalStage: 1 | 2 | 3 | 4 | null = null;
+  private windmillModalOpen = false;
+  private celebrationOpen = false;
   private activeDialogue: DialogueSnapshot | null = null;
   private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
@@ -306,6 +320,9 @@ export class GameApp {
       openBulletin: () => this.openBulletin(),
       openShop: (shopId) => this.openShop(shopId),
       openJournal: (tab) => this.openJournal(tab),
+      setRestorationStage: (stage) => this.setRestorationStage(stage),
+      openWindmill: () => this.openWindmillModal(),
+      openShrine: () => this.openRestorationModal(4),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -343,6 +360,9 @@ export class GameApp {
       this.shopModal !== null ||
       this.journalOpen ||
       this.chestModal !== null ||
+      this.restorationModalStage !== null ||
+      this.windmillModalOpen ||
+      this.celebrationOpen ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
@@ -524,19 +544,10 @@ export class GameApp {
     this.sceneManager.fishingFX.clear();
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
-    this.bulletinOpen = false;
-    this.shopModal = null;
-    this.journalOpen = false;
-    this.chestModal = null;
-    this.activeDialogue = null;
+    this.clearOverlayModals();
     this.dayEndLedgerOpen = false;
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setWorldMapOpen(false);
-    gameStore.getState().setBulletinOpen(false);
-    gameStore.getState().setShopModal(null);
-    gameStore.getState().setJournalModal(false);
-    gameStore.getState().setChestModal(null);
-    gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setToast(null);
@@ -619,6 +630,54 @@ export class GameApp {
       }
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
+    } else if (name === 'restoration_windmill') {
+      this.world.restorationStage = 3;
+      this.world.coop = createInitialCoopState();
+      buildCoop(this.world, 'Pip', 'chick_starter');
+      this.world.windmill = {
+        queuedWheat: 3,
+        readyFlour: 2,
+        readyHay: 2,
+        readyAtTotalDay: this.world.calendar.totalDay + 1,
+      };
+      this.world.shrineOfferings = createInitialShrineOfferingsState();
+      this.world.player.inventory = createStarterInventory();
+      this.world.player.gold = 2250;
+      addItemToInventory(this.world.player.inventory, 'golden_wheat', 6, 0);
+      addItemToInventory(this.world.player.inventory, 'artisan_flour', 2, 0);
+      this.syncBrokenBridgeWalkability();
+      this.world.player.facing = 'west';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('west'));
+    } else if (name === 'restoration_finale') {
+      this.world.restorationStage = 4;
+      this.world.coop = createInitialCoopState();
+      buildCoop(this.world, 'Pip', 'chick_starter');
+      this.world.windmill = createInitialWindmillState();
+      this.world.shrineOfferings = {
+        artisan: true,
+        fish: true,
+        hearth: true,
+        harvest: true,
+      };
+      this.syncBrokenBridgeWalkability();
+      const gatherPositions: Record<NpcId, { x: number; y: number }> = {
+        mina: { x: 18.2, y: 6.8 },
+        bram: { x: 21.8, y: 6.8 },
+        sora: { x: 18.6, y: 7.9 },
+        oren: { x: 21.4, y: 7.9 },
+      };
+      for (const npcId of NPC_IDS) {
+        const pos = gatherPositions[npcId];
+        const npc = this.world.npcs[npcId];
+        npc.zone = 'quarry';
+        npc.x = pos.x;
+        npc.y = pos.y;
+        npc.targetX = pos.x;
+        npc.targetY = pos.y;
+        npc.facing = 'north';
+      }
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
@@ -632,6 +691,8 @@ export class GameApp {
       this.openShop('mina');
     } else if (name === 'journal_crafting_preview') {
       this.openJournal('crafting');
+    } else if (name === 'restoration_finale') {
+      this.openCelebration(false);
     }
   }
 
@@ -798,6 +859,48 @@ export class GameApp {
         }
         this.applySimResult(res);
       },
+      closeRestorationModal: () => this.closeRestorationModal(),
+      completeRestorationStage: (stage) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = completeRestorationStage(this.world, stage);
+        if (res.changed) {
+          this.syncBrokenBridgeWalkability();
+          this.sceneManager.syncPlaceablesAndCoop(this.world);
+          this.closeRestorationModal(false);
+        }
+        this.applySimResult(res);
+      },
+      offerShrinePillar: (pillar: ShrinePillarId, slotIndex?: number) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = offerToShrine(this.world, pillar, slotIndex);
+        this.applySimResult(res);
+        if (res.changed && this.world.restorationStage >= 4) {
+          this.closeRestorationModal(false);
+          this.openCelebration(false);
+        }
+      },
+      closeWindmillModal: () => this.closeWindmillModal(),
+      depositWindmillWheat: (count) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = depositWheatToWindmill(this.world, count);
+        if (res.changed) {
+          this.sceneManager.foleySynth.playPlaceablePlace();
+        }
+        this.applySimResult(res);
+      },
+      collectWindmill: () => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = collectWindmillOutput(this.world);
+        if (res.changed) {
+          this.sceneManager.foleySynth.playPickupChime();
+        }
+        this.applySimResult(res);
+      },
+      openCelebration: () => {
+        this.closeRestorationModal(false);
+        this.openCelebration(true);
+      },
+      closeCelebration: () => this.closeCelebration(),
       toggleMute: () => this.toggleMute(),
       setMasterVolume: (value) => {
         this.sceneManager.audioEngine.setMasterVolume(value);
@@ -847,16 +950,8 @@ export class GameApp {
     this.toolChargeState = null;
     this.sceneManager.fishingFX.clear();
     this.world = loaded;
-    this.activeDialogue = null;
-    this.bulletinOpen = false;
-    this.shopModal = null;
-    this.journalOpen = false;
-    this.chestModal = null;
-    gameStore.getState().setDialogue(null);
-    gameStore.getState().setBulletinOpen(false);
-    gameStore.getState().setShopModal(null);
-    gameStore.getState().setJournalModal(false);
-    gameStore.getState().setChestModal(null);
+    this.clearOverlayModals();
+    this.syncBrokenBridgeWalkability();
     ensureZone(this.world, this.world.activeZone);
     const zone = getActiveZone(this.world);
     const targetX = this.world.player.subX ?? this.world.player.x + 0.5;
@@ -1198,10 +1293,68 @@ export class GameApp {
 
   private syncBrokenBridgeWalkability(): void {
     const homestead = this.world.zones.homestead;
-    const bridgeProp = homestead.props.find((p) => p.kind === 'broken_bridge');
-    if (bridgeProp) {
-      bridgeProp.walkable = this.world.restorationStage >= 1;
+    const hasBrokenBridge = homestead.props.some((p) => p.kind === 'broken_bridge');
+    if (this.world.restorationStage >= 1 && hasBrokenBridge) {
+      homestead.props = homestead.props.filter((p) => p.kind !== 'broken_bridge');
+    } else if (this.world.restorationStage < 1 && !hasBrokenBridge) {
+      homestead.props.push({
+        id: 'homestead_broken_bridge',
+        kind: 'broken_bridge',
+        x: 16,
+        y: 28,
+        width: 4,
+        height: 1,
+        walkable: false,
+        labelKey: 'landmarks.brokenBridge',
+      });
     }
+  }
+
+  setRestorationStage(stage: number): void {
+    const clamped = Math.max(0, Math.min(4, Math.round(stage)));
+    this.world.restorationStage = clamped;
+    if (clamped >= 2) {
+      if (!this.world.coop.built) {
+        buildCoop(this.world, 'Pip', 'chick_starter');
+      }
+    } else {
+      this.world.coop = createInitialCoopState();
+    }
+    if (clamped === 4) {
+      this.world.shrineOfferings = {
+        artisan: true,
+        fish: true,
+        hearth: true,
+        harvest: true,
+      };
+    } else {
+      this.world.shrineOfferings = createInitialShrineOfferingsState();
+    }
+    this.syncBrokenBridgeWalkability();
+    this.sceneManager.syncZoneState(this.world);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+    this.renderSingleFrame(0);
+  }
+
+  private clearOverlayModals(): void {
+    this.activeDialogue = null;
+    this.bulletinOpen = false;
+    this.shopModal = null;
+    this.journalOpen = false;
+    this.chestModal = null;
+    this.restorationModalStage = null;
+    this.windmillModalOpen = false;
+    this.celebrationOpen = false;
+    this.sceneManager.setCelebrationActive(false);
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setShopModal(null);
+    gameStore.getState().setJournalModal(false);
+    gameStore.getState().setChestModal(null);
+    gameStore.getState().setRestorationModalStage(null);
+    gameStore.getState().setWindmillModalOpen(false);
+    gameStore.getState().setCelebrationOpen(false);
   }
 
   private syncPlayerPositionToWorld(): void {
@@ -1276,6 +1429,18 @@ export class GameApp {
       this.applySimResult(res);
       return;
     }
+    if (this.celebrationOpen) {
+      this.closeCelebration();
+      return;
+    }
+    if (this.windmillModalOpen) {
+      this.closeWindmillModal();
+      return;
+    }
+    if (this.restorationModalStage !== null) {
+      this.closeRestorationModal();
+      return;
+    }
     if (this.activeDialogue) {
       this.closeDialogue();
       return;
@@ -1327,6 +1492,9 @@ export class GameApp {
       this.shopModal !== null ||
       this.journalOpen ||
       this.chestModal !== null ||
+      this.restorationModalStage !== null ||
+      this.windmillModalOpen ||
+      this.celebrationOpen ||
       this.activeDialogue
     ) {
       return;
@@ -1379,16 +1547,9 @@ export class GameApp {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
     this.toolChargeState = null;
-    this.activeDialogue = null;
-    this.bulletinOpen = false;
-    this.journalOpen = false;
-    this.chestModal = null;
+    this.clearOverlayModals();
     this.shopModal = shop;
     this.inputController.clearHeldKeys();
-    gameStore.getState().setDialogue(null);
-    gameStore.getState().setBulletinOpen(false);
-    gameStore.getState().setJournalModal(false);
-    gameStore.getState().setChestModal(null);
     gameStore.getState().setShopModal(shop);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -1409,17 +1570,10 @@ export class GameApp {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
     this.toolChargeState = null;
-    this.activeDialogue = null;
-    this.bulletinOpen = false;
-    this.shopModal = null;
-    this.chestModal = null;
+    this.clearOverlayModals();
     this.journalOpen = true;
     this.journalTab = tab;
     this.inputController.clearHeldKeys();
-    gameStore.getState().setDialogue(null);
-    gameStore.getState().setBulletinOpen(false);
-    gameStore.getState().setShopModal(null);
-    gameStore.getState().setChestModal(null);
     gameStore.getState().setJournalModal(true, tab);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -1433,6 +1587,9 @@ export class GameApp {
       this.bulletinOpen ||
       this.shopModal !== null ||
       this.chestModal !== null ||
+      this.restorationModalStage !== null ||
+      this.windmillModalOpen ||
+      this.celebrationOpen ||
       this.activeDialogue
     ) {
       return;
@@ -1468,12 +1625,9 @@ export class GameApp {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
     this.toolChargeState = null;
-    this.shopModal = null;
-    this.journalOpen = false;
+    this.clearOverlayModals();
     this.chestModal = target;
     this.inputController.clearHeldKeys();
-    gameStore.getState().setShopModal(null);
-    gameStore.getState().setJournalModal(false);
     gameStore.getState().setChestModal(target);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -1486,6 +1640,78 @@ export class GameApp {
     }
     this.chestModal = null;
     gameStore.getState().setChestModal(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  openRestorationModal(stage: 1 | 2 | 3 | 4): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.restorationModalStage = stage;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setRestorationModalStage(stage);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeRestorationModal(playClick = true): void {
+    if (this.restorationModalStage === null) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.restorationModalStage = null;
+    gameStore.getState().setRestorationModalStage(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  openWindmillModal(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.windmillModalOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setWindmillModalOpen(true);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeWindmillModal(playClick = true): void {
+    if (!this.windmillModalOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.windmillModalOpen = false;
+    gameStore.getState().setWindmillModalOpen(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  openCelebration(playClick = true): void {
+    void this.sceneManager.audioEngine.unlock();
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.celebrationOpen = true;
+    this.sceneManager.setCelebrationActive(true);
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setCelebrationOpen(true);
+    this.renderSingleFrame(0);
+  }
+
+  private closeCelebration(playClick = true): void {
+    if (!this.celebrationOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.celebrationOpen = false;
+    this.sceneManager.setCelebrationActive(false);
+    gameStore.getState().setCelebrationOpen(false);
     this.syncStore(null);
     this.syncQATelemetry(true);
   }
@@ -1859,9 +2085,18 @@ export class GameApp {
       case 'workbench':
         this.openJournal('crafting');
         break;
+      case 'coop_pad':
+        this.openRestorationModal(2);
+        break;
+      case 'windmill_ruin':
+        if (this.world.restorationStage >= 3) {
+          this.openWindmillModal();
+        } else {
+          this.openRestorationModal(3);
+        }
+        break;
       case 'broken_bridge':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.bridgeBroken');
+        this.openRestorationModal(1);
         break;
       case 'stone_fountain':
         this.sceneManager.foleySynth.playUiClick();
@@ -1881,8 +2116,7 @@ export class GameApp {
         this.showToast('toasts.easelView');
         break;
       case 'glimmer_shrine':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.shrineGlow');
+        this.openRestorationModal(4);
         break;
       case 'signpost':
         this.sceneManager.foleySynth.playUiClick();
@@ -1898,8 +2132,7 @@ export class GameApp {
       portal.gatedByRestorationStage !== undefined &&
       this.world.restorationStage < portal.gatedByRestorationStage
     ) {
-      this.sceneManager.foleySynth.playUiClick();
-      this.showToast('toasts.bridgeBroken');
+      this.openRestorationModal(1);
       return;
     }
 
@@ -2055,6 +2288,9 @@ export class GameApp {
 
       for (const prop of zone.props) {
         if (!isInteractivePropKind(prop.kind)) continue;
+        if (prop.kind === 'coop_pad' && (this.world.coop.built || this.world.restorationStage >= 2)) {
+          continue;
+        }
         if (
           hovered.x >= prop.x &&
           hovered.x < prop.x + prop.width &&
@@ -2152,6 +2388,9 @@ export class GameApp {
 
     for (const prop of zone.props) {
       if (!isInteractivePropKind(prop.kind)) continue;
+      if (prop.kind === 'coop_pad' && (this.world.coop.built || this.world.restorationStage >= 2)) {
+        continue;
+      }
       const dist = distanceToBox(this.playerX, this.playerZ, prop.x, prop.y, prop.width, prop.height);
       if (dist <= 1.25 && dist < bestDist) {
         bestDist = dist;
@@ -2173,6 +2412,9 @@ export class GameApp {
       this.shopModal !== null ||
       this.journalOpen ||
       this.chestModal !== null ||
+      this.restorationModalStage !== null ||
+      this.windmillModalOpen ||
+      this.celebrationOpen ||
       this.activeDialogue !== null ||
       this.dayEndLedgerOpen
     ) {
@@ -2260,7 +2502,7 @@ export class GameApp {
         return { actionKey: 'prompts.exitFarmhouse' };
       }
       if (target.portal.targetZone === 'quarry' && this.world.restorationStage < 1) {
-        return { actionKey: 'landmarks.brokenBridge' };
+        return { actionKey: 'prompts.repairBridge' };
       }
       return {
         actionKey: 'prompts.travelTo',
@@ -2283,8 +2525,15 @@ export class GameApp {
         return { actionKey: 'prompts.warmHearth' };
       case 'workbench':
         return { actionKey: 'landmarks.workbench' };
+      case 'coop_pad':
+        return { actionKey: 'prompts.commissionCoop' };
+      case 'windmill_ruin':
+        return {
+          actionKey:
+            this.world.restorationStage >= 3 ? 'prompts.useWindmill' : 'prompts.restoreWindmill',
+        };
       case 'broken_bridge':
-        return { actionKey: 'landmarks.brokenBridge' };
+        return { actionKey: 'prompts.repairBridge' };
       case 'stone_fountain':
         return { actionKey: 'landmarks.stoneFountain' };
       case 'mina_store':
@@ -2296,7 +2545,7 @@ export class GameApp {
       case 'sora_easel':
         return { actionKey: 'landmarks.soraEasel' };
       case 'glimmer_shrine':
-        return { actionKey: 'landmarks.glimmerShrine' };
+        return { actionKey: 'prompts.offerShrine' };
       case 'signpost':
         return { actionKey: 'landmarks.signpost' };
       default:
@@ -2496,10 +2745,9 @@ export class GameApp {
   openBulletin(): void {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
-    this.activeDialogue = null;
+    this.clearOverlayModals();
     this.bulletinOpen = true;
     this.inputController.clearHeldKeys();
-    gameStore.getState().setDialogue(null);
     gameStore.getState().setBulletinOpen(true);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -2555,11 +2803,7 @@ export class GameApp {
 
     this.dayEndLedgerOpen = true;
     this.pauseModalOpen = false;
-    this.bulletinOpen = false;
-    this.shopModal = null;
-    this.journalOpen = false;
-    this.chestModal = null;
-    this.activeDialogue = null;
+    this.clearOverlayModals();
     this.toolChargeState = null;
     this.inputController.clearHeldKeys();
 
@@ -2570,11 +2814,6 @@ export class GameApp {
     };
 
     gameStore.getState().setPauseModalOpen(false);
-    gameStore.getState().setBulletinOpen(false);
-    gameStore.getState().setShopModal(null);
-    gameStore.getState().setJournalModal(false);
-    gameStore.getState().setChestModal(null);
-    gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);

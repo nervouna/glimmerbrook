@@ -97,6 +97,8 @@ describe('QA query param and preset parsing', () => {
       'craft_coop_showcase',
       'shop_preview',
       'journal_crafting_preview',
+      'restoration_windmill',
+      'restoration_finale',
     ];
     expect(Object.keys(QA_PRESETS).sort()).toEqual([...expectedPresets].sort());
     expect(QA_PRESETS.occlusion_test.playerPosition.z).toBeLessThan(2);

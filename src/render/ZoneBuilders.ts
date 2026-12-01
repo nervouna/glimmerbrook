@@ -86,6 +86,7 @@ function buildOutdoorZoneFromShell(
     snowBuilder: GeometryBuilder;
     registerTick: (fn: (dt: number, elapsed: number) => void) => void;
     registerSeasonSwitch: (fn: (b: SeasonalTextureBundle) => void) => void;
+    registerStageSwitch: (fn: (stage: number) => void) => void;
   }) => void,
 ): OutdoorZoneSceneObjects {
   const group = new THREE.Group();
@@ -97,6 +98,7 @@ function buildOutdoorZoneFromShell(
   const foliageMaterials: PixelToonMaterial[] = [];
   const tickHandlers: Array<(dt: number, elapsed: number) => void> = [];
   const seasonHandlers: Array<(b: SeasonalTextureBundle) => void> = [];
+  const stageHandlers: Array<(stage: number) => void> = [];
 
   const minGridX = -VALLEY_SKIRT_MARGIN;
   const maxGridX = zone.width + VALLEY_SKIRT_MARGIN;
@@ -369,6 +371,7 @@ function buildOutdoorZoneFromShell(
     snowBuilder,
     registerTick: (fn) => tickHandlers.push(fn),
     registerSeasonSwitch: (fn) => seasonHandlers.push(fn),
+    registerStageSwitch: (fn) => stageHandlers.push(fn),
   });
 
   const snowGeom = snowBuilder.build();
@@ -1142,6 +1145,12 @@ function buildOutdoorZoneFromShell(
         fn(nextBundle);
       }
     },
+    setRestorationStage(stage: number) {
+      const normalized = Math.max(0, Math.min(4, Math.floor(stage)));
+      for (const fn of stageHandlers) {
+        fn(normalized);
+      }
+    },
     syncObstacles,
     syncForage(targetZone: ZoneState) {
       if (targetZone.id === zone.id) {
@@ -1387,7 +1396,7 @@ export function buildSquareScene(
         return Math.hypot(dxOut, dzOut) <= 18;
       },
     },
-    ({ group, geometries, materials, archMaterials, foliageMaterials, waterMeshes, pointLights, chimneyOrigins, snowBuilder, registerTick }) => {
+    ({ group, geometries, materials, archMaterials, foliageMaterials, waterMeshes, pointLights, chimneyOrigins, snowBuilder, registerTick, registerStageSwitch }) => {
       const bodyB = new GeometryBuilder();
       const roofB = new GeometryBuilder();
       const winB = new GeometryBuilder();
@@ -1670,7 +1679,58 @@ export function buildSquareScene(
       fbMesh.receiveShadow = true;
       assignRenderLayers(fbMesh, [LAYER_OPAQUE]);
 
-      group.add(bodyMesh, roofMesh, propsMesh, winMesh, fbMesh);
+      const buntingB = new GeometryBuilder();
+      const pennantColors = [
+        PALETTE.sunflowerGold,
+        PALETTE.blossomPink,
+        PALETTE.waterMid,
+        PALETTE.mapleCrimson,
+        PALETTE.springGrassLight,
+      ] as const;
+      const addBuntingSpan = (
+        x0: number,
+        y0: number,
+        z0: number,
+        x1: number,
+        y1: number,
+        z1: number,
+        sag: number,
+        count: number,
+      ) => {
+        for (let i = 0; i < count; i += 1) {
+          const t = (i + 0.5) / count;
+          const bx = x0 + (x1 - x0) * t;
+          const bz = z0 + (z1 - z0) * t;
+          const by = y0 + (y1 - y0) * t - Math.sin(Math.PI * t) * sag;
+          const flagCol = pennantColors[i % pennantColors.length]!;
+          buntingB.addTiledBox(bx, by + 0.14, bz, 0.38, 0.05, 0.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+          buntingB.addTiledBox(bx, by + 0.02, bz, 0.24, 0.2, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, flagCol);
+          buntingB.addTiledBox(bx, by - 0.1, bz, 0.12, 0.1, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, flagCol);
+        }
+      };
+      addBuntingSpan(12.3, 2.55, 6.7, 15.8, 2.45, 7.45, 0.32, 8);
+      addBuntingSpan(16.2, 2.45, 7.45, 20.1, 2.55, 6.7, 0.32, 8);
+      addBuntingSpan(11.4, 2.45, 11.2, 20.6, 2.45, 11.2, 0.48, 15);
+      addBuntingSpan(11.4, 2.45, 17.4, 20.6, 2.45, 17.4, 0.48, 15);
+
+      const buntingGeom = buntingB.build();
+      geometries.push(buntingGeom);
+      const buntingMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+        outlineObjectId: 19,
+        windAmp: 0.026,
+        windFreq: 2.5,
+      });
+      materials.push(buntingMat);
+      archMaterials.push(buntingMat);
+      const buntingMesh = new THREE.Mesh(buntingGeom, buntingMat);
+      buntingMesh.castShadow = true;
+      buntingMesh.visible = false;
+      assignRenderLayers(buntingMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+      registerStageSwitch((stage) => {
+        buntingMesh.visible = stage >= 3;
+      });
+
+      group.add(bodyMesh, roofMesh, propsMesh, winMesh, fbMesh, buntingMesh);
     },
   );
 }
@@ -1912,7 +1972,7 @@ export function buildQuarryScene(
         return Math.hypot(dxOut, dzOut) <= 18;
       },
     },
-    ({ group, geometries, materials, archMaterials, pointLights, snowBuilder, registerTick }) => {
+    ({ group, geometries, materials, archMaterials, pointLights, snowBuilder, registerTick, registerStageSwitch }) => {
       const shrineB = new GeometryBuilder();
       const plinthY = ELEVATION_HEIGHT;
 
@@ -1948,7 +2008,7 @@ export function buildQuarryScene(
       const shrineCoreMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
         outlineObjectId: 36,
         emissive: PALETTE.warmLantern,
-        emissiveIntensity: 1.35,
+        emissiveIntensity: 0.35,
         emissiveNightScaled: false,
       });
       materials.push(shrineCoreMat);
@@ -1956,15 +2016,45 @@ export function buildQuarryScene(
       assignRenderLayers(shrineCoreMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
       group.add(shrineCoreMesh);
 
+      // Stage 4 Radiant Floating Golden Crystal Flame above Shrine Apex (LAYER_OPAQUE + LAYER_EMISSIVE)
+      const crystalFlameB = new GeometryBuilder();
+      crystalFlameB.addTiledBox(0, 0, 0, 0.38, 0.54, 0.38, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
+      crystalFlameB.addTiledBox(0, 0.36, 0, 0.2, 0.22, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+      crystalFlameB.addTiledBox(0, -0.34, 0, 0.18, 0.2, 0.18, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
+      crystalFlameB.addTiledBox(0.32, 0.08, 0, 0.1, 0.14, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.sunflowerGold);
+      crystalFlameB.addTiledBox(-0.32, -0.05, 0, 0.1, 0.14, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.sunflowerGold);
+      const crystalFlameGeom = crystalFlameB.build();
+      geometries.push(crystalFlameGeom);
+      const crystalFlameMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
+        outlineObjectId: 37,
+        emissive: PALETTE.fireflyGlow,
+        emissiveIntensity: 1.75,
+        emissiveNightScaled: false,
+      });
+      materials.push(crystalFlameMat);
+      const crystalFlameMesh = new THREE.Mesh(crystalFlameGeom, crystalFlameMat);
+      crystalFlameMesh.position.set(20.0, plinthY + 2.25, 5.0);
+      crystalFlameMesh.visible = false;
+      assignRenderLayers(crystalFlameMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
+      group.add(crystalFlameMesh);
+
+      let shrineIgnited = false;
       const shrineLight: PointLightSource = {
         id: 'quarry_glimmer_shrine_glow',
-        position: new THREE.Vector3(20.0, plinthY + 0.95, 5.0),
+        position: new THREE.Vector3(20.0, plinthY + 1.05, 5.0),
         color: PALETTE.warmLantern,
-        radius: 8.5,
-        intensity: 1.15,
+        radius: 9.0,
+        intensity: 0.32,
         emissiveScaled: false,
       };
       pointLights.push(shrineLight);
+
+      registerStageSwitch((stage) => {
+        shrineIgnited = stage >= 4;
+        crystalFlameMesh.visible = shrineIgnited;
+        shrineCoreMat.uniforms['uEmissiveIntensity']!.value = shrineIgnited ? 1.65 : 0.35;
+        shrineLight.intensity = shrineIgnited ? 1.55 : 0.32;
+      });
 
       // 2. Flanking Cliffside Waterfall Lip Boulders & Mossy Shrine Offerings Altar
       shrineB.addOctagonPrism(22.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
@@ -2006,7 +2096,13 @@ export function buildQuarryScene(
       const wfDummy = new THREE.Object3D();
       const wfColor = new THREE.Color();
       registerTick((_dt, elapsed) => {
-        shrineLight.intensity = 1.05 + Math.sin(elapsed * 2.4) * 0.16;
+        const baseIntensity = shrineIgnited ? 1.48 : 0.3;
+        const pulseAmp = shrineIgnited ? 0.22 : 0.05;
+        shrineLight.intensity = baseIntensity + Math.sin(elapsed * 2.4) * pulseAmp;
+        if (shrineIgnited) {
+          crystalFlameMesh.rotation.y = elapsed * 0.9;
+          crystalFlameMesh.position.y = plinthY + 2.25 + Math.sin(elapsed * 2.6) * 0.09;
+        }
         const dropHeight = ELEVATION_HEIGHT * 2 + 0.05;
         for (let i = 0; i < wfCount; i += 1) {
           if (i < 16) {

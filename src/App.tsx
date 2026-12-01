@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
 import { ConnectedBulletinModal } from './ui/BulletinModal';
+import { ConnectedCelebrationOverlay } from './ui/CelebrationOverlay';
 import { ConnectedChestModal } from './ui/ChestModal';
 import { DayEndLedger } from './ui/DayEndLedger';
 import { ConnectedDialogueBox } from './ui/DialogueBox';
@@ -9,7 +10,9 @@ import { ConnectedFishingOverlay } from './ui/FishingOverlay';
 import { HUD } from './ui/HUD';
 import { ConnectedJournalModal } from './ui/JournalModal';
 import { PauseSaveModal } from './ui/PauseSaveModal';
+import { ConnectedRestorationModal } from './ui/RestorationModal';
 import { ConnectedShopModal } from './ui/ShopModal';
+import { ConnectedWindmillModal } from './ui/WindmillModal';
 import { ConnectedWorldMapModal } from './ui/WorldMapModal';
 
 export function App() {
@@ -39,6 +42,9 @@ export function App() {
       <ConnectedShopModal />
       <ConnectedJournalModal />
       <ConnectedChestModal />
+      <ConnectedRestorationModal />
+      <ConnectedWindmillModal />
+      <ConnectedCelebrationOverlay />
       <DayEndLedger />
       <PauseSaveModal />
       <ConnectedWorldMapModal />

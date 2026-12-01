@@ -23,7 +23,9 @@ export type QAPresetName =
   | 'townsfolk_dialogue'
   | 'craft_coop_showcase'
   | 'shop_preview'
-  | 'journal_crafting_preview';
+  | 'journal_crafting_preview'
+  | 'restoration_windmill'
+  | 'restoration_finale';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -266,6 +268,30 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     cameraYawIndex: 0,
     playerPosition: { x: 14.5, z: 7.5 },
     paused: false,
+  },
+  restoration_windmill: {
+    name: 'restoration_windmill',
+    season: 'autumn',
+    day: 9,
+    minuteOfDay: 990,
+    weather: 'breezy',
+    activeZone: 'homestead',
+    cameraYawIndex: 0,
+    playerPosition: { x: 7.5, z: 6.5 },
+    paused: true,
+    restorationStage: 3,
+  },
+  restoration_finale: {
+    name: 'restoration_finale',
+    season: 'autumn',
+    day: 12,
+    minuteOfDay: 1200,
+    weather: 'sunny',
+    activeZone: 'quarry',
+    cameraYawIndex: 0,
+    playerPosition: { x: 20.0, z: 8.5 },
+    paused: true,
+    restorationStage: 4,
   },
 };
 

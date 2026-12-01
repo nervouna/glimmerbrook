@@ -54,6 +54,9 @@ export interface QAHarnessBridge {
   openBulletin(): void;
   openShop(shopId: 'mina' | 'bram'): void;
   openJournal(tab?: 'inventory' | 'crafting' | 'almanac' | 'restoration'): void;
+  setRestorationStage(stage: number): void;
+  openWindmill(): void;
+  openShrine(): void;
   getTelemetry(): QATelemetry;
 }
 
@@ -207,6 +210,18 @@ export class QAHarness implements QAHarnessBridge {
 
   openJournal(tab: 'inventory' | 'crafting' | 'almanac' | 'restoration' = 'inventory'): void {
     this.host.openJournal(tab);
+  }
+
+  setRestorationStage(stage: number): void {
+    this.host.setRestorationStage(stage);
+  }
+
+  openWindmill(): void {
+    this.host.openWindmill();
+  }
+
+  openShrine(): void {
+    this.host.openShrine();
   }
 
   getTelemetry(): QATelemetry {

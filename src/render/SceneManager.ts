@@ -27,6 +27,7 @@ import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
 import { PlaceableRenderer } from './PlaceableRenderer';
 import { NpcRenderer } from './NpcRenderer';
+import { SkyLanternFX } from './SkyLanternFX';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
@@ -83,6 +84,7 @@ export class SceneManager {
   readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
+  readonly skyLanternFX: SkyLanternFX;
   readonly npcRenderer: NpcRenderer;
   readonly audioEngine: AudioEngine;
   readonly foleySynth: FoleySynth;
@@ -109,6 +111,7 @@ export class SceneManager {
   private currentWeather: Weather;
   private currentZone: ZoneId;
   private lastRestorationStage: number;
+  private celebrationActive = false;
   private irisTransition: IrisTransitionState | null = null;
   private irisProgress = 0;
 
@@ -218,6 +221,9 @@ export class SceneManager {
     this.weatherFX = new WeatherFX(this.lightingController.sharedUniforms);
     this.scene.add(this.weatherFX.group);
 
+    this.skyLanternFX = new SkyLanternFX(this.lightingController.sharedUniforms);
+    this.scene.add(this.skyLanternFX.group);
+
     this.npcRenderer = new NpcRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.npcRenderer.group);
 
@@ -240,6 +246,10 @@ export class SceneManager {
 
   get domElement(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  setCelebrationActive(active: boolean): void {
+    this.celebrationActive = active;
   }
 
   getIrisProgress(): number {
@@ -296,6 +306,8 @@ export class SceneManager {
     if (this.farmhouseObjects) {
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
     }
+    this.applyRestorationStageToZones(world.restorationStage);
+    this.refreshPointLights(world, activeOutdoor);
     this.lastRestorationStage = world.restorationStage;
     this.pipeline.invalidateShadowMap();
   }
@@ -377,6 +389,12 @@ export class SceneManager {
           forageDirty = true;
           placeablesDirty = true;
           break;
+        case 'RESTORATION_STAGE_COMPLETE':
+          this.applyRestorationStageToZones(world.restorationStage);
+          this.lastRestorationStage = world.restorationStage;
+          placeablesDirty = true;
+          shadowDirty = true;
+          break;
         case 'ZONE_CHANGED':
         case 'DAY_ENDED':
           zoneChanged = true;
@@ -440,7 +458,9 @@ export class SceneManager {
     }
     if (world.restorationStage !== this.lastRestorationStage) {
       this.lastRestorationStage = world.restorationStage;
-      this.farmhouseObjects?.setRestorationStage(world.restorationStage);
+      this.applyRestorationStageToZones(world.restorationStage);
+      this.refreshPointLights(world, this.outdoorZones.get(world.activeZone));
+      this.pipeline.invalidateShadowMap();
     }
 
     const zone = ensureZone(world, world.activeZone);
@@ -556,6 +576,19 @@ export class SceneManager {
       chimneyOrigins: activeOutdoor?.chimneyOrigins ?? [],
     });
 
+    const nightFactor = this.lightingController.sharedUniforms.uNightFactor.value;
+    const lanternsVisible =
+      !isIndoor &&
+      (this.celebrationActive ||
+        (world.restorationStage >= 4 &&
+          ((world.activeZone === 'quarry' &&
+            (nightFactor >= 0.35 || world.calendar.minuteOfDay >= 1050)) ||
+            nightFactor >= 0.55)));
+    this.skyLanternFX.setActive(lanternsVisible);
+    const lanternCenterX = world.activeZone === 'quarry' ? 20.0 : playerX;
+    const lanternCenterZ = world.activeZone === 'quarry' ? 7.5 : playerZ;
+    this.skyLanternFX.update(safeDt, this.elapsedSeconds, lanternCenterX, lanternCenterZ);
+
     this.updateIrisTransition(safeDt, inScreen ? screenX : 0.5, inScreen ? screenY : 0.5);
 
     // Measure full multi-pass draw call & triangle telemetry accurately
@@ -606,6 +639,7 @@ export class SceneManager {
     this.fishingFX.dispose();
     this.juiceFX.dispose();
     this.weatherFX.dispose();
+    this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
     this.characterRig.dispose();
     this.audioEngine.dispose();
@@ -686,11 +720,20 @@ export class SceneManager {
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
+    this.applyRestorationStageToZones(world.restorationStage);
     this.placeableRenderer.group.visible = !isIndoor;
     this.animalRenderer.group.visible =
       !isIndoor && activeId === 'homestead' && (world.coop.built || world.restorationStage >= 2);
     this.homesteadObjects.setCoopBuilt?.(world.coop.built || world.restorationStage >= 2);
     this.refreshPointLights(world, activeOutdoor);
+  }
+
+  private applyRestorationStageToZones(stage: number): void {
+    this.homesteadObjects.setRestorationStage?.(stage);
+    for (const outdoor of this.outdoorZones.values()) {
+      outdoor.setRestorationStage?.(stage);
+    }
+    this.farmhouseObjects?.setRestorationStage(stage);
   }
 
   private refreshPointLights(

@@ -6,20 +6,25 @@ import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
-import type {
-  BulletinRequest,
-  ChickenState,
-  ItemStack,
-  NpcExpression,
-  NpcId,
-  PendingToolUpgrade,
-  Season,
-  ShippingSummary,
-  ToolTiers,
-  UpgradeableTool,
-  Weather,
-  WorldState,
-  ZoneId,
+import {
+  type BulletinRequest,
+  type ChickenState,
+  type ItemStack,
+  type NpcExpression,
+  type NpcId,
+  type PendingToolUpgrade,
+  type Season,
+  type ShippingSummary,
+  type ShrineOfferingsState,
+  type ShrinePillarId,
+  type ToolTiers,
+  type UpgradeableTool,
+  type Weather,
+  type WindmillState,
+  type WorldState,
+  type ZoneId,
+  createInitialShrineOfferingsState,
+  createInitialWindmillState,
 } from '../sim/state';
 import { getTile } from '../sim/grid';
 import { DAY_START_MINUTE } from '../sim/time';
@@ -115,6 +120,14 @@ export interface GameUIActions {
   closeBulletin: () => void;
   acceptBulletinRequest: (requestId: string) => void;
   completeBulletinRequest: (requestId: string) => void;
+  closeRestorationModal: () => void;
+  completeRestorationStage: (stage: 1 | 2 | 3) => void;
+  offerShrinePillar: (pillar: ShrinePillarId, slotIndex?: number) => void;
+  closeWindmillModal: () => void;
+  depositWindmillWheat: (count?: number) => void;
+  collectWindmill: () => void;
+  openCelebration: () => void;
+  closeCelebration: () => void;
   toggleMute: () => void;
   setMasterVolume: (value: number) => void;
   setMusicVolume: (value: number) => void;
@@ -169,6 +182,11 @@ export interface GameUIState {
   coopHayInTrough: number;
   coopNestEggsCount: number;
   coopChickens: ChickenState[];
+  windmill: WindmillState;
+  shrineOfferings: ShrineOfferingsState;
+  restorationModalStage: 1 | 2 | 3 | 4 | null;
+  windmillModalOpen: boolean;
+  celebrationOpen: boolean;
   discoveredItems: string[];
   bulletinRequests: BulletinRequest[];
   villagerPins: MapVillagerPin[];
@@ -207,6 +225,9 @@ export interface GameUIState {
   setShopModal: (shop: ShopModalKind | null) => void;
   setJournalModal: (open: boolean, tab?: JournalTabKind) => void;
   setChestModal: (target: ChestModalTarget | null) => void;
+  setRestorationModalStage: (stage: 1 | 2 | 3 | 4 | null) => void;
+  setWindmillModalOpen: (open: boolean) => void;
+  setCelebrationOpen: (open: boolean) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
@@ -412,6 +433,11 @@ export function createGameStore() {
     coopHayInTrough: 0,
     coopNestEggsCount: 0,
     coopChickens: [],
+    windmill: createInitialWindmillState(),
+    shrineOfferings: createInitialShrineOfferingsState(),
+    restorationModalStage: null,
+    windmillModalOpen: false,
+    celebrationOpen: false,
     discoveredItems: [],
     bulletinRequests: [],
     villagerPins: [],
@@ -462,6 +488,9 @@ export function createGameStore() {
         journalTab: tab ?? state.journalTab,
       })),
     setChestModal: (chestModal) => set({ chestModal }),
+    setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
+    setWindmillModalOpen: (windmillModalOpen) => set({ windmillModalOpen }),
+    setCelebrationOpen: (celebrationOpen) => set({ celebrationOpen }),
     setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
@@ -552,6 +581,16 @@ export function createGameStore() {
               world.coop.chickens[i]?.pettedToday === c.pettedToday,
           );
         const sameDiscovered = state.discoveredItems.length === world.discoveredItems.length;
+        const sameWindmill =
+          state.windmill.queuedWheat === world.windmill.queuedWheat &&
+          state.windmill.readyFlour === world.windmill.readyFlour &&
+          state.windmill.readyHay === world.windmill.readyHay &&
+          state.windmill.readyAtTotalDay === world.windmill.readyAtTotalDay;
+        const sameOfferings =
+          state.shrineOfferings.artisan === world.shrineOfferings.artisan &&
+          state.shrineOfferings.fish === world.shrineOfferings.fish &&
+          state.shrineOfferings.hearth === world.shrineOfferings.hearth &&
+          state.shrineOfferings.harvest === world.shrineOfferings.harvest;
 
         if (
           state.year === world.calendar.year &&
@@ -583,7 +622,9 @@ export function createGameStore() {
           sameChest &&
           sameUpgrade &&
           sameCoop &&
-          sameDiscovered
+          sameDiscovered &&
+          sameWindmill &&
+          sameOfferings
         ) {
           return state;
         }
@@ -624,6 +665,8 @@ export function createGameStore() {
           coopHayInTrough: world.coop.hayInTrough,
           coopNestEggsCount: nextNestCount,
           coopChickens: world.coop.chickens.map((c) => ({ ...c })),
+          windmill: { ...world.windmill },
+          shrineOfferings: { ...world.shrineOfferings },
           discoveredItems: [...world.discoveredItems],
         };
       }),

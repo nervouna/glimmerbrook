@@ -2379,3 +2379,291 @@ body,
   font-weight: 800;
   color: #4f3222;
 }
+
+.glimmer-tag-active {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #629c44;
+  background-color: #e9f4df;
+  color: #264c30;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.glimmer-restoration-card {
+  width: min(740px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.glimmer-restoration-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.glimmer-restoration-hero,
+.glimmer-restoration-materials-panel,
+.glimmer-windmill-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fff6de;
+  color: #2c221c;
+}
+
+.glimmer-restoration-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.glimmer-restoration-reward-box {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background-color: #efe4cf;
+  border: 1px solid #d2b68a;
+  font-size: 12px;
+  color: #4f3222;
+}
+
+.glimmer-restoration-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.glimmer-shrine-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-shrine-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.glimmer-shrine-pillar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+  color: #2c221c;
+}
+
+.glimmer-shrine-pillar-card.is-lit {
+  border-color: #d8943a;
+  background-color: #fff3cf;
+}
+
+.glimmer-shrine-pillar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.glimmer-shrine-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.glimmer-offer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.glimmer-windmill-card {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.glimmer-windmill-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-windmill-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-windmill-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.glimmer-windmill-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-windmill-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #4f3222;
+  font-weight: 700;
+}
+
+.glimmer-windmill-output-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.glimmer-windmill-output-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #2c221c;
+}
+
+.glimmer-celebration-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(18, 22, 38, 0.34);
+  backdrop-filter: blur(2px);
+}
+
+.glimmer-celebration-card {
+  width: min(820px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+  background: linear-gradient(180deg, rgba(255, 248, 228, 0.96), rgba(244, 229, 200, 0.96));
+}
+
+.glimmer-celebration-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.glimmer-celebration-badge {
+  font-size: 12px;
+}
+
+.glimmer-celebration-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #4f3222;
+}
+
+.glimmer-celebration-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #5f422e;
+}
+
+.glimmer-celebration-villagers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.glimmer-celebration-note-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+}
+
+.glimmer-celebration-portrait-frame {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  border: 2px solid #8a5632;
+  background-color: #efe4cf;
+  overflow: hidden;
+}
+
+.glimmer-celebration-portrait {
+  display: block;
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.glimmer-celebration-note-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.glimmer-celebration-note-meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: #2c221c;
+}
+
+.glimmer-celebration-quote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4f3222;
+}
+
+.glimmer-celebration-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.glimmer-celebration-cta {
+  padding: 10px 22px;
+  font-size: 14px;
+}
