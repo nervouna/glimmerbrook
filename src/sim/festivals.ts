@@ -13,6 +13,15 @@ import { getItemDef, getItemSellPrice } from '../content/items';
 import { NPC_IDS, type NpcScheduleWaypoint } from '../content/npcs';
 import type { SimActionResult, SimEvent } from './events';
 import {
+  type HarvestPlatterCategory,
+  type HarvestPlatterEvaluation,
+  evaluateDerbyChallengeGrade,
+  evaluateLanternRhythmGrade,
+  evaluatePetalCatcherGrade,
+  isHarvestPlatterCategory,
+  scoreHarvestPlatter,
+} from './festivalMinigames';
+import {
   addItemToInventory,
   recordItemDiscovery,
   removeItemFromInventory,
@@ -25,6 +34,15 @@ export const PICNIC_FRIENDSHIP_BONUS = 40;
 export const PICNIC_GOLD_BONUS = 150;
 export const PICNIC_SNACK_ITEM_ID = 'honey_bun';
 export const PICNIC_SNACK_COUNT = 2;
+
+export const PICNIC_MINIGAME_PRIZES: Record<
+  'gold' | 'silver' | 'bronze',
+  { gold: number; friendship: number; snackCount: number }
+> = {
+  gold: { gold: 400, friendship: 65, snackCount: 3 },
+  silver: { gold: 250, friendship: 50, snackCount: 2 },
+  bronze: { gold: 150, friendship: 40, snackCount: 2 },
+};
 
 export const DERBY_GOLD_THRESHOLD = 180;
 export const DERBY_SILVER_THRESHOLD = 90;
@@ -47,10 +65,20 @@ export const LANTERN_GOLD_BONUS = 300;
 export const LANTERN_KEEPSAKE_ITEM_ID = 'starlight_jam';
 export const LANTERN_KEEPSAKE_COUNT = 1;
 
+export const LANTERN_MINIGAME_PRIZES: Record<
+  'gold' | 'silver' | 'bronze',
+  { gold: number; friendship: number }
+> = {
+  gold: { gold: 550, friendship: 75 },
+  silver: { gold: 420, friendship: 65 },
+  bronze: { gold: 300, friendship: 60 },
+};
+
 export interface FestivalEligibleEntry {
   slotIndex: number;
   stack: ItemStack;
   score: number;
+  category?: HarvestPlatterCategory;
 }
 
 export interface FestivalScoreEvaluation {
@@ -64,8 +92,12 @@ export interface FestivalParticipationResult extends SimActionResult {
   festivalId: FestivalId;
   tier?: FestivalPrizeTier;
   score?: number;
+  isNewBest?: boolean;
   submittedItemId?: string;
   submittedQuality?: Quality;
+  submittedItems?: Array<{ itemId: string; quality: Quality }>;
+  platterEvaluation?: HarvestPlatterEvaluation;
+  judgeQuotes?: Record<NpcId, string>;
   wishId?: FestivalWishId;
   goldReward: number;
   friendshipBonus: number;
@@ -205,6 +237,26 @@ export function getEligibleHarvestEntrySlots(
   return entries;
 }
 
+export function getEligibleHarvestPlatterSlots(
+  inventory: ReadonlyArray<ItemStack | null>,
+): FestivalEligibleEntry[] {
+  const entries: FestivalEligibleEntry[] = [];
+  for (let i = 0; i < inventory.length; i += 1) {
+    const stack = inventory[i];
+    if (!stack || stack.count <= 0) continue;
+    const def = getItemDef(stack.itemId);
+    if (!def || !isHarvestPlatterCategory(def.category)) continue;
+    entries.push({
+      slotIndex: i,
+      stack,
+      score: getItemSellPrice(stack.itemId, stack.quality),
+      category: def.category,
+    });
+  }
+  entries.sort((a, b) => b.score - a.score || a.slotIndex - b.slotIndex);
+  return entries;
+}
+
 function awardAllVillagersFriendship(world: WorldState, points: number): void {
   for (const npcId of NPC_IDS) {
     const npc = world.npcs[npcId];
@@ -249,6 +301,19 @@ function markFestivalParticipated(world: WorldState): void {
   if (!world.participatedFestivals.includes(key)) {
     world.participatedFestivals.push(key);
   }
+}
+
+function recordFestivalBestScore(
+  world: WorldState,
+  festivalId: FestivalId,
+  score: number,
+): boolean {
+  const safeScore = Number.isFinite(score) ? Math.max(0, Math.round(score)) : 0;
+  const prev = world.festivalBestScores[festivalId];
+  const isNewBest = prev === undefined || safeScore > prev;
+  world.festivalBestScores[festivalId] =
+    prev === undefined ? safeScore : Math.max(prev, safeScore);
+  return isNewBest;
 }
 
 function validateFestivalAvailability(
@@ -495,6 +560,279 @@ export function releaseWinterWishLantern(
     wishId,
     goldReward: LANTERN_GOLD_BONUS,
     friendshipBonus: LANTERN_FRIENDSHIP_BONUS,
+    rewardItemId: LANTERN_KEEPSAKE_ITEM_ID,
+    rewardItemCount: LANTERN_KEEPSAKE_COUNT,
+    toastKey: 'festivals.lantern_night.completedToast',
+  };
+}
+
+export function completeBlossomPicnicMinigame(
+  world: WorldState,
+  score: number,
+): FestivalParticipationResult {
+  const blockToast = validateFestivalAvailability(world, 'blossom_picnic');
+  if (blockToast) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'blossom_picnic',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: blockToast,
+    };
+  }
+
+  const safeScore = Number.isFinite(score) ? Math.max(0, Math.round(score)) : 0;
+  const tier = evaluatePetalCatcherGrade(safeScore);
+  const prize = PICNIC_MINIGAME_PRIZES[tier];
+
+  const prevStamina = world.player.stamina;
+  world.player.stamina = world.player.maxStamina;
+  const staminaRestored = Math.max(0, world.player.stamina - prevStamina);
+
+  awardAllVillagersFriendship(world, prize.friendship);
+  world.player.gold += prize.gold;
+
+  const events: SimEvent[] = [];
+  grantItemReward(world, PICNIC_SNACK_ITEM_ID, prize.snackCount, events);
+  const isNewBest = recordFestivalBestScore(world, 'blossom_picnic', safeScore);
+  markFestivalParticipated(world);
+  events.push({
+    type: 'FESTIVAL_COMPLETED',
+    season: 'spring',
+    festivalId: 'blossom_picnic',
+    tier,
+    goldEarned: prize.gold,
+  });
+
+  return {
+    changed: true,
+    events,
+    festivalId: 'blossom_picnic',
+    tier,
+    score: safeScore,
+    isNewBest,
+    goldReward: prize.gold,
+    friendshipBonus: prize.friendship,
+    staminaRestored,
+    rewardItemId: PICNIC_SNACK_ITEM_ID,
+    rewardItemCount: prize.snackCount,
+    toastKey: 'festivals.blossom_picnic.completedToast',
+  };
+}
+
+export function completeFireflyDerbyMinigame(
+  world: WorldState,
+  totalScore: number,
+): FestivalParticipationResult {
+  const blockToast = validateFestivalAvailability(world, 'firefly_derby');
+  if (blockToast) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'firefly_derby',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: blockToast,
+    };
+  }
+
+  const safeScore = Number.isFinite(totalScore) ? Math.max(0, Math.round(totalScore)) : 0;
+  const tier = evaluateDerbyChallengeGrade(safeScore);
+  const prize = DERBY_PRIZES[tier];
+
+  world.player.gold += prize.gold;
+  awardAllVillagersFriendship(world, prize.friendship);
+  const isNewBest = recordFestivalBestScore(world, 'firefly_derby', safeScore);
+  markFestivalParticipated(world);
+
+  return {
+    changed: true,
+    events: [
+      {
+        type: 'FESTIVAL_COMPLETED',
+        season: 'summer',
+        festivalId: 'firefly_derby',
+        tier,
+        goldEarned: prize.gold,
+      },
+    ],
+    festivalId: 'firefly_derby',
+    tier,
+    score: safeScore,
+    isNewBest,
+    goldReward: prize.gold,
+    friendshipBonus: prize.friendship,
+    toastKey: 'festivals.firefly_derby.completedToast',
+  };
+}
+
+export function submitHarvestTastingPlatter(
+  world: WorldState,
+  slotIndices: readonly number[],
+): FestivalParticipationResult {
+  const blockToast = validateFestivalAvailability(world, 'harvest_tasting');
+  if (blockToast) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'harvest_tasting',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: blockToast,
+    };
+  }
+
+  if (!Array.isArray(slotIndices) || slotIndices.length === 0 || slotIndices.length > 3) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'harvest_tasting',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: 'festivals.invalidHarvestEntry',
+    };
+  }
+
+  const seenSlots = new Set<number>();
+  const platterItems: Array<{ itemId: string; quality: Quality }> = [];
+  for (const slotIndex of slotIndices) {
+    if (
+      !Number.isInteger(slotIndex) ||
+      slotIndex < 0 ||
+      slotIndex >= world.player.inventory.length ||
+      seenSlots.has(slotIndex)
+    ) {
+      return {
+        changed: false,
+        events: [],
+        festivalId: 'harvest_tasting',
+        goldReward: 0,
+        friendshipBonus: 0,
+        toastKey: 'festivals.invalidHarvestEntry',
+      };
+    }
+    const stack = world.player.inventory[slotIndex];
+    const def = stack ? getItemDef(stack.itemId) : undefined;
+    if (!stack || stack.count <= 0 || !def || !isHarvestPlatterCategory(def.category)) {
+      return {
+        changed: false,
+        events: [],
+        festivalId: 'harvest_tasting',
+        goldReward: 0,
+        friendshipBonus: 0,
+        toastKey: 'festivals.invalidHarvestEntry',
+      };
+    }
+    seenSlots.add(slotIndex);
+    platterItems.push({ itemId: stack.itemId, quality: stack.quality });
+  }
+
+  for (const slotIndex of seenSlots) {
+    const removed = removeItemFromInventory(world.player.inventory, slotIndex, 1);
+    if (!removed.changed || !removed.removed) {
+      return {
+        changed: false,
+        events: [],
+        festivalId: 'harvest_tasting',
+        goldReward: 0,
+        friendshipBonus: 0,
+        toastKey: 'festivals.invalidHarvestEntry',
+      };
+    }
+  }
+
+  const platterEval = scoreHarvestPlatter(platterItems);
+  const prize = HARVEST_PRIZES[platterEval.tier];
+
+  world.player.gold += prize.gold;
+  awardAllVillagersFriendship(world, prize.friendship);
+  const isNewBest = recordFestivalBestScore(world, 'harvest_tasting', platterEval.score);
+  markFestivalParticipated(world);
+
+  return {
+    changed: true,
+    events: [
+      {
+        type: 'FESTIVAL_COMPLETED',
+        season: 'autumn',
+        festivalId: 'harvest_tasting',
+        tier: platterEval.tier,
+        goldEarned: prize.gold,
+      },
+    ],
+    festivalId: 'harvest_tasting',
+    tier: platterEval.tier,
+    score: platterEval.score,
+    isNewBest,
+    submittedItemId: platterItems[0]?.itemId,
+    submittedQuality: platterItems[0]?.quality,
+    submittedItems: platterItems,
+    platterEvaluation: platterEval,
+    judgeQuotes: platterEval.quotes,
+    goldReward: prize.gold,
+    friendshipBonus: prize.friendship,
+    toastKey: 'festivals.harvest_tasting.completedToast',
+  };
+}
+
+export function completeLanternNightMinigame(
+  world: WorldState,
+  wishId: FestivalWishId,
+  harmonyScore: number,
+): FestivalParticipationResult {
+  const blockToast = validateFestivalAvailability(world, 'lantern_night');
+  if (blockToast) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'lantern_night',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: blockToast,
+    };
+  }
+
+  if (!FESTIVAL_WISH_IDS.includes(wishId)) {
+    return {
+      changed: false,
+      events: [],
+      festivalId: 'lantern_night',
+      goldReward: 0,
+      friendshipBonus: 0,
+      toastKey: 'festivals.notActiveNow',
+    };
+  }
+
+  const safeScore = Number.isFinite(harmonyScore) ? Math.max(0, Math.round(harmonyScore)) : 0;
+  const tier = evaluateLanternRhythmGrade(safeScore);
+  const prize = LANTERN_MINIGAME_PRIZES[tier];
+
+  awardAllVillagersFriendship(world, prize.friendship);
+  world.player.gold += prize.gold;
+
+  const events: SimEvent[] = [];
+  grantItemReward(world, LANTERN_KEEPSAKE_ITEM_ID, LANTERN_KEEPSAKE_COUNT, events);
+  const isNewBest = recordFestivalBestScore(world, 'lantern_night', safeScore);
+  markFestivalParticipated(world);
+  events.push({
+    type: 'FESTIVAL_COMPLETED',
+    season: 'winter',
+    festivalId: 'lantern_night',
+    tier,
+    goldEarned: prize.gold,
+  });
+
+  return {
+    changed: true,
+    events,
+    festivalId: 'lantern_night',
+    tier,
+    score: safeScore,
+    isNewBest,
+    wishId,
+    goldReward: prize.gold,
+    friendshipBonus: prize.friendship,
     rewardItemId: LANTERN_KEEPSAKE_ITEM_ID,
     rewardItemCount: LANTERN_KEEPSAKE_COUNT,
     toastKey: 'festivals.lantern_night.completedToast',

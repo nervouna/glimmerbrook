@@ -272,6 +272,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     windmill: createInitialWindmillState(),
     shrineOfferings: createInitialShrineOfferingsState(),
     participatedFestivals: [],
+    festivalBestScores: {},
     seenHeartEvents: [],
     unlockedRecipes: [],
     cookedRecipes: [],

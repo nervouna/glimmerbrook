@@ -334,6 +334,7 @@ export interface WorldState {
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
   participatedFestivals: string[];
+  festivalBestScores: Record<string, number>;
   seenHeartEvents: string[];
   unlockedRecipes: string[];
   cookedRecipes: string[];

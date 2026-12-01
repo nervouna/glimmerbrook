@@ -416,6 +416,7 @@ export interface ParsedQAQuery {
   locale?: Locale;
   telemetry?: boolean;
   paused?: boolean;
+  festivalModal?: boolean;
 }
 
 const VALID_SEASONS = new Set<Season>(['spring', 'summer', 'autumn', 'winter']);
@@ -518,6 +519,11 @@ export function parseQAQueryParams(search: string): ParsedQAQuery {
     result.paused = false;
   } else if (pauseRaw === '1' || pauseRaw === 'true') {
     result.paused = true;
+  }
+
+  const festivalRaw = params.get('festival');
+  if (festivalRaw === '1' || festivalRaw === 'true') {
+    result.festivalModal = true;
   }
 
   return result;

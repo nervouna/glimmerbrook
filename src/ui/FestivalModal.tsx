@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import {
-  FESTIVAL_WISH_IDS,
   type FestivalDefinition,
   type FestivalWishId,
   getFestivalForSeason,
 } from '../content/festivals';
 import { getItemDef } from '../content/items';
 import { NPC_IDS, NPCS } from '../content/npcs';
-import { useGameStore } from '../game/store';
+import { type FestivalAudioCue, useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import {
   type FestivalParticipationResult,
   type FestivalScoreEvaluation,
   getEligibleFishEntrySlots,
-  getEligibleHarvestEntrySlots,
   getFestivalParticipationKey,
   scoreDerbyFish,
-  scoreHarvestEntry,
 } from '../sim/festivals';
 import type { ItemStack } from '../sim/state';
+import {
+  DerbyReelOffGame,
+  HarvestPlatterGame,
+  LanternRhythmGame,
+  PetalCatcherGame,
+} from './FestivalMiniGames';
 import { ItemIcon } from './ItemIcon';
 
 export interface FestivalModalProps {
@@ -31,11 +34,17 @@ export interface FestivalModalProps {
   maxStamina: number;
   inventory: ReadonlyArray<ItemStack | null>;
   alreadyParticipated: boolean;
+  bestScore?: number;
   result: FestivalParticipationResult | null;
   onParticipatePicnic: () => void;
   onSubmitFish: (slotIndex: number) => void;
   onSubmitHarvest: (slotIndex: number) => void;
   onReleaseLantern: (wishId: FestivalWishId) => void;
+  onCompletePicnicMinigame?: (score: number) => void;
+  onCompleteDerbyMinigame?: (totalScore: number) => void;
+  onSubmitHarvestPlatter?: (slotIndices: number[]) => void;
+  onCompleteLanternMinigame?: (wishId: FestivalWishId, harmonyScore: number) => void;
+  onPlayCue?: (cue: FestivalAudioCue) => void;
   onClose: () => void;
 }
 
@@ -49,14 +58,21 @@ export function FestivalModal({
   maxStamina,
   inventory,
   alreadyParticipated,
+  bestScore,
   result,
   onParticipatePicnic,
   onSubmitFish,
   onSubmitHarvest,
   onReleaseLantern,
+  onCompletePicnicMinigame,
+  onCompleteDerbyMinigame,
+  onSubmitHarvestPlatter,
+  onCompleteLanternMinigame,
+  onPlayCue,
   onClose,
 }: FestivalModalProps) {
   const [selectedWish, setSelectedWish] = useState<FestivalWishId>('abundant_harvest');
+  const [derbyMode, setDerbyMode] = useState<'minigame' | 'fish'>('minigame');
 
   if (!open) {
     return null;
@@ -66,29 +82,13 @@ export function FestivalModal({
   const hostName = translateKey(locale, hostDef.nameKey);
   const seasonLabel = translateKey(locale, `seasons.${festival.season}`);
   const venueLabel = translateKey(locale, `zones.${festival.venue}`);
+  const fishEntries = festival.id === 'firefly_derby' ? getEligibleFishEntrySlots(inventory) : [];
+  const minigameSeed = year * 4099 + festival.season.length * 131 + 1024;
 
-  const submissionConfig =
-    festival.id === 'firefly_derby'
-      ? {
-          entries: getEligibleFishEntrySlots(inventory),
-          emptyHintKey: 'festivals.noFishHint' as const,
-          scoreFn: scoreDerbyFish,
-          onSubmit: onSubmitFish,
-        }
-      : festival.id === 'harvest_tasting'
-        ? {
-            entries: getEligibleHarvestEntrySlots(inventory),
-            emptyHintKey: 'festivals.noHarvestHint' as const,
-            scoreFn: scoreHarvestEntry,
-            onSubmit: onSubmitHarvest,
-          }
-        : null;
-
-  const renderEntryRow = (
+  const renderFishEntryRow = (
     slotIndex: number,
     stack: ItemStack,
     scored: FestivalScoreEvaluation,
-    onSubmit: (slot: number) => void,
   ) => {
     const def = getItemDef(stack.itemId);
     return (
@@ -117,7 +117,7 @@ export function FestivalModal({
           data-testid={`festival-submit-slot-${slotIndex}`}
           onClick={(e) => {
             e.currentTarget.blur();
-            onSubmit(slotIndex);
+            onSubmitFish(slotIndex);
           }}
         >
           {t(locale, 'festivals.submitBtn')}
@@ -148,13 +148,50 @@ export function FestivalModal({
               {translateKey(locale, 'festivals.scoreLabel', { score: res.score })}
             </span>
           )}
-          {submittedDef && (
-            <span className="glimmer-festival-submitted-item">
-              <ItemIcon itemId={submittedDef.id} size={18} quality={res.submittedQuality ?? 0} />
-              <span>{translateKey(locale, submittedDef.nameKey)}</span>
-            </span>
+          {res.isNewBest && (
+            <span className="glimmer-tag-gold">{t(locale, 'festivals.newBestBadge')}</span>
+          )}
+          {res.submittedItems && res.submittedItems.length > 0 ? (
+            res.submittedItems.map((item, idx) => {
+              const def = getItemDef(item.itemId);
+              return (
+                <span key={`${idx}_${item.itemId}`} className="glimmer-festival-submitted-item">
+                  <ItemIcon itemId={item.itemId} size={18} quality={item.quality} />
+                  <span>
+                    {def ? translateKey(locale, def.nameKey) : item.itemId}
+                    {item.quality === 1 ? ' ★' : ''}
+                  </span>
+                </span>
+              );
+            })
+          ) : (
+            submittedDef && (
+              <span className="glimmer-festival-submitted-item">
+                <ItemIcon itemId={submittedDef.id} size={18} quality={res.submittedQuality ?? 0} />
+                <span>{translateKey(locale, submittedDef.nameKey)}</span>
+              </span>
+            )
           )}
         </div>
+
+        {res.platterEvaluation && (res.platterEvaluation.diversityBonus > 0 || res.platterEvaluation.starBonus > 0) && (
+          <div className="glimmer-festival-reward-row">
+            {res.platterEvaluation.diversityBonus > 0 && (
+              <span className="glimmer-tag-gold">
+                {translateKey(locale, 'festivals.diversityBonusLabel', {
+                  bonus: res.platterEvaluation.diversityBonus,
+                })}
+              </span>
+            )}
+            {res.platterEvaluation.starBonus > 0 && (
+              <span className="glimmer-tag-active">
+                {translateKey(locale, 'festivals.starBonusLabel', {
+                  bonus: res.platterEvaluation.starBonus,
+                })}
+              </span>
+            )}
+          </div>
+        )}
 
         {res.wishId && (
           <p className="glimmer-festival-wish-blessing">
@@ -187,6 +224,35 @@ export function FestivalModal({
             </span>
           )}
         </div>
+
+        {res.judgeQuotes && (
+          <div className="glimmer-festival-judge-quotes" data-testid="festival-judge-quotes">
+            <strong>{t(locale, 'festivals.judgeVerdictsTitle')}</strong>
+            <div className="glimmer-festival-quotes-grid">
+              {NPC_IDS.map((npcId) => {
+                const quoteKey = res.judgeQuotes?.[npcId];
+                if (!quoteKey) return null;
+                const npcDef = NPCS[npcId];
+                const npcName = translateKey(locale, npcDef.nameKey);
+                return (
+                  <div key={npcId} className="glimmer-festival-quote-item">
+                    <img
+                      src={npcDef.portraits.happy}
+                      alt={npcName}
+                      width={28}
+                      height={28}
+                      className="glimmer-festival-quote-portrait"
+                    />
+                    <div className="glimmer-festival-quote-copy">
+                      <strong>{npcName}</strong>
+                      <span>{translateKey(locale, quoteKey)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -215,6 +281,11 @@ export function FestivalModal({
                 {translateKey(locale, 'festivals.yearDayLabel', { year, season: seasonLabel })}
               </span>
               <span className="glimmer-tag-neutral">{venueLabel}</span>
+              {typeof bestScore === 'number' && bestScore > 0 && (
+                <span className="glimmer-tag-gold" data-testid="festival-best-score">
+                  {translateKey(locale, 'festivals.bestScoreBadge', { score: bestScore })}
+                </span>
+              )}
             </div>
           </div>
 
@@ -323,76 +394,102 @@ export function FestivalModal({
               </p>
 
               {festival.id === 'blossom_picnic' && (
-                <div className="glimmer-festival-actions-row">
-                  <button
-                    type="button"
-                    className="glimmer-primary-btn"
-                    data-testid="festival-picnic-btn"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
+                <PetalCatcherGame
+                  locale={locale}
+                  seed={minigameSeed}
+                  onPlayCue={onPlayCue}
+                  onComplete={(score) => {
+                    if (onCompletePicnicMinigame) {
+                      onCompletePicnicMinigame(score);
+                    } else {
                       onParticipatePicnic();
-                    }}
-                  >
-                    {t(locale, 'festivals.blossom_picnic.actionBtn')}
-                  </button>
-                </div>
+                    }
+                  }}
+                />
               )}
 
-              {submissionConfig && (
-                <div className="glimmer-festival-entry-list">
-                  {submissionConfig.entries.length === 0 ? (
-                    <p className="glimmer-shop-item-sub" data-testid="festival-empty-entries">
-                      {t(locale, submissionConfig.emptyHintKey)}
-                    </p>
+              {festival.id === 'firefly_derby' && (
+                <div className="glimmer-festival-derby-wrap">
+                  <div className="glimmer-shop-tabs">
+                    <button
+                      type="button"
+                      className={`glimmer-shop-tab${derbyMode === 'minigame' ? ' is-active' : ''}`}
+                      data-testid="derby-mode-minigame"
+                      onClick={() => setDerbyMode('minigame')}
+                    >
+                      {t(locale, 'festivals.minigames.derbyTabLive')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`glimmer-shop-tab${derbyMode === 'fish' ? ' is-active' : ''}`}
+                      data-testid="derby-mode-fish"
+                      onClick={() => setDerbyMode('fish')}
+                    >
+                      {t(locale, 'festivals.minigames.derbyTabFish')}
+                    </button>
+                  </div>
+
+                  {derbyMode === 'minigame' ? (
+                    <DerbyReelOffGame
+                      locale={locale}
+                      seed={minigameSeed}
+                      onPlayCue={onPlayCue}
+                      onComplete={(totalScore) => {
+                        if (onCompleteDerbyMinigame) {
+                          onCompleteDerbyMinigame(totalScore);
+                        } else if (fishEntries[0]) {
+                          onSubmitFish(fishEntries[0].slotIndex);
+                        }
+                      }}
+                    />
                   ) : (
-                    submissionConfig.entries.map(({ slotIndex, stack }) =>
-                      renderEntryRow(
-                        slotIndex,
-                        stack,
-                        submissionConfig.scoreFn(stack.itemId, stack.quality),
-                        submissionConfig.onSubmit,
-                      ),
-                    )
+                    <div className="glimmer-festival-entry-list">
+                      {fishEntries.length === 0 ? (
+                        <p className="glimmer-shop-item-sub" data-testid="festival-empty-entries">
+                          {t(locale, 'festivals.noFishHint')}
+                        </p>
+                      ) : (
+                        fishEntries.map(({ slotIndex, stack }) =>
+                          renderFishEntryRow(
+                            slotIndex,
+                            stack,
+                            scoreDerbyFish(stack.itemId, stack.quality),
+                          ),
+                        )
+                      )}
+                    </div>
                   )}
                 </div>
               )}
 
+              {festival.id === 'harvest_tasting' && (
+                <HarvestPlatterGame
+                  locale={locale}
+                  inventory={inventory}
+                  onSubmitPlatter={(slotIndices) => {
+                    if (onSubmitHarvestPlatter) {
+                      onSubmitHarvestPlatter(slotIndices);
+                    } else if (slotIndices[0] !== undefined) {
+                      onSubmitHarvest(slotIndices[0]);
+                    }
+                  }}
+                />
+              )}
+
               {festival.id === 'lantern_night' && (
-                <div className="glimmer-festival-wish-section">
-                  <div className="glimmer-festival-wish-grid">
-                    {FESTIVAL_WISH_IDS.map((wishId) => {
-                      const active = selectedWish === wishId;
-                      return (
-                        <button
-                          key={wishId}
-                          type="button"
-                          aria-pressed={active}
-                          className={`glimmer-festival-wish-card${active ? ' is-selected' : ''}`}
-                          data-testid={`festival-wish-${wishId}`}
-                          onClick={() => setSelectedWish(wishId)}
-                        >
-                          <strong>{translateKey(locale, `festivals.wishes.${wishId}.title`)}</strong>
-                          <span className="glimmer-shop-item-sub">
-                            {translateKey(locale, `festivals.wishes.${wishId}.desc`)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="glimmer-festival-actions-row">
-                    <button
-                      type="button"
-                      className="glimmer-primary-btn"
-                      data-testid="festival-release-lantern-btn"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        onReleaseLantern(selectedWish);
-                      }}
-                    >
-                      {t(locale, 'festivals.lantern_night.actionBtn')}
-                    </button>
-                  </div>
-                </div>
+                <LanternRhythmGame
+                  locale={locale}
+                  selectedWish={selectedWish}
+                  onSelectWish={setSelectedWish}
+                  onPlayCue={onPlayCue}
+                  onComplete={(wishId, harmonyScore) => {
+                    if (onCompleteLanternMinigame) {
+                      onCompleteLanternMinigame(wishId, harmonyScore);
+                    } else {
+                      onReleaseLantern(wishId);
+                    }
+                  }}
+                />
               )}
             </section>
           )}
@@ -413,6 +510,7 @@ export function ConnectedFestivalModal() {
   const maxStamina = useGameStore((s) => s.maxStamina);
   const inventory = useGameStore((s) => s.inventory);
   const participatedFestivals = useGameStore((s) => s.participatedFestivals);
+  const festivalBestScores = useGameStore((s) => s.festivalBestScores);
   const actions = useGameStore((s) => s.actions);
 
   if (!open) {
@@ -435,11 +533,19 @@ export function ConnectedFestivalModal() {
       maxStamina={maxStamina}
       inventory={inventory}
       alreadyParticipated={alreadyParticipated}
+      bestScore={festivalBestScores[festival.id]}
       result={result}
       onParticipatePicnic={() => actions?.participateFestivalPicnic()}
       onSubmitFish={(slotIndex) => actions?.submitFestivalDerbyFish(slotIndex)}
       onSubmitHarvest={(slotIndex) => actions?.submitFestivalHarvestEntry(slotIndex)}
       onReleaseLantern={(wishId) => actions?.releaseFestivalWishLantern(wishId)}
+      onCompletePicnicMinigame={(score) => actions?.completeFestivalPicnicMinigame(score)}
+      onCompleteDerbyMinigame={(totalScore) => actions?.completeFestivalDerbyMinigame(totalScore)}
+      onSubmitHarvestPlatter={(slotIndices) => actions?.submitFestivalHarvestPlatter(slotIndices)}
+      onCompleteLanternMinigame={(wishId, harmonyScore) =>
+        actions?.completeFestivalLanternMinigame(wishId, harmonyScore)
+      }
+      onPlayCue={(cue) => actions?.playFestivalAudioCue(cue)}
       onClose={() => actions?.closeFestivalModal()}
     />
   );

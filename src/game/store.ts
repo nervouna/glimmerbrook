@@ -107,6 +107,12 @@ export interface FishingOverlaySnapshot {
 export type ShopModalKind = 'mina' | 'bram';
 export type JournalTabKind = 'inventory' | 'crafting' | 'almanac' | 'restoration' | 'villagers';
 
+export type FestivalAudioCue =
+  | { kind: 'petal_catch'; itemKind: 'pink_petal' | 'golden_blossom' | 'twig' }
+  | { kind: 'derby_cast'; caught: boolean }
+  | { kind: 'judge_verdict'; tier: 'gold' | 'silver' | 'bronze' }
+  | { kind: 'lantern_release'; rating: 'perfect' | 'warm' | 'gentle' };
+
 export interface ChestModalTarget {
   zone: ZoneId;
   x: number;
@@ -169,6 +175,11 @@ export interface GameUIActions {
   submitFestivalDerbyFish: (slotIndex: number) => void;
   submitFestivalHarvestEntry: (slotIndex: number) => void;
   releaseFestivalWishLantern: (wishId: FestivalWishId) => void;
+  completeFestivalPicnicMinigame: (score: number) => void;
+  completeFestivalDerbyMinigame: (totalScore: number) => void;
+  submitFestivalHarvestPlatter: (slotIndices: readonly number[]) => void;
+  completeFestivalLanternMinigame: (wishId: FestivalWishId, harmonyScore: number) => void;
+  playFestivalAudioCue: (cue: FestivalAudioCue) => void;
   toggleMute: () => void;
   setMasterVolume: (value: number) => void;
   setMusicVolume: (value: number) => void;
@@ -253,6 +264,7 @@ export interface GameUIState {
   kitchenModalOpen: boolean;
   celebrationOpen: boolean;
   participatedFestivals: string[];
+  festivalBestScores: Record<string, number>;
   festivalModalOpen: boolean;
   festivalResult: FestivalParticipationResult | null;
   discoveredItems: string[];
@@ -458,6 +470,19 @@ function areStringArraysEqual(a: readonly string[], b: readonly string[]): boole
   return true;
 }
 
+function areNumberRecordsEqual(
+  a: Readonly<Record<string, number>>,
+  b: Readonly<Record<string, number>>,
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 function areActiveBuffsEqual(a: readonly ActiveBuff[], b: readonly ActiveBuff[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
@@ -608,6 +633,7 @@ export function createGameStore() {
     kitchenModalOpen: false,
     celebrationOpen: false,
     participatedFestivals: [],
+    festivalBestScores: {},
     festivalModalOpen: false,
     festivalResult: null,
     discoveredItems: [],
@@ -786,6 +812,10 @@ export function createGameStore() {
           state.discoveredStarItems.length === world.discoveredStarItems.length;
         const sameFestivals =
           state.participatedFestivals.length === world.participatedFestivals.length;
+        const sameFestivalBestScores = areNumberRecordsEqual(
+          state.festivalBestScores,
+          world.festivalBestScores,
+        );
         const sameWindmill =
           state.windmill.queuedWheat === world.windmill.queuedWheat &&
           state.windmill.readyFlour === world.windmill.readyFlour &&
@@ -845,6 +875,7 @@ export function createGameStore() {
           sameCoop &&
           sameDiscovered &&
           sameFestivals &&
+          sameFestivalBestScores &&
           sameWindmill &&
           sameOfferings &&
           sameSeenHeartEvents &&
@@ -896,6 +927,7 @@ export function createGameStore() {
           windmill: { ...world.windmill },
           shrineOfferings: { ...world.shrineOfferings },
           participatedFestivals: [...world.participatedFestivals],
+          festivalBestScores: { ...world.festivalBestScores },
           discoveredItems: [...world.discoveredItems],
           discoveredStarItems: [...world.discoveredStarItems],
           seenHeartEvents: [...world.seenHeartEvents],

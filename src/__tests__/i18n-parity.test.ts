@@ -121,4 +121,16 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].kitchen.buffs.blessing.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M9-C playable festival mini-game keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].festivals.bestScoreBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.newBestBadge.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.minigames.petalStartBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.minigames.derbyStartBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.minigames.platterSubmitBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.minigames.lanternStartBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].festivals.harvest_tasting.quotes.mina.synergy.trim().length).toBeGreaterThan(0);
+    }
+  });
 });
