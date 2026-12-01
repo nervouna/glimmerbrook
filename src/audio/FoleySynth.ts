@@ -8,6 +8,30 @@ export type FootstepSurface = 'grass' | 'dirt' | 'stone' | 'wood' | 'snow';
 
 const PICKUP_COMBO_RESET_SEC = 1.25;
 
+function deterministicBipolar(stepSeq: number): number {
+  let x = (Math.trunc(Number.isFinite(stepSeq) ? stepSeq : 0) ^ 0x9e3779b9) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+  x = (x ^ (x >>> 16)) >>> 0;
+  return (x / 0xffffffff) * 2 - 1;
+}
+
+export function computeHumanizedPitch(baseFreq: number, stepSeq: number): number {
+  if (!Number.isFinite(baseFreq) || baseFreq <= 0) {
+    return 0;
+  }
+  const offset = deterministicBipolar(stepSeq) * 0.03;
+  return baseFreq * (1 + offset);
+}
+
+export function computeHumanizedGain(baseGain: number, stepSeq: number): number {
+  if (!Number.isFinite(baseGain) || baseGain <= 0) {
+    return 0;
+  }
+  const offset = deterministicBipolar(stepSeq * 31 + 17) * 0.05;
+  return baseGain * (1 + offset);
+}
+
 export function resolveFootstepSurface(ground: TileGround, isWinter = false): FootstepSurface {
   if (ground === 'bridge' || ground === 'wood') {
     return 'wood';
@@ -30,6 +54,7 @@ export class FoleySynth {
   private pickupComboIndex = 0;
   private lastPickupTimeSec = -100;
   private stepCount = 0;
+  private actionSeq = 0;
   private lastPlayedSound: string | null = null;
 
   constructor(engine: AudioEngine) {
@@ -210,11 +235,11 @@ export class FoleySynth {
           break;
 
         case 'CAVERN_LADDER_FOUND':
-          this.playStarSparkle();
+          this.playCrystalChime();
           break;
 
         case 'GEODE_CRACKED':
-          this.playRockShatter('geode_node');
+          this.playCrystalChime();
           break;
 
         default:
@@ -235,23 +260,25 @@ export class FoleySynth {
     }
 
     const now = ctx.currentTime;
-    const jitter = this.stepCount % 2 === 0 ? 1.04 : 0.95;
+    const seq = this.stepCount;
+    const p = (freq: number) => computeHumanizedPitch(freq, seq);
+    const g = (gain: number) => computeHumanizedGain(gain, seq);
 
     if (surface === 'grass') {
-      this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', 1750 * jitter, 1.3, 0.085);
-      this.triggerTone(ctx, dest, now, 0.05, 'sine', 112 * jitter, 68, 0.06);
+      this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', p(1750), 1.3, g(0.085));
+      this.triggerTone(ctx, dest, now, 0.05, 'sine', p(112), p(68), g(0.06));
     } else if (surface === 'dirt') {
-      this.triggerTone(ctx, dest, now, 0.065, 'sine', 145 * jitter, 66, 0.12);
-      this.triggerNoiseBurst(ctx, dest, now, 0.05, 'lowpass', 620 * jitter, 0.9, 0.07);
+      this.triggerTone(ctx, dest, now, 0.065, 'sine', p(145), p(66), g(0.12));
+      this.triggerNoiseBurst(ctx, dest, now, 0.05, 'lowpass', p(620), 0.9, g(0.07));
     } else if (surface === 'stone') {
-      this.triggerTone(ctx, dest, now, 0.045, 'triangle', 860 * jitter, 380, 0.1);
-      this.triggerNoiseBurst(ctx, dest, now, 0.025, 'highpass', 1900, 1.1, 0.055);
+      this.triggerTone(ctx, dest, now, 0.045, 'triangle', p(860), p(380), g(0.1));
+      this.triggerNoiseBurst(ctx, dest, now, 0.025, 'highpass', p(1900), 1.1, g(0.055));
     } else if (surface === 'wood') {
-      this.triggerTone(ctx, dest, now, 0.075, 'triangle', 235 * jitter, 118, 0.13);
-      this.triggerTone(ctx, dest, now, 0.04, 'sine', 420 * jitter, 240, 0.06);
+      this.triggerTone(ctx, dest, now, 0.075, 'triangle', p(235), p(118), g(0.13));
+      this.triggerTone(ctx, dest, now, 0.04, 'sine', p(420), p(240), g(0.06));
     } else {
-      this.triggerNoiseBurst(ctx, dest, now, 0.095, 'bandpass', 2450 * jitter, 1.6, 0.11);
-      this.triggerTone(ctx, dest, now, 0.05, 'sine', 96 * jitter, 58, 0.05);
+      this.triggerNoiseBurst(ctx, dest, now, 0.095, 'bandpass', p(2450), 1.6, g(0.11));
+      this.triggerTone(ctx, dest, now, 0.05, 'sine', p(96), p(58), g(0.05));
     }
 
     return surface;
@@ -259,28 +286,36 @@ export class FoleySynth {
 
   playHoe(): void {
     this.lastPlayedSound = 'hoe';
+    this.actionSeq += 1;
     const ctx = this.engine.getContext();
     const dest = this.engine.getSfxInput();
     if (!ctx || !dest) {
       return;
     }
     const now = ctx.currentTime;
-    this.triggerTone(ctx, dest, now, 0.1, 'sine', 175, 68, 0.18);
-    this.triggerNoiseBurst(ctx, dest, now, 0.11, 'bandpass', 740, 1.4, 0.16);
-    this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.06, 'highpass', 1850, 0.8, 0.06);
+    const seq = this.actionSeq;
+    const p = (freq: number) => computeHumanizedPitch(freq, seq);
+    const g = (gain: number) => computeHumanizedGain(gain, seq);
+    this.triggerTone(ctx, dest, now, 0.1, 'sine', p(175), p(68), g(0.18));
+    this.triggerNoiseBurst(ctx, dest, now, 0.11, 'bandpass', p(740), 1.4, g(0.16));
+    this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.06, 'highpass', p(1850), 0.8, g(0.06));
   }
 
   playWaterSplash(): void {
     this.lastPlayedSound = 'water_splash';
+    this.actionSeq += 1;
     const ctx = this.engine.getContext();
     const dest = this.engine.getSfxInput();
     if (!ctx || !dest) {
       return;
     }
     const now = ctx.currentTime;
-    this.triggerNoiseBurst(ctx, dest, now, 0.19, 'bandpass', 1350, 1.1, 0.16);
-    this.triggerTone(ctx, dest, now + 0.02, 0.075, 'sine', 640, 1080, 0.07);
-    this.triggerTone(ctx, dest, now + 0.065, 0.07, 'sine', 880, 1360, 0.055);
+    const seq = this.actionSeq;
+    const p = (freq: number) => computeHumanizedPitch(freq, seq);
+    const g = (gain: number) => computeHumanizedGain(gain, seq);
+    this.triggerNoiseBurst(ctx, dest, now, 0.19, 'bandpass', p(1350), 1.1, g(0.16));
+    this.triggerTone(ctx, dest, now + 0.02, 0.075, 'sine', p(640), p(1080), g(0.07));
+    this.triggerTone(ctx, dest, now + 0.065, 0.07, 'sine', p(880), p(1360), g(0.055));
   }
 
   playWaterRefill(): void {
@@ -298,6 +333,7 @@ export class FoleySynth {
 
   playAxeHit(remainingHp = 3): void {
     this.lastPlayedSound = 'axe_hit';
+    this.actionSeq += 1;
     const ctx = this.engine.getContext();
     const dest = this.engine.getSfxInput();
     if (!ctx || !dest) {
@@ -306,10 +342,13 @@ export class FoleySynth {
     const now = ctx.currentTime;
     const clampedHp = Math.max(0, Math.min(4, remainingHp));
     const stepMult = 1 + (3 - Math.min(3, clampedHp)) * 0.11;
+    const seq = this.actionSeq;
+    const p = (freq: number) => computeHumanizedPitch(freq, seq);
+    const g = (gain: number) => computeHumanizedGain(gain, seq);
 
-    this.triggerTone(ctx, dest, now, 0.11, 'triangle', 225 * stepMult, 92 * stepMult, 0.22);
-    this.triggerTone(ctx, dest, now, 0.06, 'sine', 410 * stepMult, 190 * stepMult, 0.11);
-    this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', 1420 * stepMult, 1.8, 0.15);
+    this.triggerTone(ctx, dest, now, 0.11, 'triangle', p(225 * stepMult), p(92 * stepMult), g(0.22));
+    this.triggerTone(ctx, dest, now, 0.06, 'sine', p(410 * stepMult), p(190 * stepMult), g(0.11));
+    this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', p(1420 * stepMult), 1.8, g(0.15));
   }
 
   playTreeFell(): void {
@@ -328,13 +367,14 @@ export class FoleySynth {
 
   playPickaxeHit(kind?: RockKind): void {
     this.lastPlayedSound = 'pickaxe_hit';
+    this.actionSeq += 1;
     const ctx = this.engine.getContext();
     const dest = this.engine.getSfxInput();
     if (!ctx || !dest) {
       return;
     }
     const now = ctx.currentTime;
-    const baseFreq =
+    const rawFreq =
       kind === 'glimmer_crystal_ore'
         ? 2240
         : kind === 'geode_node'
@@ -344,9 +384,12 @@ export class FoleySynth {
             : kind === 'copper_ore'
               ? 1840
               : 1680;
-    this.triggerTone(ctx, dest, now, 0.16, 'sine', baseFreq, baseFreq * 0.97, 0.13);
-    this.triggerTone(ctx, dest, now, 0.12, 'triangle', baseFreq * 1.49, baseFreq * 1.46, 0.075);
-    this.triggerNoiseBurst(ctx, dest, now, 0.045, 'highpass', 2400, 1.2, 0.1);
+    const seq = this.actionSeq;
+    const baseFreq = computeHumanizedPitch(rawFreq, seq);
+    const g = (gain: number) => computeHumanizedGain(gain, seq);
+    this.triggerTone(ctx, dest, now, 0.16, 'sine', baseFreq, baseFreq * 0.97, g(0.13));
+    this.triggerTone(ctx, dest, now, 0.12, 'triangle', baseFreq * 1.49, baseFreq * 1.46, g(0.075));
+    this.triggerNoiseBurst(ctx, dest, now, 0.045, 'highpass', computeHumanizedPitch(2400, seq), 1.2, g(0.1));
     if (kind !== undefined) {
       this.playRockShatter(kind);
     }
@@ -792,6 +835,40 @@ export class FoleySynth {
     this.triggerNoiseBurst(ctx, dest, now, 0.085, 'bandpass', 920, 1.2, 0.11);
     this.triggerTone(ctx, dest, now + 0.02, 0.14, 'sine', 659.25, 880, 0.09);
     this.triggerTone(ctx, dest, now + 0.08, 0.18, 'sine', 987.77, 1318.51, 0.085);
+  }
+
+  playCrystalChime(): void {
+    this.lastPlayedSound = 'crystal_chime';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [1174.66, 1396.91, 1760.0, 2349.32];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      const start = now + i * 0.048;
+      this.triggerTone(ctx, dest, start, 0.24, 'sine', freq, freq * 1.005, 0.095);
+      this.triggerTone(ctx, dest, start, 0.16, 'triangle', freq * 2, freq * 2, 0.03);
+    }
+  }
+
+  playMasteryBell(): void {
+    this.lastPlayedSound = 'mastery_bell';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [698.46, 880.0, 1046.5, 1396.91];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      const start = now + i * 0.065;
+      this.triggerTone(ctx, dest, start, 0.34, 'sine', freq, freq, 0.105);
+      this.triggerTone(ctx, dest, start + 0.01, 0.22, 'triangle', freq * 2, freq * 2, 0.035);
+    }
   }
 
   private triggerTone(

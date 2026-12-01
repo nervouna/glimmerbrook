@@ -327,8 +327,17 @@ describe('Karplus-Strong & pink-noise synthesis helpers', () => {
 });
 
 describe('SEASONAL_THEMES & computeAdaptiveMixState', () => {
-  it('defines distinct tempos, keys, and valid non-empty chord/pluck/melody/bass steps across all 4 seasons + festival', () => {
-    const expectedThemes: ThemeId[] = ['spring', 'summer', 'autumn', 'winter', 'festival'];
+  it('defines distinct tempos, keys, and valid non-empty chord/pluck/melody/bass steps across all 8 themes', () => {
+    const expectedThemes: ThemeId[] = [
+      'spring',
+      'summer',
+      'autumn',
+      'winter',
+      'festival',
+      'cavern',
+      'hearth',
+      'heart_event',
+    ];
     const tempos = new Set<number>();
     const keys = new Set<string>();
 
@@ -363,9 +372,86 @@ describe('SEASONAL_THEMES & computeAdaptiveMixState', () => {
       }
     }
 
-    expect(tempos.size).toBe(5);
-    expect(keys.size).toBe(5);
+    expect(tempos.size).toBe(8);
+    expect(keys.size).toBe(8);
     expect(SEASONAL_THEMES.autumn.beatsPerBar).toBe(3);
+    expect(SEASONAL_THEMES.hearth.beatsPerBar).toBe(3);
+    expect(SEASONAL_THEMES.cavern.bpm).toBeCloseTo(84, 0);
+  });
+
+  it('routes cavern, hearth, and heart_event themes and raises celesta shimmerGain at key moments', () => {
+    const middayHomestead = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+
+    const cavernShallow = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'cavern',
+      cavernFloor: 2,
+    });
+    expect(cavernShallow.themeId).toBe('cavern');
+    expect(cavernShallow.rainBedGain).toBe(0);
+    expect(cavernShallow.nightAmbienceGain).toBe(0);
+
+    const cavernDeep = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'cavern',
+      cavernFloor: 9,
+    });
+    expect(cavernDeep.themeId).toBe('cavern');
+    expect(cavernDeep.filterCutoffHz).toBeLessThan(cavernShallow.filterCutoffHz);
+    expect(cavernDeep.shimmerGain).toBeGreaterThan(cavernShallow.shimmerGain);
+    expect(cavernDeep.shimmerGain).toBeGreaterThan(middayHomestead.shimmerGain);
+
+    const hearthMix = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'farmhouse',
+    });
+    expect(hearthMix.themeId).toBe('hearth');
+    expect(hearthMix.isIndoor).toBe(true);
+
+    const heartEventInHearth = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 720,
+      weather: 'sunny',
+      zone: 'farmhouse',
+      heartEventActive: true,
+    });
+    expect(heartEventInHearth.themeId).toBe('heart_event');
+    expect(heartEventInHearth.shimmerGain).toBeGreaterThan(middayHomestead.shimmerGain);
+
+    const dawnMix = computeAdaptiveMixState({
+      season: 'spring',
+      minuteOfDay: 420,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(dawnMix.shimmerGain).toBeGreaterThan(middayHomestead.shimmerGain);
+
+    const goldenHourMix = computeAdaptiveMixState({
+      season: 'autumn',
+      minuteOfDay: 1080,
+      weather: 'sunny',
+      zone: 'homestead',
+    });
+    expect(goldenHourMix.shimmerGain).toBeGreaterThan(middayHomestead.shimmerGain);
+
+    const winterSnowMix = computeAdaptiveMixState({
+      season: 'winter',
+      minuteOfDay: 720,
+      weather: 'rainy',
+      zone: 'homestead',
+    });
+    expect(winterSnowMix.shimmerGain).toBeGreaterThan(middayHomestead.shimmerGain);
   });
 
   it('transitions stem gains, low-pass cutoff, rain bed, and night crickets across all environmental states', () => {
@@ -523,11 +609,28 @@ describe('MusicSequencer lifecycle, scheduling, fanfares, and headless safety', 
     expect(sequencer.getActiveThemeId()).toBe('spring');
     expect(sequencer.getLastMixState().masterGate).toBe(0);
 
-    const fanfares: FanfareKind[] = ['star_harvest', 'rare_fish', 'tool_upgrade', 'restoration'];
+    const fanfares: FanfareKind[] = [
+      'star_harvest',
+      'rare_fish',
+      'tool_upgrade',
+      'restoration',
+      'heart_event',
+      'mastery',
+    ];
     for (const kind of fanfares) {
       sequencer.playFanfare(kind);
       expect(sequencer.getLastFanfare()).toBe(kind);
     }
+
+    sequencer.setContext({ heartEventActive: true, cavernFloor: 9 });
+    sequencer.update(0.1, contexts[0]!);
+    expect(sequencer.getActiveThemeId()).toBe('heart_event');
+    expect(sequencer.getLastMixState().shimmerGain).toBeGreaterThan(0.3);
+    sequencer.setContext({ heartEventActive: false });
+    sequencer.update(0.1, { season: 'spring', minuteOfDay: 720, weather: 'sunny', zone: 'cavern' });
+    expect(sequencer.getActiveThemeId()).toBe('cavern');
+    expect(sequencer.getLastMixState().shimmerGain).toBeGreaterThan(0.3);
+    sequencer.setContext({ cavernFloor: 1 });
 
     sequencer.dispose();
     sequencer.update(0.016, contexts[0]!);
@@ -605,7 +708,14 @@ describe('MusicSequencer lifecycle, scheduling, fanfares, and headless safety', 
     }
     expect(mock.createdOscillators.length).toBeGreaterThan(oscBeforeNight + 4);
 
-    const fanfares: FanfareKind[] = ['star_harvest', 'rare_fish', 'tool_upgrade', 'restoration'];
+    const fanfares: FanfareKind[] = [
+      'star_harvest',
+      'rare_fish',
+      'tool_upgrade',
+      'restoration',
+      'heart_event',
+      'mastery',
+    ];
     for (const kind of fanfares) {
       const beforeOsc = mock.createdOscillators.length;
       const beforeSrc = mock.createdSources.length;
@@ -641,6 +751,16 @@ describe('MusicSequencer lifecycle, scheduling, fanfares, and headless safety', 
     expect(mock.createdSources.length).toBe(sourcesBeforeMute);
     engine.setMuted(false);
     sequencer.update(0.1, springDay);
+
+    sequencer.setContext({ heartEventActive: true, cavernFloor: 9 });
+    sequencer.update(0.1, springDay);
+    expect(sequencer.getActiveThemeId()).toBe('heart_event');
+    expect(sequencer.getLastMixState().shimmerGain).toBeGreaterThan(0.3);
+    sequencer.setContext({ heartEventActive: false });
+    sequencer.update(0.1, { season: 'spring', minuteOfDay: 720, weather: 'sunny', zone: 'cavern' });
+    expect(sequencer.getActiveThemeId()).toBe('cavern');
+    expect(sequencer.getLastMixState().shimmerGain).toBeGreaterThan(0.3);
+    sequencer.setContext({ cavernFloor: 1 });
 
     sequencer.dispose();
     expect(sequencer.isGraphReady()).toBe(false);

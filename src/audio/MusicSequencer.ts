@@ -2,9 +2,15 @@ import { createRng } from '../sim/rng';
 import type { Season, Weather, ZoneId } from '../sim/state';
 import type { AudioEngine } from './AudioEngine';
 
-export type ThemeId = Season | 'festival';
+export type ThemeId = Season | 'festival' | 'cavern' | 'hearth' | 'heart_event';
 export type PluckVoiceKind = 'guitar' | 'kalimba';
-export type FanfareKind = 'star_harvest' | 'rare_fish' | 'tool_upgrade' | 'restoration';
+export type FanfareKind =
+  | 'star_harvest'
+  | 'rare_fish'
+  | 'tool_upgrade'
+  | 'restoration'
+  | 'heart_event'
+  | 'mastery';
 
 export interface NoteStep {
   readonly step: number;
@@ -45,6 +51,8 @@ export interface MusicContext {
   readonly celebrationActive?: boolean;
   readonly paused?: boolean;
   readonly titleScreen?: boolean;
+  readonly heartEventActive?: boolean;
+  readonly cavernFloor?: number;
 }
 
 export interface AdaptiveMixState {
@@ -54,7 +62,9 @@ export interface AdaptiveMixState {
   readonly rhodesGain: number;
   readonly fluteGain: number;
   readonly bassGain: number;
+  readonly shimmerGain: number;
   readonly filterCutoffHz: number;
+  readonly filterResonanceQ: number;
   readonly rainBedGain: number;
   readonly rainFilterCutoffHz: number;
   readonly nightAmbienceGain: number;
@@ -689,12 +699,191 @@ const FESTIVAL_THEME: MusicalTheme = {
   ],
 };
 
+const CAVERN_CHORDS: readonly ChordStep[] = [
+  { step: 0, notes: [50, 57, 60, 64], durationSteps: 8, velocity: 0.44 },
+  { step: 8, notes: [52, 59, 62, 67], durationSteps: 8, velocity: 0.42 },
+  { step: 16, notes: [53, 57, 60, 64], durationSteps: 8, velocity: 0.44 },
+  { step: 24, notes: [55, 59, 62, 64], durationSteps: 8, velocity: 0.42 },
+  { step: 32, notes: [45, 52, 57, 60], durationSteps: 8, velocity: 0.44 },
+  { step: 40, notes: [48, 55, 59, 64], durationSteps: 8, velocity: 0.42 },
+  { step: 48, notes: [47, 55, 59, 62], durationSteps: 8, velocity: 0.4 },
+  { step: 56, notes: [50, 55, 57, 60], durationSteps: 8, velocity: 0.42 },
+];
+
+const CAVERN_THEME: MusicalTheme = {
+  id: 'cavern',
+  key: 'D Dorian',
+  mode: 'Crystalline Echoes',
+  bpm: 84,
+  beatsPerBar: 4,
+  stepsPerBeat: 2,
+  totalSteps: 64,
+  primaryPluck: 'kalimba',
+  chords: CAVERN_CHORDS,
+  pluck: buildArpeggioSteps(CAVERN_CHORDS, [
+    { offset: 0, index: 0, octaveShift: 1, velocity: 0.56, durationSteps: 3, voice: 'kalimba' },
+    { offset: 2, index: 2, octaveShift: 1, velocity: 0.52, durationSteps: 3, voice: 'kalimba' },
+    { offset: 3, index: 3, octaveShift: 1, velocity: 0.58, durationSteps: 3, voice: 'kalimba' },
+    { offset: 5, index: 1, octaveShift: 1, velocity: 0.48, durationSteps: 2, voice: 'kalimba' },
+    { offset: 6, index: 3, octaveShift: 2, velocity: 0.42, durationSteps: 2, voice: 'kalimba' },
+  ]),
+  melody: [
+    { step: 2, midi: 74, durationSteps: 4, velocity: 0.58 },
+    { step: 6, midi: 77, durationSteps: 2, velocity: 0.54 },
+    { step: 8, midi: 79, durationSteps: 4, velocity: 0.6 },
+    { step: 14, midi: 76, durationSteps: 2, velocity: 0.52 },
+    { step: 16, midi: 81, durationSteps: 4, velocity: 0.62 },
+    { step: 20, midi: 79, durationSteps: 4, velocity: 0.56 },
+    { step: 24, midi: 76, durationSteps: 4, velocity: 0.54 },
+    { step: 28, midi: 74, durationSteps: 4, velocity: 0.52 },
+    { step: 34, midi: 72, durationSteps: 4, velocity: 0.56 },
+    { step: 38, midi: 76, durationSteps: 2, velocity: 0.54 },
+    { step: 40, midi: 79, durationSteps: 4, velocity: 0.6 },
+    { step: 44, midi: 83, durationSteps: 4, velocity: 0.62 },
+    { step: 48, midi: 81, durationSteps: 4, velocity: 0.58 },
+    { step: 52, midi: 79, durationSteps: 4, velocity: 0.54 },
+    { step: 56, midi: 74, durationSteps: 8, velocity: 0.56 },
+  ],
+  bass: [
+    { step: 0, midi: 38, durationSteps: 8, velocity: 0.64 },
+    { step: 8, midi: 40, durationSteps: 8, velocity: 0.6 },
+    { step: 16, midi: 41, durationSteps: 8, velocity: 0.62 },
+    { step: 24, midi: 43, durationSteps: 8, velocity: 0.6 },
+    { step: 32, midi: 45, durationSteps: 8, velocity: 0.62 },
+    { step: 40, midi: 48, durationSteps: 8, velocity: 0.6 },
+    { step: 48, midi: 47, durationSteps: 8, velocity: 0.58 },
+    { step: 56, midi: 38, durationSteps: 8, velocity: 0.64 },
+  ],
+};
+
+const HEARTH_CHORDS: readonly ChordStep[] = [
+  { step: 0, notes: [55, 59, 62, 66], durationSteps: 6, velocity: 0.46 },
+  { step: 6, notes: [52, 59, 62, 66], durationSteps: 6, velocity: 0.44 },
+  { step: 12, notes: [48, 55, 59, 64], durationSteps: 6, velocity: 0.46 },
+  { step: 18, notes: [50, 57, 62, 66], durationSteps: 6, velocity: 0.44 },
+  { step: 24, notes: [47, 54, 57, 62], durationSteps: 6, velocity: 0.44 },
+  { step: 30, notes: [52, 55, 59, 62], durationSteps: 6, velocity: 0.44 },
+  { step: 36, notes: [45, 52, 55, 60], durationSteps: 6, velocity: 0.45 },
+  { step: 42, notes: [50, 55, 57, 64], durationSteps: 6, velocity: 0.44 },
+];
+
+const HEARTH_THEME: MusicalTheme = {
+  id: 'hearth',
+  key: 'G Major',
+  mode: 'Hearthside Waltz',
+  bpm: 78,
+  beatsPerBar: 3,
+  stepsPerBeat: 2,
+  totalSteps: 48,
+  primaryPluck: 'guitar',
+  chords: HEARTH_CHORDS,
+  pluck: buildArpeggioSteps(HEARTH_CHORDS, [
+    { offset: 0, index: 0, velocity: 0.62, durationSteps: 4, voice: 'guitar' },
+    { offset: 2, index: 1, velocity: 0.5, durationSteps: 3, voice: 'guitar' },
+    { offset: 3, index: 2, velocity: 0.54, durationSteps: 3, voice: 'guitar' },
+    { offset: 4, index: 3, velocity: 0.56, durationSteps: 3, voice: 'guitar' },
+    { offset: 5, index: 2, velocity: 0.44, durationSteps: 2, voice: 'guitar' },
+  ]),
+  melody: [
+    { step: 0, midi: 71, durationSteps: 3, velocity: 0.56 },
+    { step: 3, midi: 74, durationSteps: 3, velocity: 0.58 },
+    { step: 6, midi: 76, durationSteps: 4, velocity: 0.6 },
+    { step: 10, midi: 74, durationSteps: 2, velocity: 0.54 },
+    { step: 12, midi: 72, durationSteps: 4, velocity: 0.58 },
+    { step: 16, midi: 71, durationSteps: 2, velocity: 0.52 },
+    { step: 18, midi: 69, durationSteps: 6, velocity: 0.56 },
+    { step: 24, midi: 74, durationSteps: 3, velocity: 0.58 },
+    { step: 27, midi: 78, durationSteps: 3, velocity: 0.6 },
+    { step: 30, midi: 79, durationSteps: 4, velocity: 0.62 },
+    { step: 34, midi: 76, durationSteps: 2, velocity: 0.54 },
+    { step: 36, midi: 74, durationSteps: 4, velocity: 0.58 },
+    { step: 40, midi: 72, durationSteps: 2, velocity: 0.52 },
+    { step: 42, midi: 71, durationSteps: 6, velocity: 0.56 },
+  ],
+  bass: [
+    { step: 0, midi: 43, durationSteps: 4, velocity: 0.66 },
+    { step: 4, midi: 50, durationSteps: 2, velocity: 0.52 },
+    { step: 6, midi: 40, durationSteps: 4, velocity: 0.64 },
+    { step: 10, midi: 47, durationSteps: 2, velocity: 0.52 },
+    { step: 12, midi: 48, durationSteps: 4, velocity: 0.64 },
+    { step: 16, midi: 43, durationSteps: 2, velocity: 0.52 },
+    { step: 18, midi: 38, durationSteps: 4, velocity: 0.66 },
+    { step: 22, midi: 45, durationSteps: 2, velocity: 0.52 },
+    { step: 24, midi: 47, durationSteps: 4, velocity: 0.62 },
+    { step: 28, midi: 42, durationSteps: 2, velocity: 0.5 },
+    { step: 30, midi: 40, durationSteps: 4, velocity: 0.64 },
+    { step: 34, midi: 47, durationSteps: 2, velocity: 0.5 },
+    { step: 36, midi: 45, durationSteps: 4, velocity: 0.64 },
+    { step: 40, midi: 40, durationSteps: 2, velocity: 0.5 },
+    { step: 42, midi: 38, durationSteps: 6, velocity: 0.66 },
+  ],
+};
+
+const HEART_EVENT_CHORDS: readonly ChordStep[] = [
+  { step: 0, notes: [53, 57, 60, 64], durationSteps: 8, velocity: 0.48 },
+  { step: 8, notes: [52, 55, 60, 64], durationSteps: 8, velocity: 0.46 },
+  { step: 16, notes: [50, 57, 60, 64], durationSteps: 8, velocity: 0.48 },
+  { step: 24, notes: [46, 53, 57, 62], durationSteps: 8, velocity: 0.46 },
+  { step: 32, notes: [55, 58, 62, 65], durationSteps: 8, velocity: 0.48 },
+  { step: 40, notes: [50, 57, 60, 65], durationSteps: 8, velocity: 0.46 },
+  { step: 48, notes: [46, 53, 57, 60], durationSteps: 8, velocity: 0.46 },
+  { step: 56, notes: [48, 55, 58, 62], durationSteps: 8, velocity: 0.45 },
+];
+
+const HEART_EVENT_THEME: MusicalTheme = {
+  id: 'heart_event',
+  key: 'F Major',
+  mode: 'Storybook Nocturne',
+  bpm: 72,
+  beatsPerBar: 4,
+  stepsPerBeat: 2,
+  totalSteps: 64,
+  primaryPluck: 'guitar',
+  chords: HEART_EVENT_CHORDS,
+  pluck: buildArpeggioSteps(HEART_EVENT_CHORDS, [
+    { offset: 0, index: 0, velocity: 0.56, durationSteps: 4, voice: 'guitar' },
+    { offset: 2, index: 1, velocity: 0.48, durationSteps: 3, voice: 'guitar' },
+    { offset: 4, index: 2, velocity: 0.52, durationSteps: 3, voice: 'guitar' },
+    { offset: 6, index: 3, octaveShift: 1, velocity: 0.42, durationSteps: 3, voice: 'kalimba' },
+  ]),
+  melody: [
+    { step: 0, midi: 69, durationSteps: 4, velocity: 0.6 },
+    { step: 4, midi: 72, durationSteps: 4, velocity: 0.64 },
+    { step: 8, midi: 76, durationSteps: 6, velocity: 0.66 },
+    { step: 14, midi: 74, durationSteps: 2, velocity: 0.58 },
+    { step: 16, midi: 72, durationSteps: 4, velocity: 0.62 },
+    { step: 20, midi: 74, durationSteps: 4, velocity: 0.6 },
+    { step: 24, midi: 77, durationSteps: 6, velocity: 0.66 },
+    { step: 30, midi: 76, durationSteps: 2, velocity: 0.58 },
+    { step: 32, midi: 79, durationSteps: 4, velocity: 0.66 },
+    { step: 36, midi: 77, durationSteps: 4, velocity: 0.64 },
+    { step: 40, midi: 76, durationSteps: 4, velocity: 0.62 },
+    { step: 44, midi: 74, durationSteps: 4, velocity: 0.58 },
+    { step: 48, midi: 72, durationSteps: 4, velocity: 0.6 },
+    { step: 52, midi: 74, durationSteps: 4, velocity: 0.62 },
+    { step: 56, midi: 72, durationSteps: 8, velocity: 0.6 },
+  ],
+  bass: [
+    { step: 0, midi: 41, durationSteps: 8, velocity: 0.62 },
+    { step: 8, midi: 40, durationSteps: 8, velocity: 0.6 },
+    { step: 16, midi: 38, durationSteps: 8, velocity: 0.62 },
+    { step: 24, midi: 34, durationSteps: 8, velocity: 0.6 },
+    { step: 32, midi: 43, durationSteps: 8, velocity: 0.62 },
+    { step: 40, midi: 38, durationSteps: 8, velocity: 0.6 },
+    { step: 48, midi: 46, durationSteps: 8, velocity: 0.6 },
+    { step: 56, midi: 48, durationSteps: 8, velocity: 0.6 },
+  ],
+};
+
 export const SEASONAL_THEMES: Record<ThemeId, MusicalTheme> = {
   spring: SPRING_THEME,
   summer: SUMMER_THEME,
   autumn: AUTUMN_THEME,
   winter: WINTER_THEME,
   festival: FESTIVAL_THEME,
+  cavern: CAVERN_THEME,
+  hearth: HEARTH_THEME,
+  heart_event: HEART_EVENT_THEME,
 };
 
 function computeNightWeight(minuteOfDay: number): number {
@@ -727,39 +916,84 @@ function computeNightAmbienceFactor(minuteOfDay: number): number {
 
 export function computeAdaptiveMixState(context: MusicContext): AdaptiveMixState {
   const isTitle = context.titleScreen === true;
-  const isFestival = !isTitle && (context.festivalActive === true || context.celebrationActive === true);
-  const themeId: ThemeId = isTitle ? 'spring' : isFestival ? 'festival' : context.season;
+  const isHeartEvent = !isTitle && context.heartEventActive === true;
+  const isFestival =
+    !isTitle &&
+    !isHeartEvent &&
+    (context.festivalActive === true || context.celebrationActive === true);
+  const isCavern = !isTitle && !isHeartEvent && !isFestival && context.zone === 'cavern';
+  const isFarmhouse = !isTitle && !isHeartEvent && !isFestival && context.zone === 'farmhouse';
+  const themeId: ThemeId = isTitle
+    ? 'spring'
+    : isHeartEvent
+      ? 'heart_event'
+      : isFestival
+        ? 'festival'
+        : isCavern
+          ? 'cavern'
+          : isFarmhouse
+            ? 'hearth'
+            : context.season;
+
   const isIndoor = !isTitle && (context.zone === 'farmhouse' || context.zone === 'cavern');
   const isRaining = !isTitle && context.weather === 'rainy' && context.season !== 'winter';
   const isSnowing = !isTitle && context.weather === 'rainy' && context.season === 'winter';
+  const cavernFloor = clamp(Math.round(context.cavernFloor ?? 1), 1, 10);
+  const cavernDepthRatio = (cavernFloor - 1) / 9;
 
   const rawNightWeight = isTitle ? 0 : computeNightWeight(context.minuteOfDay);
-  const effectiveNight = isFestival ? rawNightWeight * 0.2 : rawNightWeight;
+  const effectiveNight = isFestival
+    ? rawNightWeight * 0.2
+    : isCavern || isHeartEvent
+      ? 0
+      : rawNightWeight;
 
-  const basePluck = isFestival ? 0.94 : themeId === 'winter' ? 0.78 : 0.85;
-  const baseRhodes = isFestival ? 0.76 : 0.72;
-  const baseFlute = isFestival ? 0.88 : themeId === 'winter' ? 0.62 : 0.74;
-  const baseBass = isFestival ? 0.86 : themeId === 'winter' ? 0.6 : 0.76;
+  const basePluck = isFestival
+    ? 0.94
+    : themeId === 'winter'
+      ? 0.78
+      : isCavern
+        ? 0.88
+        : isHeartEvent
+          ? 0.78
+          : 0.85;
+  const baseRhodes = isFestival ? 0.76 : isHeartEvent ? 0.84 : isCavern ? 0.74 : 0.72;
+  const baseFlute = isFestival
+    ? 0.88
+    : themeId === 'winter'
+      ? 0.62
+      : isHeartEvent
+        ? 0.82
+        : isCavern
+          ? 0.72
+          : 0.74;
+  const baseBass = isFestival ? 0.86 : themeId === 'winter' ? 0.6 : isCavern ? 0.74 : 0.76;
 
   let pluckGain = lerp(basePluck, 0.36, effectiveNight);
   let rhodesGain = lerp(baseRhodes, 0.84, effectiveNight);
   let fluteGain = lerp(baseFlute, 0, effectiveNight);
   let bassGain = lerp(baseBass, 0, effectiveNight);
 
-  if (isSnowing) {
+  if (isSnowing && !isCavern && !isHeartEvent) {
     fluteGain *= 0.85;
     bassGain *= 0.85;
   }
 
-  if (isIndoor) {
+  if (isFarmhouse) {
     fluteGain *= 0.45;
     pluckGain *= 0.85;
     rhodesGain = Math.min(0.95, rhodesGain * 1.06);
   }
 
   let filterCutoffHz: number;
+  let filterResonanceQ = 0.72;
   if (isTitle) {
     filterCutoffHz = 12800;
+  } else if (isHeartEvent) {
+    filterCutoffHz = 8200;
+  } else if (isCavern) {
+    filterCutoffHz = lerp(4200, 1900, cavernDepthRatio);
+    filterResonanceQ = lerp(0.85, 1.45, cavernDepthRatio);
   } else if (isIndoor && isRaining) {
     filterCutoffHz = 1350;
   } else if (isIndoor) {
@@ -774,11 +1008,38 @@ export function computeAdaptiveMixState(context: MusicContext): AdaptiveMixState
     filterCutoffHz = lerp(14000, 8500, effectiveNight);
   }
 
-  const rainBedGain = isRaining ? (isIndoor ? 0.11 : 0.24) : 0;
+  const wrappedMinute = ((context.minuteOfDay % 1440) + 1440) % 1440;
+  const isDawn = !isTitle && !isIndoor && wrappedMinute >= 360 && wrappedMinute <= 510;
+  const isGoldenHour = !isTitle && !isIndoor && wrappedMinute >= 1020 && wrappedMinute <= 1140;
+
+  let shimmerGain = 0;
+  if (isTitle) {
+    shimmerGain = 0.14;
+  } else {
+    if (isDawn) {
+      shimmerGain = Math.max(shimmerGain, 0.42);
+    }
+    if (isGoldenHour) {
+      shimmerGain = Math.max(shimmerGain, 0.46);
+    }
+    if (context.season === 'winter' && !isCavern) {
+      shimmerGain = Math.max(shimmerGain, isSnowing ? 0.54 : 0.3);
+    }
+    if (isHeartEvent) {
+      shimmerGain = Math.max(shimmerGain, 0.52);
+    }
+    if (context.zone === 'cavern') {
+      const cavernShimmer =
+        cavernFloor >= 8 ? 0.58 : lerp(0.12, 0.24, (cavernFloor - 1) / 6);
+      shimmerGain = Math.max(shimmerGain, cavernShimmer);
+    }
+  }
+
+  const rainBedGain = isRaining && !isCavern && !isHeartEvent ? (isIndoor ? 0.11 : 0.24) : 0;
   const rainFilterCutoffHz = isRaining ? (isIndoor ? 820 : 2600) : 1800;
 
   const nightFactor =
-    !isTitle && !isIndoor && !isRaining && context.season !== 'winter'
+    !isTitle && !isIndoor && !isRaining && !isHeartEvent && context.season !== 'winter'
       ? computeNightAmbienceFactor(context.minuteOfDay)
       : 0;
   const nightAmbienceGain = nightFactor * (isFestival ? 0.08 : 0.28);
@@ -792,7 +1053,9 @@ export function computeAdaptiveMixState(context: MusicContext): AdaptiveMixState
     rhodesGain,
     fluteGain,
     bassGain,
+    shimmerGain,
     filterCutoffHz,
+    filterResonanceQ,
     rainBedGain,
     rainFilterCutoffHz,
     nightAmbienceGain,
@@ -809,6 +1072,7 @@ interface SequencerGraph {
   rhodesStemGain: GainNode;
   fluteStemGain: GainNode;
   bassStemGain: GainNode;
+  shimmerStemGain: GainNode;
   musicFilter: BiquadFilterNode;
   duckGain: GainNode;
   sequencerGateGain: GainNode;
@@ -823,12 +1087,14 @@ interface SequencerGraph {
   rainSource: AudioBufferSourceNode | null;
 }
 
-const DEFAULT_MIX_STATE: AdaptiveMixState = computeAdaptiveMixState({
+const DEFAULT_MUSIC_CONTEXT: MusicContext = {
   season: 'spring',
   minuteOfDay: 480,
   weather: 'sunny',
   zone: 'homestead',
-});
+};
+
+const DEFAULT_MIX_STATE: AdaptiveMixState = computeAdaptiveMixState(DEFAULT_MUSIC_CONTEXT);
 
 export class MusicSequencer {
   private readonly engine: AudioEngine;
@@ -845,6 +1111,8 @@ export class MusicSequencer {
   private duckUntilTime = 0;
   private duckActive = false;
   private elapsedSeconds = 0;
+  private contextOverrides: Partial<MusicContext> = {};
+  private lastContext: MusicContext = DEFAULT_MUSIC_CONTEXT;
   private lastMixState: AdaptiveMixState = DEFAULT_MIX_STATE;
   private lastFanfare: FanfareKind | null = null;
   private disposed = false;
@@ -881,14 +1149,42 @@ export class MusicSequencer {
     return this.graph !== null;
   }
 
-  update(dt: number, context: MusicContext): void {
+  setContext(context: Partial<MusicContext>): void {
+    if (this.disposed) {
+      return;
+    }
+    this.contextOverrides = {
+      ...this.contextOverrides,
+      ...context,
+    };
+    const merged: MusicContext = {
+      ...this.lastContext,
+      ...this.contextOverrides,
+    };
+    this.lastContext = merged;
+    this.lastMixState = computeAdaptiveMixState(merged);
+  }
+
+  update(dt: number, context?: MusicContext): void {
     if (this.disposed) {
       return;
     }
     const safeDt = Math.max(0, Number.isFinite(dt) ? dt : 0);
     this.elapsedSeconds += safeDt;
 
-    const mix = computeAdaptiveMixState(context);
+    const resolvedContext: MusicContext = context
+      ? {
+          ...context,
+          heartEventActive: context.heartEventActive ?? this.contextOverrides.heartEventActive,
+          cavernFloor: context.cavernFloor ?? this.contextOverrides.cavernFloor,
+        }
+      : {
+          ...this.lastContext,
+          ...this.contextOverrides,
+        };
+    this.lastContext = resolvedContext;
+
+    const mix = computeAdaptiveMixState(resolvedContext);
     this.lastMixState = mix;
 
     const ctx = this.engine.getContext();
@@ -919,7 +1215,7 @@ export class MusicSequencer {
     }
 
     const now = ctx.currentTime;
-    const shouldPlay = !context.paused && !this.engine.isMuted();
+    const shouldPlay = !resolvedContext.paused && !this.engine.isMuted();
 
     if (shouldPlay && mix.rainBedGain > 0.001) {
       this.ensureRainLoopStarted(graph, now);
@@ -930,7 +1226,11 @@ export class MusicSequencer {
     graph.rhodesStemGain.gain.setTargetAtTime(mix.rhodesGain, now, MIX_SMOOTH_SEC);
     graph.fluteStemGain.gain.setTargetAtTime(mix.fluteGain, now, MIX_SMOOTH_SEC);
     graph.bassStemGain.gain.setTargetAtTime(mix.bassGain, now, MIX_SMOOTH_SEC);
+    graph.shimmerStemGain.gain.setTargetAtTime(mix.shimmerGain, now, MIX_SMOOTH_SEC);
     graph.musicFilter.frequency.setTargetAtTime(mix.filterCutoffHz, now, FILTER_SMOOTH_SEC);
+    if (typeof graph.musicFilter.Q.setTargetAtTime === 'function') {
+      graph.musicFilter.Q.setTargetAtTime(mix.filterResonanceQ, now, FILTER_SMOOTH_SEC);
+    }
     graph.rainBedGain.gain.setTargetAtTime(shouldPlay ? mix.rainBedGain : 0, now, BED_SMOOTH_SEC);
     graph.rainFilter.frequency.setTargetAtTime(mix.rainFilterCutoffHz, now, FILTER_SMOOTH_SEC);
     graph.nightBedGain.gain.setTargetAtTime(
@@ -987,7 +1287,7 @@ export class MusicSequencer {
 
     const graph = this.ensureGraph(ctx, musicInput);
     const now = ctx.currentTime;
-    const duckDuration = kind === 'restoration' ? 1.55 : 1.2;
+    const duckDuration = kind === 'restoration' || kind === 'mastery' ? 1.55 : 1.2;
 
     const duckParam = graph.duckGain.gain as AudioParam & {
       cancelScheduledValues?: (cancelTime: number) => AudioParam;
@@ -1039,6 +1339,36 @@ export class MusicSequencer {
       return;
     }
 
+    if (kind === 'heart_event') {
+      const maj9Notes = [77, 81, 84, 88, 91];
+      this.triggerRhodesChord(ctx, dest, [53, 57, 60, 64, 67], now + 0.12, 1.25, 0.56);
+      for (let i = 0; i < maj9Notes.length; i += 1) {
+        const midi = maj9Notes[i];
+        if (midi === undefined) continue;
+        const start = now + i * 0.085;
+        this.triggerPluckVoice(ctx, dest, i % 2 === 0 ? 'guitar' : 'kalimba', midi, start, 0.85, 0.66);
+        this.triggerBellShimmer(ctx, dest, midiToFrequency(midi), start + 0.01, 0.48, 0.055);
+      }
+      this.triggerFluteVoice(ctx, dest, 84, now + 0.34, 0.7, 0.54);
+      return;
+    }
+
+    if (kind === 'mastery') {
+      const bellNotes = [72, 79, 83, 86, 91];
+      for (let i = 0; i < bellNotes.length; i += 1) {
+        const midi = bellNotes[i];
+        if (midi === undefined) continue;
+        const start = now + i * 0.075;
+        const freq = midiToFrequency(midi);
+        this.triggerBellShimmer(ctx, dest, freq, start, 0.62, 0.12);
+        this.triggerBellShimmer(ctx, dest, freq * 2, start + 0.015, 0.42, 0.06);
+        this.triggerPluckVoice(ctx, dest, 'kalimba', midi, start, 0.72, 0.64);
+      }
+      this.triggerRhodesChord(ctx, dest, [48, 55, 60, 64, 67, 71], now + 0.28, 1.35, 0.64);
+      this.triggerFluteVoice(ctx, dest, 79, now + 0.32, 0.85, 0.62);
+      return;
+    }
+
     const leitmotif: ReadonlyArray<{ offset: number; midi: number; dur: number }> = [
       { offset: 0, midi: 65, dur: 0.28 },
       { offset: 0.22, midi: 69, dur: 0.28 },
@@ -1079,6 +1409,7 @@ export class MusicSequencer {
     const rhodesStemGain = ctx.createGain();
     const fluteStemGain = ctx.createGain();
     const bassStemGain = ctx.createGain();
+    const shimmerStemGain = ctx.createGain();
     const musicFilter = ctx.createBiquadFilter();
     const duckGain = ctx.createGain();
     const sequencerGateGain = ctx.createGain();
@@ -1097,10 +1428,11 @@ export class MusicSequencer {
     rhodesStemGain.gain.value = this.lastMixState.rhodesGain;
     fluteStemGain.gain.value = this.lastMixState.fluteGain;
     bassStemGain.gain.value = this.lastMixState.bassGain;
+    shimmerStemGain.gain.value = this.lastMixState.shimmerGain;
 
     musicFilter.type = 'lowpass';
     musicFilter.frequency.value = this.lastMixState.filterCutoffHz;
-    musicFilter.Q.value = 0.72;
+    musicFilter.Q.value = this.lastMixState.filterResonanceQ;
 
     duckGain.gain.value = 1;
     sequencerGateGain.gain.value = 0;
@@ -1127,6 +1459,7 @@ export class MusicSequencer {
     rhodesStemGain.connect(musicFilter);
     fluteStemGain.connect(musicFilter);
     bassStemGain.connect(musicFilter);
+    shimmerStemGain.connect(musicFilter);
     musicFilter.connect(duckGain);
     duckGain.connect(sequencerGateGain);
 
@@ -1147,6 +1480,7 @@ export class MusicSequencer {
       rhodesStemGain,
       fluteStemGain,
       bassStemGain,
+      shimmerStemGain,
       musicFilter,
       duckGain,
       sequencerGateGain,
@@ -1180,6 +1514,7 @@ export class MusicSequencer {
     graph.rhodesStemGain.disconnect();
     graph.fluteStemGain.disconnect();
     graph.bassStemGain.disconnect();
+    graph.shimmerStemGain.disconnect();
     graph.musicFilter.disconnect();
     graph.duckGain.disconnect();
     graph.sequencerGateGain.disconnect();
@@ -1297,6 +1632,73 @@ export class MusicSequencer {
         }
       }
     }
+
+    if (mix.shimmerGain > 0.05 && step % 4 === 0) {
+      const accentMelody = theme.melody.find((n) => n.step === step);
+      const accentChord = theme.chords.find((c) => c.step === step);
+      const topChordMidi = accentChord?.notes[accentChord.notes.length - 1];
+      const shimmerMidi =
+        accentMelody !== undefined
+          ? Math.min(96, accentMelody.midi + 12)
+          : topChordMidi !== undefined
+            ? Math.min(96, topChordMidi + 24)
+            : null;
+      if (shimmerMidi !== null) {
+        const vel = accentMelody?.velocity ?? accentChord?.velocity ?? 0.5;
+        this.triggerCelestaVoice(
+          ctx,
+          graph.shimmerStemGain,
+          shimmerMidi,
+          startTime,
+          Math.max(0.45, stepDurationSec * 2.5),
+          vel,
+        );
+      }
+    }
+  }
+
+  private triggerCelestaVoice(
+    ctx: AudioContext,
+    dest: AudioNode,
+    midi: number,
+    startTime: number,
+    durationSec: number,
+    velocity: number,
+  ): void {
+    const freq = midiToFrequency(midi);
+    const peakGain = Math.max(EPS, 0.068 * velocity);
+    const bodyOsc = ctx.createOscillator();
+    const overtoneOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    const overtoneGain = ctx.createGain();
+
+    bodyOsc.type = 'sine';
+    bodyOsc.frequency.setValueAtTime(clamp(freq, 80, ctx.sampleRate * 0.42), startTime);
+
+    overtoneOsc.type = 'sine';
+    overtoneOsc.frequency.setValueAtTime(clamp(freq * 2, 160, ctx.sampleRate * 0.42), startTime);
+
+    bodyGain.gain.setValueAtTime(EPS, startTime);
+    bodyGain.gain.linearRampToValueAtTime(peakGain, startTime + 0.006);
+    bodyGain.gain.exponentialRampToValueAtTime(EPS, startTime + Math.max(0.18, durationSec));
+
+    overtoneGain.gain.setValueAtTime(EPS, startTime);
+    overtoneGain.gain.linearRampToValueAtTime(peakGain * 0.35, startTime + 0.004);
+    overtoneGain.gain.exponentialRampToValueAtTime(
+      EPS,
+      startTime + Math.max(0.1, durationSec * 0.55),
+    );
+
+    bodyOsc.connect(bodyGain);
+    overtoneOsc.connect(overtoneGain);
+    overtoneGain.connect(bodyGain);
+    this.connectWithOptionalPan(ctx, bodyGain, dest, 0.12);
+
+    const stopTime = startTime + Math.max(0.2, durationSec) + 0.03;
+    bodyOsc.start(startTime);
+    overtoneOsc.start(startTime);
+    bodyOsc.stop(stopTime);
+    overtoneOsc.stop(stopTime);
   }
 
   private getOrCreatePluckBuffer(

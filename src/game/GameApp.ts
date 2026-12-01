@@ -574,6 +574,7 @@ export class GameApp {
     this.sceneManager.juiceFX.clear();
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
     this.sceneManager.syncZoneState(this.world);
+    this.syncAudioEnvironment();
     this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
     this.renderSingleFrame(0);
   }
@@ -1725,6 +1726,7 @@ export class GameApp {
     this.sceneManager.juiceFX.clear();
     this.sceneManager.syncSeasonAndWeather(this.world.calendar.season, this.world.weather);
     this.sceneManager.syncZoneState(this.world);
+    this.syncAudioEnvironment();
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
     if (!options.skipCameraSnap) {
       this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
@@ -2696,6 +2698,7 @@ export class GameApp {
       this.world.player.facing = 'north';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
       this.sceneManager.handleSimEvents(res.events, this.world);
+      this.syncAudioEnvironment();
       this.syncStore(null);
       this.syncQATelemetry(true);
     });
@@ -3438,6 +3441,7 @@ export class GameApp {
         this.world.player.facing = targetFacing;
         this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
         this.sceneManager.handleSimEvents(res.events, this.world);
+        this.syncAudioEnvironment();
         this.syncStore(null);
         this.syncQATelemetry(true);
       } else if (res.toastKey) {
@@ -4113,6 +4117,7 @@ export class GameApp {
     this.toolChargeState = null;
     this.clearOverlayModals();
     this.activeHeartEvent = { eventId: eventDef.id, isReplay: replay };
+    this.syncAudioEnvironment();
     this.inputController.clearHeldKeys();
     gameStore.getState().setActiveHeartEvent(this.activeHeartEvent);
     this.syncStore(null);
@@ -4128,7 +4133,8 @@ export class GameApp {
         : this.world.seenHeartEvents.includes(eventId);
     const res = completeHeartEvent(this.world, eventId, choiceIndex, isReplay);
     if (res.changed) {
-      this.sceneManager.musicSequencer.playFanfare('restoration');
+      this.sceneManager.musicSequencer.playFanfare('heart_event');
+      this.sceneManager.foleySynth.playMasteryBell();
       const locale = gameStore.getState().locale;
       const recipeName = translateKey(locale, `heartEvents.recipes.${eventDef.unlockedRecipeId}`);
       this.showToast('heartEvents.completedToast', { recipe: recipeName });
@@ -4145,6 +4151,7 @@ export class GameApp {
       this.sceneManager.foleySynth.playUiClick();
     }
     this.activeHeartEvent = null;
+    this.syncAudioEnvironment();
     gameStore.getState().setActiveHeartEvent(null);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -4556,6 +4563,7 @@ export class GameApp {
     }
 
     const aoePreviewTiles = this.computeActiveAoePreviewTiles();
+    this.syncAudioEnvironment();
     this.sceneManager.updateAndRender(
       this.world,
       this.playerX,
@@ -4571,6 +4579,16 @@ export class GameApp {
     );
     this.syncStore(hovered);
     this.syncQATelemetry(false);
+  }
+
+  private syncAudioEnvironment(): void {
+    const zone = this.world.activeZone;
+    const preset = zone === 'cavern' ? 'cavern' : zone === 'farmhouse' ? 'hearth' : 'pastoral';
+    this.sceneManager.audioEngine.setReverbPreset(preset);
+    this.sceneManager.musicSequencer.setContext({
+      heartEventActive: Boolean(this.activeHeartEvent),
+      cavernFloor: this.world.cavern.currentFloor,
+    });
   }
 
   private computeActiveAoePreviewTiles(): Array<{ x: number; y: number }> | undefined {
@@ -4600,6 +4618,7 @@ export class GameApp {
   private renderSingleFrame(dt: number): void {
     const zone = getActiveZone(this.world);
     const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+    this.syncAudioEnvironment();
     this.sceneManager.updateAndRender(
       this.world,
       this.playerX,
