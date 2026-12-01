@@ -714,6 +714,7 @@ body,
   gap: 12px;
   padding-bottom: 10px;
   border-bottom: 2px solid rgba(168, 106, 61, 0.4);
+  flex-shrink: 0;
 }
 
 .glimmer-ledger-title-group {
@@ -879,13 +880,27 @@ body,
 
 /* --- Pause & Save Modal --- */
 .glimmer-pause-card {
-  width: min(640px, 100%);
-  max-height: min(90vh, 680px);
+  width: min(650px, 100%);
+  max-height: min(92vh, 800px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.glimmer-pause-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px 22px;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.glimmer-pause-body > * {
+  flex-shrink: 0;
 }
 
 .glimmer-pause-top-actions {
@@ -897,8 +912,8 @@ body,
 .glimmer-pause-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 7px;
+  padding: 9px 11px;
   border-radius: 6px;
   border: 1.5px solid #a86a3d;
   background-color: #fffaf0;
@@ -920,7 +935,7 @@ body,
 .glimmer-slots-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .glimmer-slot-card {
@@ -928,7 +943,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 11px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1.5px solid #c99d6e;
   background-color: #efe4cf;
@@ -988,13 +1003,13 @@ body,
 .glimmer-pause-bottom-grid {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .glimmer-slider-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .glimmer-slider-row {
@@ -2224,10 +2239,23 @@ body,
 
 .glimmer-inv-stat {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 10px;
   font-size: 12px;
+  line-height: 1.35;
   color: #4f3222;
+}
+
+.glimmer-inv-stat > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.glimmer-inv-stat > strong {
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .glimmer-crafting-grid {
@@ -2399,7 +2427,7 @@ body,
 
 .glimmer-almanac-body {
   display: grid;
-  grid-template-columns: 1fr 246px;
+  grid-template-columns: 1fr 264px;
   gap: 12px;
   align-items: start;
 }
@@ -3682,15 +3710,9 @@ body,
 .glimmer-import-drawer {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   padding-top: 6px;
   border-top: 1px dashed rgba(168, 106, 61, 0.35);
-}
-
-.glimmer-import-file-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .glimmer-file-input-hidden {
@@ -3704,8 +3726,8 @@ body,
 .glimmer-import-textarea {
   width: 100%;
   resize: vertical;
-  min-height: 76px;
-  padding: 8px 10px;
+  min-height: 58px;
+  padding: 7px 10px;
   border-radius: 6px;
   border: 1.5px solid #a86a3d;
   background-color: #fffdf8;
@@ -3734,6 +3756,14 @@ body,
 .glimmer-import-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.glimmer-import-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
