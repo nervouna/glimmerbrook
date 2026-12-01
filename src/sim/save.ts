@@ -1,6 +1,11 @@
 import { INVENTORY_SIZE } from './inventory';
+import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
+import { generateDailyBulletinRequests } from './quests';
 import type {
+  BulletinRequest,
   ItemStack,
+  NpcId,
+  NpcRuntimeState,
   ObstacleKind,
   Quality,
   SaveData,
@@ -37,6 +42,7 @@ const VALID_GROUNDS = new Set<TileGround>(['grass', 'dirt', 'stone', 'water', 'w
 const VALID_WEATHERS = new Set<Weather>(['sunny', 'breezy', 'rainy']);
 const VALID_ZONES = new Set<ZoneId>(['homestead', 'farmhouse', 'square', 'riverbank', 'quarry']);
 const VALID_DIRECTIONS = new Set(['north', 'south', 'east', 'west']);
+const VALID_NPCS = new Set<NpcId>(['mina', 'bram', 'sora', 'oren']);
 const VALID_OBSTACLES = new Set<ObstacleKind>([
   'weed',
   'twig',
@@ -255,6 +261,117 @@ function validateZoneState(raw: unknown, expectedId: ZoneId): ZoneState {
   };
 }
 
+function validateNpcStates(
+  rawNpcs: unknown,
+  weather: Weather,
+  minuteOfDay: number,
+): Record<NpcId, NpcRuntimeState> {
+  if (rawNpcs === undefined) {
+    return createInitialNpcStates(weather, minuteOfDay);
+  }
+  if (!isPlainObject(rawNpcs)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.npcs');
+  }
+  const defaults = createInitialNpcStates(weather, minuteOfDay);
+  const result = {} as Record<NpcId, NpcRuntimeState>;
+  for (const id of VALID_NPCS) {
+    const rawNpc = rawNpcs[id];
+    if (rawNpc === undefined) {
+      result[id] = defaults[id];
+      continue;
+    }
+    if (!isPlainObject(rawNpc)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid npcs.${id}`);
+    }
+    if (rawNpc.id !== id) {
+      throw new SaveValidationError('CORRUPT_WORLD', `NPC id mismatch for ${id}`);
+    }
+    if (typeof rawNpc.zone !== 'string' || !VALID_ZONES.has(rawNpc.zone as ZoneId)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid npcs.${id}.zone`);
+    }
+    if (typeof rawNpc.facing !== 'string' || !VALID_DIRECTIONS.has(rawNpc.facing)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid npcs.${id}.facing`);
+    }
+    const x = assertFiniteNumber(rawNpc.x, `npcs.${id}.x`);
+    const y = assertFiniteNumber(rawNpc.y, `npcs.${id}.y`);
+    const targetX = assertFiniteNumber(rawNpc.targetX, `npcs.${id}.targetX`);
+    const targetY = assertFiniteNumber(rawNpc.targetY, `npcs.${id}.targetY`);
+    if (x < 0 || x > 64 || y < 0 || y > 64 || targetX < 0 || targetX > 64 || targetY < 0 || targetY > 64) {
+      throw new SaveValidationError('CORRUPT_WORLD', `npcs.${id} position out of bounds`);
+    }
+    result[id] = {
+      id,
+      zone: rawNpc.zone as ZoneId,
+      x,
+      y,
+      targetX,
+      targetY,
+      facing: rawNpc.facing as NpcRuntimeState['facing'],
+      friendshipPoints: assertIntInRange(
+        rawNpc.friendshipPoints,
+        0,
+        MAX_FRIENDSHIP_POINTS,
+        `npcs.${id}.friendshipPoints`,
+      ),
+      talkedToday: assertBoolean(rawNpc.talkedToday, `npcs.${id}.talkedToday`),
+      giftedToday: assertBoolean(rawNpc.giftedToday, `npcs.${id}.giftedToday`),
+      activity: assertNonEmptyString(rawNpc.activity, `npcs.${id}.activity`),
+    };
+  }
+  return result;
+}
+
+function validateBulletinRequests(
+  rawRequests: unknown,
+  seed: number,
+  season: Season,
+  totalDay: number,
+): BulletinRequest[] {
+  if (rawRequests === undefined) {
+    return generateDailyBulletinRequests(seed, season, totalDay);
+  }
+  if (!Array.isArray(rawRequests)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.bulletinRequests');
+  }
+  return rawRequests.map((entry, idx) => {
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid bulletinRequests[${idx}]`);
+    }
+    if (typeof entry.requesterNpcId !== 'string' || !VALID_NPCS.has(entry.requesterNpcId as NpcId)) {
+      throw new SaveValidationError(
+        'CORRUPT_WORLD',
+        `Invalid bulletinRequests[${idx}].requesterNpcId`,
+      );
+    }
+    return {
+      id: assertNonEmptyString(entry.id, `bulletinRequests[${idx}].id`),
+      requesterNpcId: entry.requesterNpcId as NpcId,
+      itemId: assertNonEmptyString(entry.itemId, `bulletinRequests[${idx}].itemId`),
+      count: assertIntInRange(entry.count, 1, 999, `bulletinRequests[${idx}].count`),
+      rewardGold: assertIntInRange(
+        entry.rewardGold,
+        0,
+        1000000,
+        `bulletinRequests[${idx}].rewardGold`,
+      ),
+      rewardFriendship: assertIntInRange(
+        entry.rewardFriendship,
+        0,
+        MAX_FRIENDSHIP_POINTS,
+        `bulletinRequests[${idx}].rewardFriendship`,
+      ),
+      accepted: assertBoolean(entry.accepted, `bulletinRequests[${idx}].accepted`),
+      completed: assertBoolean(entry.completed, `bulletinRequests[${idx}].completed`),
+      expiresTotalDay: assertIntInRange(
+        entry.expiresTotalDay,
+        1,
+        1000000,
+        `bulletinRequests[${idx}].expiresTotalDay`,
+      ),
+    };
+  });
+}
+
 function validateWorldState(raw: unknown): WorldState {
   if (!isPlainObject(raw)) {
     throw new SaveValidationError('CORRUPT_WORLD', 'Save world must be an object');
@@ -418,6 +535,14 @@ function validateWorldState(raw: unknown): WorldState {
     };
   });
 
+  const npcs = validateNpcStates(raw.npcs, raw.weather as Weather, minuteOfDay);
+  const bulletinRequests = validateBulletinRequests(
+    raw.bulletinRequests,
+    seed,
+    season as Season,
+    totalDay,
+  );
+
   const world: WorldState = {
     seed,
     calendar: {
@@ -453,6 +578,8 @@ function validateWorldState(raw: unknown): WorldState {
     objectiveStep,
     objectiveDismissed,
     worldDrops,
+    npcs,
+    bulletinRequests,
   };
 
   if (raw.morningNoteKey !== undefined) {

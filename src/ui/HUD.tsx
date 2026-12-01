@@ -163,6 +163,8 @@ export function HUD() {
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
   const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
   const worldMapOpen = useGameStore((s) => s.worldMapOpen);
+  const bulletinOpen = useGameStore((s) => s.bulletinOpen);
+  const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
@@ -186,7 +188,7 @@ export function HUD() {
 
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
-  const modalOpen = pauseModalOpen || worldMapOpen || dayEndLedgerOpen;
+  const modalOpen = pauseModalOpen || worldMapOpen || dayEndLedgerOpen || bulletinOpen || dialogueOpen;
 
   return (
     <div className="glimmer-ui-overlay">
@@ -370,6 +372,10 @@ export function HUD() {
                 <kbd className="glimmer-kbd">F</kbd>
                 <span>{t(locale, 'hud.interact')}</span>
               </span>
+              <span className="glimmer-control-item">
+                <kbd className="glimmer-kbd">G</kbd>
+                <span>{t(locale, 'hud.gift')}</span>
+              </span>
             </div>
           </div>
 
@@ -390,7 +396,7 @@ export function HUD() {
               </div>
             )}
 
-            {selectedStack && selectedDef && (
+            {selectedStack && selectedDef && !dialogueOpen && (
               <div className="glimmer-item-tooltip" data-testid="hotbar-tooltip">
                 <span>{translateKey(locale, selectedDef.nameKey)}</span>
                 {selectedStack.quality === 1 && (

@@ -435,6 +435,32 @@ export class JuiceFX {
           0.7,
           1.15,
         );
+      } else if (ev.type === 'NPC_GIFTED') {
+        const npc = world.npcs[ev.npcId as keyof WorldState['npcs']];
+        const wx = npc && npc.zone === world.activeZone ? npc.x + 0.5 : playerX;
+        const wz = npc && npc.zone === world.activeZone ? npc.y + 0.5 : playerZ;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        const colors =
+          ev.reaction === 'love'
+            ? [PALETTE.blossomPink, PALETTE.blossomLight, PALETTE.warmLantern]
+            : ev.reaction === 'like'
+              ? [PALETTE.blossomPink, PALETTE.blossomLight]
+              : [PALETTE.creamPlaster, PALETTE.blossomLight];
+        const count = ev.reaction === 'love' ? 14 : ev.reaction === 'like' ? 9 : 5;
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 1.15,
+          wz,
+          count,
+          colors,
+          0.95,
+          1.35,
+          -0.65,
+          1.1,
+          ev.reaction === 'love' ? 1.25 : 1.0,
+        );
       } else if (ev.type === 'ITEM_DROPPED') {
         const wx = ev.x + 0.5;
         const wz = ev.y + 0.5;

@@ -1,11 +1,12 @@
 import { getCropDef } from '../content/crops';
 import { getItemDef, isEdibleItem } from '../content/items';
+import { NPCS, NPC_IDS } from '../content/npcs';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
 import { HOMESTEAD_SPAWN_X, HOMESTEAD_SPAWN_Y } from '../content/zones/homestead';
 import { QUARRY_SPAWN_X, QUARRY_SPAWN_Y } from '../content/zones/quarry';
 import { RIVERBANK_SPAWN_X, RIVERBANK_SPAWN_Y } from '../content/zones/riverbank';
 import { SQUARE_SPAWN_X, SQUARE_SPAWN_Y } from '../content/zones/square';
-import type { Locale } from '../i18n';
+import { type Locale, translateKey } from '../i18n';
 import { SceneManager } from '../render/SceneManager';
 import {
   addToShippingBin,
@@ -45,8 +46,22 @@ import {
   getSelectedItem,
   selectHotbarSlot,
 } from '../sim/inventory';
+import {
+  giftSelectedItemToNpc,
+  resolveNpcDialogue,
+  syncNpcsToScheduleImmediate,
+  talkToNpc,
+  updateNpcsForTime,
+} from '../sim/npc';
+import {
+  acceptBulletinRequest,
+  completeBulletinRequest,
+  getCompletableRequestForNpc,
+} from '../sim/quests';
 import type {
   Direction,
+  NpcExpression,
+  NpcId,
   Quality,
   Season,
   Weather,
@@ -69,9 +84,10 @@ import { PersistenceDriver, type SaveSlotId } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
-import { type ContextualPromptState, gameStore } from './store';
+import { type ContextualPromptState, type DialogueSnapshot, gameStore } from './store';
 
 type ContextualTarget =
+  | { kind: 'npc'; npcId: NpcId }
   | { kind: 'harvest'; x: number; y: number; cropId: string }
   | { kind: 'forage'; x: number; y: number; itemId: string }
   | { kind: 'portal'; portal: ZonePortal }
@@ -158,6 +174,9 @@ export class GameApp {
   private paused = false;
   private pauseModalOpen = false;
   private worldMapOpen = false;
+  private bulletinOpen = false;
+  private activeDialogue: DialogueSnapshot | null = null;
+  private dialogueOpenedAtMs = 0;
   private dayEndLedgerOpen = false;
   private activeSaveSlot: SaveSlotId = 'slot-1';
   private zonePortalCooldown = 0;
@@ -186,9 +205,16 @@ export class GameApp {
       this.sceneManager.cameraRig,
       {
         isPaused: () => this.isGameplayPaused(),
+        isDialogueOpen: () =>
+          this.activeDialogue !== null &&
+          !this.pauseModalOpen &&
+          !this.worldMapOpen &&
+          !this.dayEndLedgerOpen,
         onPrimaryAction: (_shiftHeld, source) => this.handlePrimaryAction(source),
         onPrimaryRelease: () => this.handlePrimaryRelease(),
         onSecondaryInteract: (shiftHeld) => this.handleSecondaryInteract(shiftHeld),
+        onGiftNpc: () => this.handleGiftNpc(),
+        onDialogueAdvance: () => this.handleDialogueAdvance(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
         onToggleMute: () => this.toggleMute(),
@@ -214,6 +240,8 @@ export class GameApp {
       loadFromSlot: (slotId) => this.loadFromSlot(slotId),
       startFishingDemo: () => this.startFishingDemo(),
       completeFishingCatch: (perfect) => this.completeFishingCatch(perfect),
+      openNpcDialogue: (npcId, expr) => this.openNpcDialogue(npcId, expr),
+      openBulletin: () => this.openBulletin(),
       getTelemetryBase: () => this.getTelemetryBase(),
     });
 
@@ -247,6 +275,8 @@ export class GameApp {
       this.paused ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
+      this.bulletinOpen ||
+      this.activeDialogue !== null ||
       this.dayEndLedgerOpen ||
       this.sceneManager.isTransitioning()
     );
@@ -264,6 +294,7 @@ export class GameApp {
       this.world.calendar.day,
       clamped,
     );
+    syncNpcsToScheduleImmediate(this.world);
     this.renderSingleFrame(0);
   }
 
@@ -278,12 +309,14 @@ export class GameApp {
       targetDay,
       this.world.calendar.minuteOfDay,
     );
+    syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(season, this.world.weather);
     this.renderSingleFrame(0);
   }
 
   setWeather(weather: Weather): void {
     this.world.weather = weather;
+    syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(this.world.calendar.season, weather);
     this.renderSingleFrame(0);
   }
@@ -423,9 +456,13 @@ export class GameApp {
     this.sceneManager.fishingFX.clear();
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
+    this.bulletinOpen = false;
+    this.activeDialogue = null;
     this.dayEndLedgerOpen = false;
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setWorldMapOpen(false);
+    gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setToast(null);
@@ -443,6 +480,7 @@ export class GameApp {
     }
     ensureZone(this.world, targetZone);
     this.world.activeZone = targetZone;
+    syncNpcsToScheduleImmediate(this.world);
     this.syncBrokenBridgeWalkability();
     this.paused = preset.paused;
     gameStore.getState().setPaused(preset.paused);
@@ -475,12 +513,25 @@ export class GameApp {
       this.setupFishingDemoState(false);
     } else if (name === 'fishing_caught') {
       this.setupFishingDemoState(true);
+    } else if (name === 'townsfolk_dialogue') {
+      this.world.player.inventory = createStarterInventory();
+      addItemToInventory(this.world.player.inventory, 'tulip', 2, 1);
+      const tulipSlot = this.world.player.inventory.findIndex((s) => s?.itemId === 'tulip');
+      if (tulipSlot >= 0 && tulipSlot < HOTBAR_SIZE) {
+        selectHotbarSlot(this.world.player, tulipSlot);
+      }
+      this.world.player.facing = 'north';
+      this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('north'));
     }
 
     this.sceneManager.syncSeasonAndWeather(preset.season, preset.weather);
     this.sceneManager.syncZoneState(this.world);
     this.sceneManager.cameraRig.setAzimuthIndex(preset.cameraYawIndex, true);
     this.setPlayerPosition(preset.playerPosition.x, preset.playerPosition.z);
+
+    if (name === 'townsfolk_dialogue') {
+      this.openNpcDialogue('mina', 'happy');
+    }
   }
 
   stepFrames(count: number): void {
@@ -547,6 +598,24 @@ export class GameApp {
         gameStore.getState().setMorningNoteKey(null);
       },
       dismissFishingCatch: () => this.dismissFishingCatch(),
+      closeDialogue: () => this.closeDialogue(),
+      giftInDialogue: () => this.handleGiftNpc(),
+      deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
+      closeBulletin: () => this.closeBulletin(),
+      acceptBulletinRequest: (requestId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = acceptBulletinRequest(this.world, requestId);
+        this.applySimResult(res);
+      },
+      completeBulletinRequest: (requestId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const req = this.world.bulletinRequests.find((r) => r.id === requestId);
+        const res = completeBulletinRequest(this.world, requestId);
+        if (res.changed && req) {
+          this.showToast('bulletin.completedToast', { gold: req.rewardGold });
+        }
+        this.applySimResult(res);
+      },
       toggleMute: () => this.toggleMute(),
       setMasterVolume: (value) => {
         this.sceneManager.audioEngine.setMasterVolume(value);
@@ -595,6 +664,10 @@ export class GameApp {
     this.fishingState = createFishingState();
     this.sceneManager.fishingFX.clear();
     this.world = loaded;
+    this.activeDialogue = null;
+    this.bulletinOpen = false;
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().setBulletinOpen(false);
     ensureZone(this.world, this.world.activeZone);
     const zone = getActiveZone(this.world);
     const targetX = this.world.player.subX ?? this.world.player.x + 0.5;
@@ -784,7 +857,7 @@ export class GameApp {
   }
 
   private selectHotbarSlot(slotIndex: number): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen) return;
+    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -802,7 +875,7 @@ export class GameApp {
   }
 
   private cycleHotbarSlot(delta: number): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen) return;
+    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -841,6 +914,14 @@ export class GameApp {
       this.applySimResult(res);
       return;
     }
+    if (this.activeDialogue) {
+      this.closeDialogue();
+      return;
+    }
+    if (this.bulletinOpen) {
+      this.closeBulletin();
+      return;
+    }
     if (this.worldMapOpen) {
       this.closeWorldMap();
       return;
@@ -865,7 +946,7 @@ export class GameApp {
   }
 
   private toggleWorldMap(): void {
-    if (this.dayEndLedgerOpen || this.pauseModalOpen) {
+    if (this.dayEndLedgerOpen || this.pauseModalOpen || this.bulletinOpen || this.activeDialogue) {
       return;
     }
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
@@ -1067,6 +1148,11 @@ export class GameApp {
       return;
     }
 
+    if (target.kind === 'npc') {
+      this.talkToNpcAndOpenDialogue(target.npcId);
+      return;
+    }
+
     if (target.kind === 'harvest') {
       const res = harvestCropOnTile(this.world, target.x, target.y);
       this.applySimResult(res);
@@ -1166,8 +1252,7 @@ export class GameApp {
         this.showToast('toasts.smithySoon');
         break;
       case 'bulletin_board':
-        this.sceneManager.foleySynth.playUiClick();
-        this.showToast('toasts.bulletinSoon');
+        this.openBulletin();
         break;
       case 'sora_easel':
         this.sceneManager.foleySynth.playUiClick();
@@ -1235,6 +1320,27 @@ export class GameApp {
     zone: ZoneState,
     hovered: HoveredTileResult | null,
   ): ContextualTarget | null {
+    // Priority 0: Directly hovered villager within generous reach
+    if (hovered) {
+      let bestHoveredNpc: NpcId | null = null;
+      let bestHoverDist = Infinity;
+      for (const npcId of NPC_IDS) {
+        const npc = this.world.npcs[npcId];
+        if (npc.zone !== zone.id) continue;
+        const nx = npc.x + 0.5;
+        const nz = npc.y + 0.5;
+        const hoverDist = Math.hypot(hovered.x + 0.5 - nx, hovered.y + 0.5 - nz);
+        const playerDist = Math.hypot(this.playerX - nx, this.playerZ - nz);
+        if (hoverDist <= 0.9 && playerDist <= 2.4 && hoverDist < bestHoverDist) {
+          bestHoverDist = hoverDist;
+          bestHoveredNpc = npcId;
+        }
+      }
+      if (bestHoveredNpc) {
+        return { kind: 'npc', npcId: bestHoveredNpc };
+      }
+    }
+
     // Priority 1: Ripe crop or ground forageable on hovered (in-range) tile, facing tile, or underfoot tile
     const cropCandidates: Array<{ x: number; y: number }> = [];
     if (hovered && hovered.inRange) {
@@ -1295,9 +1401,19 @@ export class GameApp {
       }
     }
 
-    // Priority 2b: Adjacent prop or portal within snug interaction range
+    // Priority 2b: Adjacent villager, prop, or portal within snug interaction range
     let bestTarget: ContextualTarget | null = null;
     let bestDist = Infinity;
+
+    for (const npcId of NPC_IDS) {
+      const npc = this.world.npcs[npcId];
+      if (npc.zone !== zone.id) continue;
+      const dist = Math.hypot(this.playerX - (npc.x + 0.5), this.playerZ - (npc.y + 0.5));
+      if (dist <= 1.5 && dist < bestDist) {
+        bestDist = dist;
+        bestTarget = { kind: 'npc', npcId };
+      }
+    }
 
     for (const portal of zone.portals) {
       const dist = distanceToBox(
@@ -1330,12 +1446,25 @@ export class GameApp {
     zone: ZoneState,
     hovered: HoveredTileResult | null,
   ): ContextualPromptState | null {
-    if (this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen) {
+    if (
+      this.pauseModalOpen ||
+      this.worldMapOpen ||
+      this.bulletinOpen ||
+      this.activeDialogue !== null ||
+      this.dayEndLedgerOpen
+    ) {
       return null;
     }
     const target = this.findContextualTarget(zone, hovered);
     if (!target) {
       return null;
+    }
+
+    if (target.kind === 'npc') {
+      return {
+        actionKey: 'prompts.talkTo',
+        itemKey: NPCS[target.npcId].nameKey,
+      };
     }
 
     if (target.kind === 'harvest') {
@@ -1400,7 +1529,7 @@ export class GameApp {
       case 'bram_smithy':
         return { actionKey: 'landmarks.bramSmithy' };
       case 'bulletin_board':
-        return { actionKey: 'landmarks.bulletinBoard' };
+        return { actionKey: 'prompts.readBulletin' };
       case 'sora_easel':
         return { actionKey: 'landmarks.soraEasel' };
       case 'glimmer_shrine':
@@ -1410,6 +1539,218 @@ export class GameApp {
       default:
         return null;
     }
+  }
+
+  private findGiftTargetNpcId(): NpcId | null {
+    const zone = getActiveZone(this.world);
+    const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+    if (hovered) {
+      let bestNpc: NpcId | null = null;
+      let bestHoverDist = Infinity;
+      for (const npcId of NPC_IDS) {
+        const npc = this.world.npcs[npcId];
+        if (npc.zone !== zone.id) continue;
+        const nx = npc.x + 0.5;
+        const nz = npc.y + 0.5;
+        const hoverDist = Math.hypot(hovered.x + 0.5 - nx, hovered.y + 0.5 - nz);
+        const playerDist = Math.hypot(this.playerX - nx, this.playerZ - nz);
+        if (hoverDist <= 0.9 && playerDist <= 2.4 && hoverDist < bestHoverDist) {
+          bestHoverDist = hoverDist;
+          bestNpc = npcId;
+        }
+      }
+      if (bestNpc) {
+        return bestNpc;
+      }
+    }
+
+    let nearestNpc: NpcId | null = null;
+    let nearestDist = Infinity;
+    for (const npcId of NPC_IDS) {
+      const npc = this.world.npcs[npcId];
+      if (npc.zone !== zone.id) continue;
+      const dist = Math.hypot(this.playerX - (npc.x + 0.5), this.playerZ - (npc.y + 0.5));
+      if (dist <= 1.65 && dist < nearestDist) {
+        nearestDist = dist;
+        nearestNpc = npcId;
+      }
+    }
+    return nearestNpc;
+  }
+
+  private talkToNpcAndOpenDialogue(npcId: NpcId): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.syncPlayerPositionToWorld();
+    const res = talkToNpc(this.world, npcId);
+    this.activeDialogue = {
+      npcId,
+      expression: res.expression,
+      textKey: res.dialogueKey,
+      friendshipPoints: res.friendshipPoints,
+      giftedToday: this.world.npcs[npcId].giftedToday,
+      giftGainPoints: null,
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      instantReveal: false,
+    };
+    this.dialogueOpenedAtMs = performance.now();
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(this.activeDialogue);
+    this.renderSingleFrame(0);
+  }
+
+  openNpcDialogue(
+    npcId: NpcId,
+    expressionOverride?: NpcExpression,
+    instantReveal = true,
+  ): void {
+    this.bulletinOpen = false;
+    gameStore.getState().setBulletinOpen(false);
+    this.syncPlayerPositionToWorld();
+    const res = talkToNpc(this.world, npcId);
+    this.activeDialogue = {
+      npcId,
+      expression: expressionOverride ?? res.expression,
+      textKey: res.dialogueKey,
+      friendshipPoints: res.friendshipPoints,
+      giftedToday: this.world.npcs[npcId].giftedToday,
+      giftGainPoints: null,
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      instantReveal,
+    };
+    this.dialogueOpenedAtMs = performance.now();
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(this.activeDialogue);
+    this.renderSingleFrame(0);
+  }
+
+  private closeDialogue(playClick = true): void {
+    if (!this.activeDialogue) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.activeDialogue = null;
+    gameStore.getState().setDialogue(null);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private handleDialogueAdvance(): void {
+    if (!this.activeDialogue) return;
+    const locale = gameStore.getState().locale;
+    const fullText = translateKey(locale, this.activeDialogue.textKey);
+    const typeDurationMs = fullText.length * 18;
+    if (
+      !this.activeDialogue.instantReveal &&
+      performance.now() - this.dialogueOpenedAtMs < typeDurationMs
+    ) {
+      this.sceneManager.foleySynth.playUiClick();
+      this.activeDialogue = { ...this.activeDialogue, instantReveal: true };
+      gameStore.getState().setDialogue(this.activeDialogue);
+      return;
+    }
+    this.closeDialogue();
+  }
+
+  private handleGiftNpc(): void {
+    if (this.pauseModalOpen || this.worldMapOpen || this.bulletinOpen || this.dayEndLedgerOpen) {
+      return;
+    }
+    const npcId = this.activeDialogue?.npcId ?? this.findGiftTargetNpcId();
+    if (!npcId) {
+      return;
+    }
+
+    void this.sceneManager.audioEngine.unlock();
+    this.syncPlayerPositionToWorld();
+    const res = giftSelectedItemToNpc(this.world, npcId);
+    if (!res.changed) {
+      this.sceneManager.foleySynth.playUiClick();
+      if (res.toastKey) {
+        this.showToast(res.toastKey);
+      }
+      return;
+    }
+
+    this.activeDialogue = {
+      npcId,
+      expression: res.expression ?? 'happy',
+      textKey: res.dialogueKey ?? resolveNpcDialogue(this.world, npcId).dialogueKey,
+      friendshipPoints: res.friendshipPoints,
+      giftedToday: this.world.npcs[npcId].giftedToday,
+      giftGainPoints: res.pointsAwarded,
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      instantReveal: true,
+    };
+    this.dialogueOpenedAtMs = performance.now();
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(this.activeDialogue);
+
+    const npcName = translateKey(gameStore.getState().locale, NPCS[npcId].nameKey);
+    const itemDef = res.itemId ? getItemDef(res.itemId) : undefined;
+    const itemName = itemDef
+      ? translateKey(gameStore.getState().locale, itemDef.nameKey)
+      : '';
+    this.showToast('toasts.giftGiven', {
+      npc: npcName,
+      item: itemName,
+      points: res.pointsAwarded,
+    });
+    this.applySimResult(res);
+  }
+
+  private handleDeliverQuestInDialogue(requestId: string): void {
+    if (!this.activeDialogue) return;
+    this.sceneManager.foleySynth.playUiClick();
+    const req = this.world.bulletinRequests.find((r) => r.id === requestId);
+    const res = completeBulletinRequest(this.world, requestId);
+    if (!res.changed) {
+      if (res.toastKey) {
+        this.showToast(res.toastKey);
+      }
+      return;
+    }
+
+    const npcId = this.activeDialogue.npcId;
+    this.activeDialogue = {
+      npcId,
+      expression: 'happy',
+      textKey: `npcs.giftReactions.${npcId}.love`,
+      friendshipPoints: this.world.npcs[npcId].friendshipPoints,
+      giftedToday: this.world.npcs[npcId].giftedToday,
+      giftGainPoints: req?.rewardFriendship ?? null,
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      instantReveal: true,
+    };
+    this.dialogueOpenedAtMs = performance.now();
+    gameStore.getState().setDialogue(this.activeDialogue);
+    if (req) {
+      this.showToast('bulletin.completedToast', { gold: req.rewardGold });
+    }
+    this.applySimResult(res);
+  }
+
+  openBulletin(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.activeDialogue = null;
+    this.bulletinOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().setBulletinOpen(true);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeBulletin(playClick = true): void {
+    if (!this.bulletinOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.bulletinOpen = false;
+    gameStore.getState().setBulletinOpen(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
   }
 
   private applySimResult(res: SimActionResult): void {
@@ -1446,6 +1787,8 @@ export class GameApp {
 
     this.dayEndLedgerOpen = true;
     this.pauseModalOpen = false;
+    this.bulletinOpen = false;
+    this.activeDialogue = null;
     this.inputController.clearHeldKeys();
 
     const summary = this.world.lastDaySummary ?? {
@@ -1455,6 +1798,8 @@ export class GameApp {
     };
 
     gameStore.getState().setPauseModalOpen(false);
+    gameStore.getState().setBulletinOpen(false);
+    gameStore.getState().setDialogue(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);
@@ -1515,6 +1860,7 @@ export class GameApp {
     if (!clockPaused) {
       const clockStep = advanceClock(this.world.calendar, dt, false);
       this.world.calendar = clockStep.calendar;
+      updateNpcsForTime(this.world, dt);
       if (clockStep.passedOut) {
         const res = triggerPassOutIfNeeded(this.world, 'midnight');
         if (res.changed) {

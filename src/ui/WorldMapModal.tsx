@@ -290,6 +290,7 @@ export function WorldMapModal({
                   <span
                     key={pin.id}
                     className="glimmer-map-villager-pin"
+                    data-testid={`map-villager-pin-${pin.id}`}
                     style={{
                       left: `${clampPinPct(pin.x, dims.w)}%`,
                       top: `${clampPinPct(pin.y, dims.h)}%`,
@@ -346,6 +347,25 @@ export function WorldMapModal({
             </div>
           </div>
         </footer>
+
+        {villagerPins.length > 0 && (
+          <div className="glimmer-map-villager-legend" data-testid="map-villager-legend">
+            <span className="glimmer-muted-ink">{t(locale, 'map.villagersLegend')}:</span>
+            <div className="glimmer-map-villager-chips">
+              {villagerPins.map((pin) => (
+                <span key={pin.id} className="glimmer-map-villager-chip">
+                  <span
+                    className="glimmer-map-node-dot"
+                    style={{ backgroundColor: pin.color }}
+                    aria-hidden="true"
+                  />
+                  <strong>{translateKey(locale, pin.nameKey)}</strong>
+                  <span className="glimmer-muted-ink">· {t(locale, `zones.${pin.zone}`)}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -360,6 +380,7 @@ function ConnectedWorldMapContent() {
   const weather = useGameStore((s) => s.weather);
   const tomorrowWeather = useGameStore((s) => s.tomorrowWeather);
   const restorationStage = useGameStore((s) => s.restorationStage);
+  const villagerPins = useGameStore((s) => s.villagerPins);
   const actions = useGameStore((s) => s.actions);
 
   return (
@@ -373,7 +394,7 @@ function ConnectedWorldMapContent() {
       weather={weather}
       tomorrowWeather={tomorrowWeather}
       restorationStage={restorationStage}
-      villagerPins={[]}
+      villagerPins={villagerPins}
       onClose={() => actions?.closeWorldMap()}
     />
   );

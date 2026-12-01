@@ -5,6 +5,8 @@ import { advanceCropsForNewDay } from './farming';
 import { regenerateDailyWorldResources } from './foraging';
 import { ensureZone } from './grid';
 import { removeItemFromInventory } from './inventory';
+import { resetNpcsForNewDay } from './npc';
+import { refreshDailyBulletinRequests } from './quests';
 import type { ItemStack, ShippingLineItem, ShippingSummary, WorldState } from './state';
 import { advanceToNextDay, forecastWeather } from './time';
 
@@ -120,6 +122,8 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
 
   const cropEvents = advanceCropsForNewDay(world, nextCalendar.season, world.weather);
   regenerateDailyWorldResources(world, true);
+  resetNpcsForNewDay(world);
+  refreshDailyBulletinRequests(world);
 
   ensureZone(world, 'farmhouse');
   world.activeZone = 'farmhouse';

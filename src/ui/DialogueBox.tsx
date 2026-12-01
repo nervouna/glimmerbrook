@@ -1,0 +1,271 @@
+import { useEffect, useState } from 'react';
+import { getItemDef, isToolItem } from '../content/items';
+import { NPCS } from '../content/npcs';
+import { useGameStore } from '../game/store';
+import { type Locale, t, translateKey } from '../i18n';
+import { MAX_HEARTS, MAX_FRIENDSHIP_POINTS, getNpcHearts } from '../sim/npc';
+import type { BulletinRequest, ItemStack, NpcExpression, NpcId } from '../sim/state';
+import { ItemIcon } from './ItemIcon';
+
+export interface DialogueBoxProps {
+  open: boolean;
+  locale: Locale;
+  npcId: NpcId;
+  expression: NpcExpression;
+  text: string;
+  friendshipPoints: number;
+  giftableItem: ItemStack | null;
+  giftedToday: boolean;
+  giftGainPoints?: number | null;
+  completableQuest?: BulletinRequest | null;
+  instantReveal?: boolean;
+  onAdvanceOrClose: () => void;
+  onGiftHeldItem: () => void;
+  onDeliverQuest: (requestId: string) => void;
+  onClose: () => void;
+}
+
+function PixelHeart({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className="glimmer-pixel-heart"
+      aria-hidden="true"
+    >
+      <path
+        fill="#4f3222"
+        d="M3 2h3v1h1v1h2V3h1V2h3v1h1v1h1v4h-1v2h-1v1h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3v-1H2V8H1V4h1V3h1V2z"
+      />
+      <path
+        fill={filled ? '#e25444' : '#d8c3a2'}
+        d="M3 3h3v1h1v1h2V4h1V3h3v1h1v4h-1v2h-1v1h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4v-1H3V8H2V4h1V3z"
+      />
+      {filled && <path fill="#ffd8e2" d="M3 4h2v1H4v2H3V4z" />}
+    </svg>
+  );
+}
+
+export function DialogueBox({
+  open,
+  locale,
+  npcId,
+  expression,
+  text,
+  friendshipPoints,
+  giftableItem,
+  giftedToday,
+  giftGainPoints = null,
+  completableQuest = null,
+  instantReveal = false,
+  onAdvanceOrClose,
+  onGiftHeldItem,
+  onDeliverQuest,
+  onClose,
+}: DialogueBoxProps) {
+  const [revealedChars, setRevealedChars] = useState(text.length);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    if (instantReveal) {
+      setRevealedChars(text.length);
+      return;
+    }
+    setRevealedChars(0);
+    const timer = window.setInterval(() => {
+      setRevealedChars((prev) => {
+        if (prev >= text.length) {
+          window.clearInterval(timer);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 18);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [open, text, instantReveal]);
+
+  if (!open) {
+    return null;
+  }
+
+  const def = NPCS[npcId];
+  const portraitSrc = def.portraits[expression];
+  const speakerName = translateKey(locale, def.nameKey);
+  const speakerRole = translateKey(locale, def.roleKey);
+  const hearts = getNpcHearts(friendshipPoints);
+  const canGiftHeld = giftableItem !== null && !isToolItem(giftableItem.itemId);
+  const heldDef = giftableItem ? getItemDef(giftableItem.itemId) : undefined;
+  const visibleText = text.slice(0, revealedChars);
+  const isTypingDone = revealedChars >= text.length;
+
+  return (
+    <div
+      className="glimmer-dialogue-layer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={speakerName}
+      data-testid="dialogue-box"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        className="glimmer-wood-frame glimmer-dialogue-card"
+        onClick={() => {
+          if (!isTypingDone) {
+            setRevealedChars(text.length);
+          } else {
+            onAdvanceOrClose();
+          }
+        }}
+      >
+        <div className="glimmer-dialogue-portrait-col">
+          <div className="glimmer-dialogue-portrait-frame">
+            <img
+              src={portraitSrc}
+              alt={speakerName}
+              width={112}
+              height={112}
+              className="glimmer-dialogue-portrait"
+              data-testid="dialogue-portrait"
+            />
+          </div>
+        </div>
+
+        <div className="glimmer-dialogue-content-col">
+          <header className="glimmer-dialogue-header">
+            <div className="glimmer-dialogue-identity">
+              <strong className="glimmer-dialogue-name" data-testid="dialogue-speaker-name">
+                {speakerName}
+              </strong>
+              <span className="glimmer-dialogue-role">{speakerRole}</span>
+            </div>
+
+            <div className="glimmer-dialogue-hearts-wrap">
+              <div
+                className="glimmer-dialogue-hearts"
+                data-testid="dialogue-hearts"
+                title={`${t(locale, 'dialogue.heartsLabel')}: ${friendshipPoints} / ${MAX_FRIENDSHIP_POINTS}`}
+              >
+                {Array.from({ length: MAX_HEARTS }, (_, idx) => (
+                  <PixelHeart key={idx} filled={idx < hearts} />
+                ))}
+              </div>
+              {giftGainPoints !== null && giftGainPoints > 0 && (
+                <span className="glimmer-tag-gold" data-testid="dialogue-gift-gain">
+                  {translateKey(locale, 'dialogue.giftGained', { points: giftGainPoints })}
+                </span>
+              )}
+            </div>
+          </header>
+
+          <p className="glimmer-dialogue-text" data-testid="dialogue-text">
+            {visibleText}
+          </p>
+
+          <footer
+            className="glimmer-dialogue-footer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="glimmer-dialogue-actions">
+              {canGiftHeld && heldDef && !giftedToday && (
+                <button
+                  type="button"
+                  className="glimmer-secondary-btn glimmer-btn-compact glimmer-dialogue-gift-btn"
+                  data-testid="dialogue-gift-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onGiftHeldItem();
+                  }}
+                >
+                  <kbd className="glimmer-kbd">G</kbd>
+                  <ItemIcon
+                    itemId={giftableItem.itemId}
+                    size={18}
+                    quality={giftableItem.quality}
+                  />
+                  <span>
+                    {t(locale, 'dialogue.giveHeldBtn')} ({translateKey(locale, heldDef.nameKey)})
+                  </span>
+                </button>
+              )}
+
+              {giftedToday && (
+                <span className="glimmer-tag-neutral">{t(locale, 'dialogue.giftedBadge')}</span>
+              )}
+
+              {completableQuest && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact"
+                  data-testid="dialogue-deliver-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onDeliverQuest(completableQuest.id);
+                  }}
+                >
+                  ★ {t(locale, 'dialogue.deliverQuestBtn')} (+{completableQuest.rewardGold} g)
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="glimmer-secondary-btn glimmer-btn-xs"
+              data-testid="dialogue-close-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onClose();
+              }}
+            >
+              {isTypingDone ? `${t(locale, 'dialogue.closeHint')} (Space / Esc)` : t(locale, 'dialogue.continueHint')}
+            </button>
+          </footer>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ConnectedDialogueBox() {
+  const dialogue = useGameStore((s) => s.dialogue);
+  const locale = useGameStore((s) => s.locale);
+  const hotbar = useGameStore((s) => s.hotbar);
+  const selectedSlot = useGameStore((s) => s.selectedSlot);
+  const actions = useGameStore((s) => s.actions);
+
+  if (!dialogue) {
+    return null;
+  }
+
+  const held = hotbar[selectedSlot] ?? null;
+  const text = translateKey(locale, dialogue.textKey);
+
+  return (
+    <DialogueBox
+      open={true}
+      locale={locale}
+      npcId={dialogue.npcId}
+      expression={dialogue.expression}
+      text={text}
+      friendshipPoints={dialogue.friendshipPoints}
+      giftableItem={held}
+      giftedToday={dialogue.giftedToday}
+      giftGainPoints={dialogue.giftGainPoints}
+      completableQuest={dialogue.completableQuest}
+      instantReveal={dialogue.instantReveal ?? false}
+      onAdvanceOrClose={() => actions?.closeDialogue()}
+      onGiftHeldItem={() => actions?.giftInDialogue()}
+      onDeliverQuest={(reqId) => actions?.deliverQuestInDialogue(reqId)}
+      onClose={() => actions?.closeDialogue()}
+    />
+  );
+}
