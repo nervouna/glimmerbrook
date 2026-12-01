@@ -320,6 +320,7 @@ export interface WorldState {
   coop: CoopState;
   windmill: WindmillState;
   shrineOfferings: ShrineOfferingsState;
+  participatedFestivals: string[];
   pendingUpgrade?: PendingToolUpgrade;
 }
 

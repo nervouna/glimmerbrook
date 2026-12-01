@@ -57,6 +57,7 @@ export interface QAHarnessBridge {
   setRestorationStage(stage: number): void;
   openWindmill(): void;
   openShrine(): void;
+  openFestivalModal(): void;
   getTelemetry(): QATelemetry;
 }
 
@@ -222,6 +223,10 @@ export class QAHarness implements QAHarnessBridge {
 
   openShrine(): void {
     this.host.openShrine();
+  }
+
+  openFestivalModal(): void {
+    this.host.openFestivalModal();
   }
 
   getTelemetry(): QATelemetry {

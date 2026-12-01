@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react';
+import {
+  FESTIVAL_DAY,
+  FESTIVAL_END_MINUTE,
+  FESTIVAL_START_MINUTE,
+  type FestivalId,
+  getFestivalForSeason,
+} from '../content/festivals';
 import { getItemDef, isToolItem } from '../content/items';
 import { NPCS } from '../content/npcs';
 import { useGameStore } from '../game/store';
@@ -21,6 +28,8 @@ export interface DialogueBoxProps {
   instantReveal?: boolean;
   shopShortcut?: 'mina' | 'bram' | null;
   onOpenShop?: (shop: 'mina' | 'bram') => void;
+  festivalShortcut?: { festivalId: FestivalId; labelKey: string } | null;
+  onOpenFestival?: () => void;
   onAdvanceOrClose: () => void;
   onGiftHeldItem: () => void;
   onDeliverQuest: (requestId: string) => void;
@@ -64,6 +73,8 @@ export function DialogueBox({
   instantReveal = false,
   shopShortcut = null,
   onOpenShop,
+  festivalShortcut = null,
+  onOpenFestival,
   onAdvanceOrClose,
   onGiftHeldItem,
   onDeliverQuest,
@@ -233,6 +244,20 @@ export function DialogueBox({
                   {t(locale, shopShortcut === 'mina' ? 'shop.openStoreBtn' : 'shop.openSmithyBtn')}
                 </button>
               )}
+
+              {festivalShortcut && onOpenFestival && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact glimmer-festival-dialogue-btn"
+                  data-testid="dialogue-open-festival-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenFestival();
+                  }}
+                >
+                  {translateKey(locale, festivalShortcut.labelKey)}
+                </button>
+              )}
             </div>
 
             <button
@@ -258,6 +283,9 @@ export function ConnectedDialogueBox() {
   const locale = useGameStore((s) => s.locale);
   const hotbar = useGameStore((s) => s.hotbar);
   const selectedSlot = useGameStore((s) => s.selectedSlot);
+  const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
+  const zone = useGameStore((s) => s.zone);
   const minuteOfDay = useGameStore((s) => s.minuteOfDay);
   const actions = useGameStore((s) => s.actions);
 
@@ -267,10 +295,19 @@ export function ConnectedDialogueBox() {
 
   const held = hotbar[selectedSlot] ?? null;
   const text = translateKey(locale, dialogue.textKey);
+  const dayFestival = getFestivalForSeason(season);
+  const festivalLive =
+    day === FESTIVAL_DAY &&
+    minuteOfDay >= FESTIVAL_START_MINUTE &&
+    minuteOfDay <= FESTIVAL_END_MINUTE;
+  const festivalShortcut =
+    festivalLive && zone === dayFestival.venue && dialogue.npcId === dayFestival.hostNpcId
+      ? { festivalId: dayFestival.id, labelKey: dayFestival.openBtnKey }
+      : null;
   const shopShortcut: 'mina' | 'bram' | null =
-    dialogue.npcId === 'mina' && minuteOfDay >= 480 && minuteOfDay <= 1020
+    !festivalLive && dialogue.npcId === 'mina' && minuteOfDay >= 480 && minuteOfDay <= 1020
       ? 'mina'
-      : dialogue.npcId === 'bram' && minuteOfDay >= 480 && minuteOfDay <= 960
+      : !festivalLive && dialogue.npcId === 'bram' && minuteOfDay >= 480 && minuteOfDay <= 960
         ? 'bram'
         : null;
 
@@ -289,6 +326,8 @@ export function ConnectedDialogueBox() {
       instantReveal={dialogue.instantReveal ?? false}
       shopShortcut={shopShortcut}
       onOpenShop={(shop) => actions?.openShopFromDialogue(shop)}
+      festivalShortcut={festivalShortcut}
+      onOpenFestival={() => actions?.openFestivalFromDialogue()}
       onAdvanceOrClose={() => actions?.closeDialogue()}
       onGiftHeldItem={() => actions?.giftInDialogue()}
       onDeliverQuest={(reqId) => actions?.deliverQuestInDialogue(reqId)}

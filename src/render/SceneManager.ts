@@ -26,6 +26,7 @@ import {
 import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
 import { PlaceableRenderer } from './PlaceableRenderer';
+import { FestivalRenderer } from './FestivalRenderer';
 import { NpcRenderer } from './NpcRenderer';
 import { SkyLanternFX } from './SkyLanternFX';
 import { WaterRenderer } from './WaterRenderer';
@@ -86,6 +87,7 @@ export class SceneManager {
   readonly weatherFX: WeatherFX;
   readonly skyLanternFX: SkyLanternFX;
   readonly npcRenderer: NpcRenderer;
+  readonly festivalRenderer: FestivalRenderer;
   readonly audioEngine: AudioEngine;
   readonly foleySynth: FoleySynth;
 
@@ -112,6 +114,7 @@ export class SceneManager {
   private currentZone: ZoneId;
   private lastRestorationStage: number;
   private celebrationActive = false;
+  private lanternBurstRemainingSec = 0;
   private irisTransition: IrisTransitionState | null = null;
   private irisProgress = 0;
 
@@ -227,6 +230,9 @@ export class SceneManager {
     this.npcRenderer = new NpcRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.npcRenderer.group);
 
+    this.festivalRenderer = new FestivalRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.festivalRenderer.group);
+
     this.audioEngine = new AudioEngine();
     this.foleySynth = new FoleySynth(this.audioEngine);
     this.foleySynth.setSeason(this.currentSeason);
@@ -307,6 +313,7 @@ export class SceneManager {
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
     }
     this.applyRestorationStageToZones(world.restorationStage);
+    this.festivalRenderer.sync(world);
     this.refreshPointLights(world, activeOutdoor);
     this.lastRestorationStage = world.restorationStage;
     this.pipeline.invalidateShadowMap();
@@ -395,6 +402,11 @@ export class SceneManager {
           placeablesDirty = true;
           shadowDirty = true;
           break;
+        case 'FESTIVAL_COMPLETED':
+          if (ev.festivalId === 'lantern_night') {
+            this.lanternBurstRemainingSec = 14.0;
+          }
+          break;
         case 'ZONE_CHANGED':
         case 'DAY_ENDED':
           zoneChanged = true;
@@ -461,6 +473,13 @@ export class SceneManager {
       this.applyRestorationStageToZones(world.restorationStage);
       this.refreshPointLights(world, this.outdoorZones.get(world.activeZone));
       this.pipeline.invalidateShadowMap();
+    }
+    if (this.festivalRenderer.sync(world)) {
+      this.refreshPointLights(world, this.outdoorZones.get(world.activeZone));
+      this.pipeline.invalidateShadowMap();
+    }
+    if (this.lanternBurstRemainingSec > 0) {
+      this.lanternBurstRemainingSec = Math.max(0, this.lanternBurstRemainingSec - safeDt);
     }
 
     const zone = ensureZone(world, world.activeZone);
@@ -564,6 +583,7 @@ export class SceneManager {
     }
     this.updateAoePreview(zone, !isIndoor ? aoePreviewTiles : undefined);
 
+    const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
     this.weatherFX.update({
       zone,
       season: world.calendar.season,
@@ -574,19 +594,29 @@ export class SceneManager {
       playerX,
       playerZ,
       chimneyOrigins: activeOutdoor?.chimneyOrigins ?? [],
+      activeFestivalId,
     });
 
     const nightFactor = this.lightingController.sharedUniforms.uNightFactor.value;
+    const winterLanternFestival =
+      activeFestivalId === 'lantern_night' ||
+      (world.activeZone === 'square' &&
+        world.calendar.season === 'winter' &&
+        world.calendar.day === 14 &&
+        this.lanternBurstRemainingSec > 0);
     const lanternsVisible =
       !isIndoor &&
       (this.celebrationActive ||
+        winterLanternFestival ||
         (world.restorationStage >= 4 &&
           ((world.activeZone === 'quarry' &&
             (nightFactor >= 0.35 || world.calendar.minuteOfDay >= 1050)) ||
             nightFactor >= 0.55)));
     this.skyLanternFX.setActive(lanternsVisible);
-    const lanternCenterX = world.activeZone === 'quarry' ? 20.0 : playerX;
-    const lanternCenterZ = world.activeZone === 'quarry' ? 7.5 : playerZ;
+    const lanternCenterX =
+      world.activeZone === 'quarry' ? 20.0 : winterLanternFestival ? 16.0 : playerX;
+    const lanternCenterZ =
+      world.activeZone === 'quarry' ? 7.5 : winterLanternFestival ? 14.0 : playerZ;
     this.skyLanternFX.update(safeDt, this.elapsedSeconds, lanternCenterX, lanternCenterZ);
 
     this.updateIrisTransition(safeDt, inScreen ? screenX : 0.5, inScreen ? screenY : 0.5);
@@ -641,6 +671,7 @@ export class SceneManager {
     this.weatherFX.dispose();
     this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
+    this.festivalRenderer.dispose();
     this.characterRig.dispose();
     this.audioEngine.dispose();
     this.pixelTextures.dispose();
@@ -751,6 +782,7 @@ export class SceneManager {
       ...baseLights,
       ...this.placeableRenderer.getPointLights(),
       ...this.animalRenderer.getPointLights(),
+      ...this.festivalRenderer.getPointLights(),
     ]);
   }
 

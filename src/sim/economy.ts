@@ -1,9 +1,11 @@
+import { getFestivalForSeason } from '../content/festivals';
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { FARMHOUSE_BED_WAKE_X, FARMHOUSE_BED_WAKE_Y } from '../content/zones/farmhouse';
 import { advanceCoopForNewDay } from './animals';
 import { applyMorningSprinklers } from './crafting';
 import type { SimActionResult, SimEvent } from './events';
 import { advanceCropsForNewDay } from './farming';
+import { isFestivalDay } from './festivals';
 import { regenerateDailyWorldResources } from './foraging';
 import { ensureZone } from './grid';
 import { removeItemFromInventory } from './inventory';
@@ -153,9 +155,20 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
     world.objectiveStep = 4;
   }
 
+  const festivalEvents: SimEvent[] = [];
+  if (isFestivalDay(nextCalendar)) {
+    const festival = getFestivalForSeason(nextCalendar.season);
+    festivalEvents.push({
+      type: 'FESTIVAL_STARTED',
+      season: nextCalendar.season,
+      festivalId: festival.id,
+    });
+  }
+
   const events: SimEvent[] = [
     ...cropEvents,
     ...(upgradeEvent ? [upgradeEvent] : []),
+    ...festivalEvents,
     {
       type: 'DAY_ENDED',
       totalDay: endedTotalDay,
@@ -166,6 +179,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   return {
     changed: true,
     events,
+    ...(festivalEvents.length > 0 ? { toastKey: 'festivals.morningInviteToast' } : {}),
   };
 }
 

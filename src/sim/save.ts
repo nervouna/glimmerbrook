@@ -422,6 +422,18 @@ function validateShrineOfferingsState(rawOfferings: unknown): ShrineOfferingsSta
   };
 }
 
+function validateParticipatedFestivals(rawFestivals: unknown): string[] {
+  if (rawFestivals === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawFestivals)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.participatedFestivals');
+  }
+  return rawFestivals.map((entry, idx) =>
+    assertNonEmptyString(entry, `participatedFestivals[${idx}]`),
+  );
+}
+
 function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undefined {
   if (rawUpgrade === undefined) {
     return undefined;
@@ -675,6 +687,7 @@ function validateWorldState(raw: unknown): WorldState {
   const coop = validateCoopState(raw.coop);
   const windmill = validateWindmillState(raw.windmill);
   const shrineOfferings = validateShrineOfferingsState(raw.shrineOfferings);
+  const participatedFestivals = validateParticipatedFestivals(raw.participatedFestivals);
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -717,6 +730,7 @@ function validateWorldState(raw: unknown): WorldState {
     coop,
     windmill,
     shrineOfferings,
+    participatedFestivals,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

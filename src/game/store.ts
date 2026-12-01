@@ -3,6 +3,8 @@ import { useStore } from 'zustand';
 import type { FishId } from '../content/fish';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
+import type { FestivalWishId } from '../content/festivals';
+import type { FestivalParticipationResult } from '../sim/festivals';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
@@ -128,6 +130,13 @@ export interface GameUIActions {
   collectWindmill: () => void;
   openCelebration: () => void;
   closeCelebration: () => void;
+  openFestivalModal: () => void;
+  openFestivalFromDialogue: () => void;
+  closeFestivalModal: () => void;
+  participateFestivalPicnic: () => void;
+  submitFestivalDerbyFish: (slotIndex: number) => void;
+  submitFestivalHarvestEntry: (slotIndex: number) => void;
+  releaseFestivalWishLantern: (wishId: FestivalWishId) => void;
   toggleMute: () => void;
   setMasterVolume: (value: number) => void;
   setMusicVolume: (value: number) => void;
@@ -187,6 +196,9 @@ export interface GameUIState {
   restorationModalStage: 1 | 2 | 3 | 4 | null;
   windmillModalOpen: boolean;
   celebrationOpen: boolean;
+  participatedFestivals: string[];
+  festivalModalOpen: boolean;
+  festivalResult: FestivalParticipationResult | null;
   discoveredItems: string[];
   bulletinRequests: BulletinRequest[];
   villagerPins: MapVillagerPin[];
@@ -228,6 +240,7 @@ export interface GameUIState {
   setRestorationModalStage: (stage: 1 | 2 | 3 | 4 | null) => void;
   setWindmillModalOpen: (open: boolean) => void;
   setCelebrationOpen: (open: boolean) => void;
+  setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
   setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
   setSaveSlots: (slots: SaveSlotSummary[], activeSlot?: SaveSlotId) => void;
@@ -438,6 +451,9 @@ export function createGameStore() {
     restorationModalStage: null,
     windmillModalOpen: false,
     celebrationOpen: false,
+    participatedFestivals: [],
+    festivalModalOpen: false,
+    festivalResult: null,
     discoveredItems: [],
     bulletinRequests: [],
     villagerPins: [],
@@ -491,6 +507,11 @@ export function createGameStore() {
     setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
     setWindmillModalOpen: (windmillModalOpen) => set({ windmillModalOpen }),
     setCelebrationOpen: (celebrationOpen) => set({ celebrationOpen }),
+    setFestivalModal: (festivalModalOpen, result) =>
+      set((state) => ({
+        festivalModalOpen,
+        festivalResult: result !== undefined ? result : state.festivalResult,
+      })),
     setDialogue: (dialogue) => set({ dialogue }),
     setDayEndLedger: (dayEndLedgerOpen, dayEndSummary, dayEndPassedOut) =>
       set({ dayEndLedgerOpen, dayEndSummary, dayEndPassedOut }),
@@ -581,6 +602,8 @@ export function createGameStore() {
               world.coop.chickens[i]?.pettedToday === c.pettedToday,
           );
         const sameDiscovered = state.discoveredItems.length === world.discoveredItems.length;
+        const sameFestivals =
+          state.participatedFestivals.length === world.participatedFestivals.length;
         const sameWindmill =
           state.windmill.queuedWheat === world.windmill.queuedWheat &&
           state.windmill.readyFlour === world.windmill.readyFlour &&
@@ -623,6 +646,7 @@ export function createGameStore() {
           sameUpgrade &&
           sameCoop &&
           sameDiscovered &&
+          sameFestivals &&
           sameWindmill &&
           sameOfferings
         ) {
@@ -667,6 +691,7 @@ export function createGameStore() {
           coopChickens: world.coop.chickens.map((c) => ({ ...c })),
           windmill: { ...world.windmill },
           shrineOfferings: { ...world.shrineOfferings },
+          participatedFestivals: [...world.participatedFestivals],
           discoveredItems: [...world.discoveredItems],
         };
       }),

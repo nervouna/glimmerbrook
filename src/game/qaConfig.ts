@@ -25,7 +25,11 @@ export type QAPresetName =
   | 'shop_preview'
   | 'journal_crafting_preview'
   | 'restoration_windmill'
-  | 'restoration_finale';
+  | 'restoration_finale'
+  | 'festival_spring'
+  | 'festival_summer'
+  | 'festival_autumn'
+  | 'festival_winter';
 
 export type CameraYawIndex = 0 | 1 | 2 | 3;
 
@@ -292,6 +296,50 @@ export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
     playerPosition: { x: 20.0, z: 8.5 },
     paused: true,
     restorationStage: 4,
+  },
+  festival_spring: {
+    name: 'festival_spring',
+    season: 'spring',
+    day: 14,
+    minuteOfDay: 780,
+    weather: 'sunny',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.0, z: 18.8 },
+    paused: true,
+  },
+  festival_summer: {
+    name: 'festival_summer',
+    season: 'summer',
+    day: 14,
+    minuteOfDay: 960,
+    weather: 'sunny',
+    activeZone: 'riverbank',
+    cameraYawIndex: 0,
+    playerPosition: { x: 12.5, z: 12.8 },
+    paused: true,
+  },
+  festival_autumn: {
+    name: 'festival_autumn',
+    season: 'autumn',
+    day: 14,
+    minuteOfDay: 840,
+    weather: 'breezy',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.0, z: 18.8 },
+    paused: true,
+  },
+  festival_winter: {
+    name: 'festival_winter',
+    season: 'winter',
+    day: 14,
+    minuteOfDay: 1050,
+    weather: 'rainy',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 16.0, z: 18.8 },
+    paused: true,
   },
 };
 
