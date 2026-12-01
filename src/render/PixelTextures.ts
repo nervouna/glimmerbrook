@@ -21,9 +21,9 @@ export interface AtlasSpec {
 }
 
 export const TERRAIN_ATLAS_SPEC: AtlasSpec = {
-  cols: 4,
+  cols: 5,
   rows: 2,
-  width: 4 * SLOT_STRIDE_PX,
+  width: 5 * SLOT_STRIDE_PX,
   height: 2 * SLOT_STRIDE_PX,
 };
 
@@ -53,10 +53,12 @@ export const TERRAIN_SLOTS = {
   dirt: { col: 1, row: 0 },
   stone: { col: 2, row: 0 },
   wood: { col: 3, row: 0 },
+  tilledWet: { col: 4, row: 0 },
   cliff: { col: 0, row: 1 },
   basin: { col: 1, row: 1 },
   tilledDry: { col: 2, row: 1 },
   stairs: { col: 3, row: 1 },
+  hearthRug: { col: 4, row: 1 },
 } as const satisfies Record<string, AtlasSlot>;
 
 export const ARCH_SLOTS = {
@@ -441,17 +443,73 @@ function buildTerrainAtlas(season: Season): THREE.Texture {
     }
   });
 
-  // Dry tilled soil rows
+  // Dry tilled soil rows (#8c5d3c ridges with crisp furrow troughs)
   surface.paintSlot(TERRAIN_SLOTS.tilledDry, (set) => {
+    const rng = createRng(650);
+    const ridgeHi = mixRgb(C.dryTilled, C.sand, 0.24);
+    const ridgeLo = mixRgb(C.dryTilled, C.cedar, 0.22);
+    const trough = mixRgb(C.dryTilled, C.wetTilled, 0.65);
     for (let y = 0; y < 32; y += 1) {
       const furrow = y % 8;
       for (let x = 0; x < 32; x += 1) {
-        if (furrow <= 1) {
+        if (x === 0 || x === 31 || y === 0 || y === 31) {
           set(x, y, C.wetTilled);
+        } else if (furrow <= 1) {
+          set(x, y, trough);
         } else if (furrow === 2) {
-          set(x, y, mixRgb(C.dryTilled, C.sand, 0.2));
+          set(x, y, ridgeHi);
         } else {
-          set(x, y, (x + y) % 5 === 0 ? mixRgb(C.dryTilled, C.cedar, 0.25) : C.dryTilled);
+          set(x, y, rng.next() < 0.24 ? ridgeLo : C.dryTilled);
+        }
+      }
+    }
+  });
+
+  // Wet watered tilled soil rows (#4f3222 saturated soil with damp furrow sheen)
+  surface.paintSlot(TERRAIN_SLOTS.tilledWet, (set) => {
+    const rng = createRng(651);
+    const wetDeep = mixRgb(C.wetTilled, [26, 15, 11], 0.42);
+    const wetMid = C.wetTilled;
+    const wetSheen = mixRgb(C.wetTilled, C.dryTilled, 0.34);
+    const moistureGlint = mixRgb(C.wetTilled, C.waterMid, 0.28);
+    for (let y = 0; y < 32; y += 1) {
+      const furrow = y % 8;
+      for (let x = 0; x < 32; x += 1) {
+        if (x === 0 || x === 31 || y === 0 || y === 31) {
+          set(x, y, wetDeep);
+        } else if (furrow <= 1) {
+          set(x, y, wetDeep);
+        } else if (furrow === 2) {
+          set(x, y, (x + y) % 7 === 0 ? moistureGlint : wetSheen);
+        } else {
+          set(x, y, rng.next() < 0.22 ? wetDeep : wetMid);
+        }
+      }
+    }
+  });
+
+  // Braided woven farmhouse hearth rug
+  surface.paintSlot(TERRAIN_SLOTS.hearthRug, (set) => {
+    const rugBase = mixRgb(C.terracotta, C.hearth, 0.2);
+    const rugGold = C.sunflower;
+    const rugCream = C.cream;
+    const rugSage = C.springMid;
+    for (let y = 0; y < 32; y += 1) {
+      for (let x = 0; x < 32; x += 1) {
+        const dx = Math.abs(x - 15.5);
+        const dy = Math.abs(y - 15.5);
+        const ring = Math.max(dx, dy);
+        const weave = (x + y) % 2 === 0;
+        if (ring >= 14) {
+          set(x, y, C.warmBark);
+        } else if (ring >= 11.5) {
+          set(x, y, weave ? rugGold : rugBase);
+        } else if (ring >= 9.5) {
+          set(x, y, rugCream);
+        } else if (ring >= 6.5) {
+          set(x, y, weave ? rugSage : mixRgb(rugSage, rugCream, 0.25));
+        } else {
+          set(x, y, weave ? rugBase : mixRgb(rugBase, rugGold, 0.22));
         }
       }
     }

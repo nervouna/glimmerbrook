@@ -1,0 +1,489 @@
+import type { RockKind, SimEvent } from '../sim/events';
+import type { Season, TileGround } from '../sim/state';
+import type { AudioEngine } from './AudioEngine';
+
+export const PENTATONIC_PICKUP_FREQS = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5] as const;
+
+export type FootstepSurface = 'grass' | 'dirt' | 'stone' | 'wood' | 'snow';
+
+const PICKUP_COMBO_RESET_SEC = 1.25;
+
+export function resolveFootstepSurface(ground: TileGround, isWinter = false): FootstepSurface {
+  if (ground === 'bridge' || ground === 'wood') {
+    return 'wood';
+  }
+  if (ground === 'stone') {
+    return 'stone';
+  }
+  if (isWinter && (ground === 'grass' || ground === 'dirt')) {
+    return 'snow';
+  }
+  if (ground === 'dirt') {
+    return 'dirt';
+  }
+  return 'grass';
+}
+
+export class FoleySynth {
+  private readonly engine: AudioEngine;
+  private isWinter = false;
+  private pickupComboIndex = 0;
+  private lastPickupTimeSec = -100;
+  private stepCount = 0;
+  private lastPlayedSound: string | null = null;
+
+  constructor(engine: AudioEngine) {
+    this.engine = engine;
+  }
+
+  setSeason(season: Season): void {
+    this.isWinter = season === 'winter';
+  }
+
+  getPickupComboIndex(): number {
+    return this.pickupComboIndex;
+  }
+
+  getLastPlayedSound(): string | null {
+    return this.lastPlayedSound;
+  }
+
+  handleSimEvents(
+    events: readonly SimEvent[],
+    options: { deferPickupChimes?: boolean } = {},
+  ): void {
+    let tilledPlayed = false;
+    let waterPlayed = false;
+    let sicklePlayed = false;
+    let pickaxePlayed = false;
+
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'PLAYER_STEPPED':
+          this.playFootstep(ev.ground, this.isWinter);
+          break;
+
+        case 'TOOL_SWUNG':
+          if (ev.toolId === 'tool_pickaxe' && !pickaxePlayed) {
+            this.playPickaxeHit();
+            pickaxePlayed = true;
+          } else if (ev.toolId === 'tool_sickle' && !sicklePlayed) {
+            this.playSickleSwish();
+            sicklePlayed = true;
+          }
+          break;
+
+        case 'TILE_TILLED':
+        case 'TILE_UNTILLED':
+          if (!tilledPlayed) {
+            this.playHoe();
+            tilledPlayed = true;
+          }
+          break;
+
+        case 'CROP_WATERED':
+          if (!waterPlayed) {
+            this.playWaterSplash();
+            waterPlayed = true;
+          }
+          break;
+
+        case 'WATERING_CAN_REFILLED':
+          this.playWaterRefill();
+          break;
+
+        case 'TREE_HIT':
+          this.playAxeHit(ev.remainingHp);
+          break;
+
+        case 'TREE_FELL':
+          this.playTreeFell();
+          break;
+
+        case 'ROCK_MINED':
+          if (!pickaxePlayed) {
+            this.playPickaxeHit(ev.kind);
+            pickaxePlayed = true;
+          } else {
+            this.playRockShatter(ev.kind);
+          }
+          break;
+
+        case 'WEED_CLEARED':
+          if (!sicklePlayed) {
+            this.playSickleSwish();
+            sicklePlayed = true;
+          }
+          break;
+
+        case 'CROP_HARVESTED':
+          if (ev.quality === 1) {
+            this.playStarSparkle();
+          }
+          break;
+
+        case 'ITEM_DROPPED':
+          if (!options.deferPickupChimes) {
+            this.playPickupChime();
+          }
+          break;
+
+        case 'PLAYER_ATE':
+          this.playEatCrunch();
+          break;
+
+        case 'ZONE_CHANGED':
+          if (ev.fromZone === 'farmhouse' || ev.toZone === 'farmhouse') {
+            this.playDoorCreak();
+          }
+          break;
+
+        case 'DAY_ENDED':
+          if (ev.goldEarned > 0) {
+            const count = Math.min(8, Math.max(3, Math.ceil(ev.goldEarned / 60)));
+            this.playCoinCascade(count);
+          }
+          break;
+
+        default:
+          break;
+      }
+    }
+  }
+
+  playFootstep(ground: TileGround, isWinter = this.isWinter): FootstepSurface {
+    const surface = resolveFootstepSurface(ground, isWinter);
+    this.lastPlayedSound = `footstep_${surface}`;
+    this.stepCount += 1;
+
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return surface;
+    }
+
+    const now = ctx.currentTime;
+    const jitter = this.stepCount % 2 === 0 ? 1.04 : 0.95;
+
+    if (surface === 'grass') {
+      this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', 1750 * jitter, 1.3, 0.085);
+      this.triggerTone(ctx, dest, now, 0.05, 'sine', 112 * jitter, 68, 0.06);
+    } else if (surface === 'dirt') {
+      this.triggerTone(ctx, dest, now, 0.065, 'sine', 145 * jitter, 66, 0.12);
+      this.triggerNoiseBurst(ctx, dest, now, 0.05, 'lowpass', 620 * jitter, 0.9, 0.07);
+    } else if (surface === 'stone') {
+      this.triggerTone(ctx, dest, now, 0.045, 'triangle', 860 * jitter, 380, 0.1);
+      this.triggerNoiseBurst(ctx, dest, now, 0.025, 'highpass', 1900, 1.1, 0.055);
+    } else if (surface === 'wood') {
+      this.triggerTone(ctx, dest, now, 0.075, 'triangle', 235 * jitter, 118, 0.13);
+      this.triggerTone(ctx, dest, now, 0.04, 'sine', 420 * jitter, 240, 0.06);
+    } else {
+      this.triggerNoiseBurst(ctx, dest, now, 0.095, 'bandpass', 2450 * jitter, 1.6, 0.11);
+      this.triggerTone(ctx, dest, now, 0.05, 'sine', 96 * jitter, 58, 0.05);
+    }
+
+    return surface;
+  }
+
+  playHoe(): void {
+    this.lastPlayedSound = 'hoe';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.1, 'sine', 175, 68, 0.18);
+    this.triggerNoiseBurst(ctx, dest, now, 0.11, 'bandpass', 740, 1.4, 0.16);
+    this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.06, 'highpass', 1850, 0.8, 0.06);
+  }
+
+  playWaterSplash(): void {
+    this.lastPlayedSound = 'water_splash';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.19, 'bandpass', 1350, 1.1, 0.16);
+    this.triggerTone(ctx, dest, now + 0.02, 0.075, 'sine', 640, 1080, 0.07);
+    this.triggerTone(ctx, dest, now + 0.065, 0.07, 'sine', 880, 1360, 0.055);
+  }
+
+  playWaterRefill(): void {
+    this.lastPlayedSound = 'water_refill';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.24, 'bandpass', 1050, 1.4, 0.14);
+    this.triggerTone(ctx, dest, now + 0.03, 0.1, 'sine', 440, 740, 0.09);
+    this.triggerTone(ctx, dest, now + 0.1, 0.12, 'sine', 587, 987, 0.09);
+  }
+
+  playAxeHit(remainingHp = 3): void {
+    this.lastPlayedSound = 'axe_hit';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const clampedHp = Math.max(0, Math.min(4, remainingHp));
+    const stepMult = 1 + (3 - Math.min(3, clampedHp)) * 0.11;
+
+    this.triggerTone(ctx, dest, now, 0.11, 'triangle', 225 * stepMult, 92 * stepMult, 0.22);
+    this.triggerTone(ctx, dest, now, 0.06, 'sine', 410 * stepMult, 190 * stepMult, 0.11);
+    this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', 1420 * stepMult, 1.8, 0.15);
+  }
+
+  playTreeFell(): void {
+    this.lastPlayedSound = 'tree_fell';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.09, 'bandpass', 1800, 2.2, 0.2);
+    this.triggerTone(ctx, dest, now, 0.09, 'sawtooth', 340, 160, 0.1);
+    this.triggerTone(ctx, dest, now + 0.34, 0.24, 'sine', 102, 42, 0.28);
+    this.triggerNoiseBurst(ctx, dest, now + 0.34, 0.22, 'lowpass', 520, 0.9, 0.2);
+  }
+
+  playPickaxeHit(kind?: RockKind): void {
+    this.lastPlayedSound = 'pickaxe_hit';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const baseFreq = kind === 'gold_ore' ? 1980 : kind === 'copper_ore' ? 1840 : 1680;
+    this.triggerTone(ctx, dest, now, 0.16, 'sine', baseFreq, baseFreq * 0.97, 0.13);
+    this.triggerTone(ctx, dest, now, 0.12, 'triangle', baseFreq * 1.49, baseFreq * 1.46, 0.075);
+    this.triggerNoiseBurst(ctx, dest, now, 0.045, 'highpass', 2400, 1.2, 0.1);
+    if (kind !== undefined) {
+      this.playRockShatter(kind);
+    }
+  }
+
+  playSickleSwish(): void {
+    this.lastPlayedSound = 'sickle_swish';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.12, 'bandpass', 2250, 1.8, 0.14);
+    this.triggerTone(ctx, dest, now, 0.08, 'sine', 780, 340, 0.045);
+  }
+
+  playPickupChime(nowSec?: number): number {
+    this.lastPlayedSound = 'pickup_chime';
+    const ctx = this.engine.getContext();
+    const eventTime = nowSec ?? (ctx ? ctx.currentTime : this.lastPickupTimeSec + 0.1);
+
+    if (eventTime - this.lastPickupTimeSec <= PICKUP_COMBO_RESET_SEC) {
+      this.pickupComboIndex = Math.min(
+        PENTATONIC_PICKUP_FREQS.length - 1,
+        this.pickupComboIndex + 1,
+      );
+    } else {
+      this.pickupComboIndex = 0;
+    }
+    this.lastPickupTimeSec = eventTime;
+
+    const pitch = PENTATONIC_PICKUP_FREQS[this.pickupComboIndex] ?? PENTATONIC_PICKUP_FREQS[0];
+    const dest = this.engine.getSfxInput();
+    if (ctx && dest) {
+      const now = ctx.currentTime;
+      this.triggerTone(ctx, dest, now, 0.2, 'sine', pitch, pitch, 0.15);
+      this.triggerTone(ctx, dest, now, 0.12, 'triangle', pitch * 2, pitch * 2, 0.045);
+    }
+    return pitch;
+  }
+
+  playCoinCascade(count = 5): void {
+    this.lastPlayedSound = 'coin_cascade';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [1567.98, 2093.0, 2349.32, 2637.02];
+    const safeCount = Math.max(1, Math.min(10, Math.round(count)));
+    for (let i = 0; i < safeCount; i += 1) {
+      const start = now + i * 0.05;
+      const freq = notes[i % notes.length] ?? 2093.0;
+      this.triggerTone(ctx, dest, start, 0.14, 'sine', freq, freq * 1.01, 0.11);
+      this.triggerTone(ctx, dest, start + 0.015, 0.1, 'triangle', freq * 1.5, freq * 1.5, 0.04);
+    }
+  }
+
+  playDoorCreak(): void {
+    this.lastPlayedSound = 'door_creak';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.04, 'triangle', 320, 150, 0.12);
+    this.triggerFilteredTone(ctx, dest, now + 0.03, 0.2, 'sawtooth', 240, 295, 650, 0.055);
+    this.triggerTone(ctx, dest, now + 0.21, 0.06, 'sine', 140, 82, 0.12);
+  }
+
+  playEatCrunch(): void {
+    this.lastPlayedSound = 'eat_crunch';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.065, 'bandpass', 1450, 1.7, 0.14);
+    this.triggerNoiseBurst(ctx, dest, now + 0.085, 0.07, 'bandpass', 1180, 1.6, 0.13);
+    this.triggerTone(ctx, dest, now + 0.15, 0.15, 'sine', 523.25, 659.25, 0.07);
+  }
+
+  playUiClick(): void {
+    this.lastPlayedSound = 'ui_click';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.032, 'triangle', 640, 390, 0.1);
+    this.triggerNoiseBurst(ctx, dest, now, 0.015, 'bandpass', 1900, 2.0, 0.05);
+  }
+
+  private playStarSparkle(): void {
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.16, 'sine', 1046.5, 1318.5, 0.085);
+    this.triggerTone(ctx, dest, now + 0.06, 0.18, 'sine', 1567.98, 2093.0, 0.075);
+  }
+
+  private playRockShatter(kind: RockKind): void {
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now + 0.02, 0.14, 'bandpass', 920, 1.1, 0.15);
+    this.triggerTone(ctx, dest, now + 0.02, 0.12, 'sine', 150, 72, 0.14);
+    if (kind === 'copper_ore' || kind === 'gold_ore') {
+      this.triggerTone(ctx, dest, now + 0.05, 0.16, 'sine', 1760, 2217, 0.06);
+    }
+  }
+
+  private triggerTone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    startTime: number,
+    durationSec: number,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    peakGain: number,
+  ): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, startFreq), startTime);
+    if (Math.abs(endFreq - startFreq) > 0.5) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), startTime + durationSec);
+    }
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.008, durationSec * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(startTime);
+    osc.stop(startTime + durationSec + 0.01);
+  }
+
+  private triggerFilteredTone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    startTime: number,
+    durationSec: number,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    cutoffHz: number,
+    peakGain: number,
+  ): void {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, startFreq), startTime);
+    osc.frequency.linearRampToValueAtTime(Math.max(20, endFreq), startTime + durationSec);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(cutoffHz, startTime);
+    filter.Q.setValueAtTime(2.2, startTime);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    osc.start(startTime);
+    osc.stop(startTime + durationSec + 0.01);
+  }
+
+  private triggerNoiseBurst(
+    ctx: AudioContext,
+    dest: AudioNode,
+    startTime: number,
+    durationSec: number,
+    filterType: BiquadFilterType,
+    freqHz: number,
+    q: number,
+    peakGain: number,
+  ): void {
+    const noiseBuffer = this.engine.getNoiseBuffer();
+    if (!noiseBuffer) {
+      return;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+    source.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freqHz, startTime);
+    filter.Q.setValueAtTime(q, startTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.006, durationSec * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    source.start(startTime);
+    source.stop(startTime + durationSec + 0.01);
+  }
+}

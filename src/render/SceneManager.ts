@@ -1,12 +1,23 @@
 import * as THREE from 'three';
+import { AudioEngine } from '../audio/AudioEngine';
+import { FoleySynth } from '../audio/FoleySynth';
 import { PALETTE, SEASONAL_PRESETS } from '../content/palette';
 import { samplePlayerGroundY } from '../game/collision';
+import type { SimEvent } from '../sim/events';
+import { ensureZone, getTile } from '../sim/grid';
 import { createRng } from '../sim/rng';
-import type { Season, Weather, WorldState } from '../sim/state';
+import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { CameraRig } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
+import { CropBatchRenderer } from './CropMeshes';
+import { JuiceFX } from './JuiceFX';
 import { LightingController } from './LightingController';
-import { type HomesteadSceneObjects, buildHomesteadScene } from './MeshFactory';
+import {
+  type FarmhouseSceneObjects,
+  type HomesteadSceneObjects,
+  buildFarmhouseScene,
+  buildHomesteadScene,
+} from './MeshFactory';
 import { PixelPipeline } from './PixelPipeline';
 import { PixelTextures } from './PixelTextures';
 import { WaterRenderer } from './WaterRenderer';
@@ -48,6 +59,14 @@ interface FireflyParticle {
   speed: number;
 }
 
+interface IrisTransitionState {
+  mode: 'full' | 'open_only';
+  elapsed: number;
+  duration: number;
+  midpointCalled: boolean;
+  onMidpoint?: () => void;
+}
+
 export interface RenderTelemetry {
   drawCalls: number;
   triangles: number;
@@ -73,7 +92,12 @@ export class SceneManager {
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
   readonly homesteadObjects: HomesteadSceneObjects;
+  readonly cropRenderer: CropBatchRenderer;
+  readonly juiceFX: JuiceFX;
+  readonly audioEngine: AudioEngine;
+  readonly foleySynth: FoleySynth;
 
+  private farmhouseObjects: FarmhouseSceneObjects | null = null;
   private readonly container: HTMLElement;
   private readonly webglRendererLabel: string;
   private readonly smokeMesh: THREE.InstancedMesh;
@@ -108,6 +132,11 @@ export class SceneManager {
 
   private currentSeason: Season;
   private currentWeather: Weather;
+  private currentZone: ZoneId;
+  private lastRestorationStage: number;
+  private irisTransition: IrisTransitionState | null = null;
+  private irisProgress = 0;
+
   private elapsedSeconds = 0;
   private lastDrawCalls = 0;
   private lastTriangles = 0;
@@ -117,6 +146,8 @@ export class SceneManager {
     this.container = container;
     this.currentSeason = world.calendar.season;
     this.currentWeather = world.weather;
+    this.currentZone = world.activeZone;
+    this.lastRestorationStage = world.restorationStage;
 
     const width = Math.max(1, container.clientWidth || window.innerWidth || 1280);
     const height = Math.max(1, container.clientHeight || window.innerHeight || 720);
@@ -162,21 +193,34 @@ export class SceneManager {
 
     this.pixelTextures = new PixelTextures();
     const seasonBundle = this.pixelTextures.getSeasonBundle(this.currentSeason);
-    const zone = world.zones[world.activeZone] ?? world.zones.homestead;
+    const homestead = world.zones.homestead;
 
     this.homesteadObjects = buildHomesteadScene(
-      zone,
+      homestead,
       seasonBundle,
       this.lightingController.sharedUniforms,
       this.waterRenderer,
     );
     this.scene.add(this.homesteadObjects.group);
-    this.lightingController.setPointLights(this.homesteadObjects.pointLights);
+
+    this.cropRenderer = new CropBatchRenderer(
+      this.lightingController.sharedUniforms,
+      seasonBundle,
+    );
+    this.scene.add(this.cropRenderer.group);
+
+    this.juiceFX = new JuiceFX(this.lightingController.sharedUniforms);
+    this.scene.add(this.juiceFX.group);
+
+    this.audioEngine = new AudioEngine();
+    this.foleySynth = new FoleySynth(this.audioEngine);
+    this.foleySynth.setSeason(this.currentSeason);
 
     this.characterRig = new CharacterRig(this.lightingController.sharedUniforms);
-    const spawnX = world.player.x + 0.5;
-    const spawnZ = world.player.y + 0.5;
-    const spawnY = samplePlayerGroundY(zone, spawnX, spawnZ);
+    const activeZone = world.zones[world.activeZone] ?? homestead;
+    const spawnX = world.player.subX ?? world.player.x + 0.5;
+    const spawnZ = world.player.subY ?? world.player.y + 0.5;
+    const spawnY = samplePlayerGroundY(activeZone, spawnX, spawnZ);
     this.characterRig.setPosition(spawnX, spawnY, spawnZ);
     this.cameraRig.snapToTarget(spawnX, spawnY + 0.45, spawnZ);
     this.scene.add(this.characterRig.root);
@@ -222,9 +266,9 @@ export class SceneManager {
     assignRenderLayers(this.driftMesh, [LAYER_FX]);
     for (let i = 0; i < SEASON_PARTICLE_COUNT; i += 1) {
       this.driftParticles.push({
-        x: fxRng.next() * zone.width,
+        x: fxRng.next() * homestead.width,
         y: 0.5 + fxRng.next() * 7.5,
-        z: fxRng.next() * zone.height,
+        z: fxRng.next() * homestead.height,
         vx: 0.6 + fxRng.next() * 0.6,
         vy: -(0.75 + fxRng.next() * 0.55),
         vz: 0.35 + fxRng.next() * 0.45,
@@ -248,9 +292,9 @@ export class SceneManager {
     assignRenderLayers(this.rainMesh, [LAYER_FX]);
     for (let i = 0; i < RAIN_COUNT; i += 1) {
       this.rainParticles.push({
-        x: fxRng.next() * zone.width,
+        x: fxRng.next() * homestead.width,
         y: fxRng.next() * 9.0,
-        z: fxRng.next() * zone.height,
+        z: fxRng.next() * homestead.height,
         vx: -1.4,
         vy: -13.5,
         vz: 0.7,
@@ -310,11 +354,31 @@ export class SceneManager {
     }
     this.scene.add(this.fireflyMesh);
 
+    this.applyActiveZoneVisibility(world);
+    this.syncZoneState(world);
     this.applySeasonAndWeatherAppearance(this.currentSeason, this.currentWeather);
   }
 
   get domElement(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  getIrisProgress(): number {
+    return this.irisProgress;
+  }
+
+  isTransitioning(): boolean {
+    return this.irisTransition !== null;
+  }
+
+  startZoneTransition(onMidpoint: () => void, durationSec = 0.35): void {
+    this.irisTransition = {
+      mode: 'full',
+      elapsed: 0,
+      duration: Math.max(0.08, durationSec),
+      midpointCalled: false,
+      onMidpoint,
+    };
   }
 
   resize(width: number, height: number): void {
@@ -331,12 +395,105 @@ export class SceneManager {
       this.currentSeason = season;
       const bundle = this.pixelTextures.getSeasonBundle(season);
       this.homesteadObjects.applySeasonBundle(bundle);
-    }
-    if (weather !== this.currentWeather || season !== this.currentSeason) {
-      this.currentWeather = weather;
+      this.farmhouseObjects?.applySeasonBundle(bundle);
+      this.cropRenderer.applySeasonBundle(bundle);
+      this.foleySynth.setSeason(season);
     }
     this.currentWeather = weather;
     this.applySeasonAndWeatherAppearance(season, weather);
+  }
+
+  syncZoneState(world: WorldState): void {
+    const zone = world.zones[world.activeZone] ?? world.zones.homestead;
+    this.applyActiveZoneVisibility(world);
+    this.cropRenderer.syncFromZone(zone);
+    if (zone.id === 'homestead') {
+      this.homesteadObjects.syncObstacles(zone);
+    }
+    if (this.farmhouseObjects) {
+      this.farmhouseObjects.setRestorationStage(world.restorationStage);
+    }
+    this.lastRestorationStage = world.restorationStage;
+    this.pipeline.invalidateShadowMap();
+  }
+
+  handleSimEvents(events: readonly SimEvent[], world: WorldState): void {
+    if (events.length === 0) {
+      return;
+    }
+
+    const playerX = world.player.subX ?? world.player.x + 0.5;
+    const playerZ = world.player.subY ?? world.player.y + 0.5;
+
+    this.juiceFX.handleSimEvents(events, world, {
+      cameraRig: this.cameraRig,
+      onPickupCollected: () => {
+        this.foleySynth.playPickupChime();
+      },
+    });
+    this.foleySynth.handleSimEvents(events, { deferPickupChimes: true });
+
+    let cropsDirty = false;
+    let obstaclesDirty = false;
+    let zoneChanged = false;
+    let shadowDirty = false;
+
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'TOOL_SWUNG':
+          this.characterRig.triggerToolSwing(ev.toolId, ev.x + 0.5, ev.y + 0.5, ev.tier);
+          break;
+        case 'CROP_WATERED':
+          this.cropRenderer.triggerWaterBounce(ev.x, ev.y);
+          cropsDirty = true;
+          break;
+        case 'TILE_TILLED':
+        case 'TILE_UNTILLED':
+        case 'CROP_PLANTED':
+        case 'CROP_HARVESTED':
+        case 'CROP_WITHERED':
+          cropsDirty = true;
+          break;
+        case 'TREE_HIT':
+          this.homesteadObjects.triggerTreeHit(ev.x, ev.y, playerX, playerZ);
+          obstaclesDirty = true;
+          break;
+        case 'TREE_FELL':
+          this.homesteadObjects.triggerTreeFell(ev.x, ev.y, playerX, playerZ);
+          shadowDirty = true;
+          break;
+        case 'ROCK_MINED':
+        case 'WEED_CLEARED':
+          obstaclesDirty = true;
+          break;
+        case 'ZONE_CHANGED':
+        case 'DAY_ENDED':
+          zoneChanged = true;
+          cropsDirty = true;
+          obstaclesDirty = true;
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (zoneChanged) {
+      this.syncWorldVisuals(world);
+      this.snapCameraToPlayer(world, playerX, playerZ);
+    } else {
+      const zone = world.zones[world.activeZone] ?? world.zones.homestead;
+      if (cropsDirty) {
+        this.cropRenderer.syncFromZone(zone);
+      }
+      if (obstaclesDirty && zone.id === 'homestead') {
+        if (this.homesteadObjects.syncObstacles(zone)) {
+          shadowDirty = true;
+        }
+      }
+      if (shadowDirty) {
+        this.pipeline.invalidateShadowMap();
+      }
+    }
   }
 
   updateAndRender(
@@ -353,15 +510,36 @@ export class SceneManager {
     const safeDt = Math.max(0, dt);
     this.elapsedSeconds += safeDt;
 
-    const zone = world.zones[world.activeZone] ?? world.zones.homestead;
     if (world.calendar.season !== this.currentSeason || world.weather !== this.currentWeather) {
       this.syncSeasonAndWeather(world.calendar.season, world.weather);
     }
+    if (world.activeZone !== this.currentZone) {
+      this.syncWorldVisuals(world);
+      this.snapCameraToPlayer(world, playerX, playerZ);
+    }
+    if (world.restorationStage !== this.lastRestorationStage) {
+      this.lastRestorationStage = world.restorationStage;
+      this.farmhouseObjects?.setRestorationStage(world.restorationStage);
+    }
 
+    const zone = world.zones[world.activeZone] ?? world.zones.homestead;
+    const isIndoor = zone.id === 'farmhouse';
     const playerY = samplePlayerGroundY(zone, playerX, playerZ);
-    this.characterRig.setPosition(playerX, playerY, playerZ);
-    this.characterRig.setMovement(playerVx, playerVz, isStrolling);
-    this.characterRig.update(safeDt);
+
+    const hitStop = this.juiceFX.isHitStopActive();
+    this.juiceFX.update(safeDt, playerX, playerY, playerZ);
+
+    if (!hitStop) {
+      this.characterRig.setPosition(playerX, playerY, playerZ);
+      this.characterRig.setMovement(playerVx, playerVz, isStrolling);
+      this.characterRig.update(safeDt, () => {
+        this.playFootstepAt(zone, playerX, playerZ);
+      });
+      if (!isIndoor) {
+        this.homesteadObjects.updateObstacles(safeDt);
+        this.cropRenderer.update(safeDt, this.elapsedSeconds);
+      }
+    }
 
     this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
     this.cameraRig.update(safeDt);
@@ -373,6 +551,7 @@ export class SceneManager {
       weather: world.weather,
       focusTarget: this.focusPos,
       elapsedSeconds: this.elapsedSeconds,
+      indoor: isIndoor,
     });
 
     // Update player occlusion cutout screen coordinates & depth
@@ -383,15 +562,28 @@ export class SceneManager {
       this.tmpOcclusionVec.x <= 1.1 &&
       this.tmpOcclusionVec.y >= -1.1 &&
       this.tmpOcclusionVec.y <= 1.1;
+    const screenX = this.tmpOcclusionVec.x * 0.5 + 0.5;
+    const screenY = this.tmpOcclusionVec.y * 0.5 + 0.5;
     this.lightingController.setPlayerOcclusion(
-      this.tmpOcclusionVec.x * 0.5 + 0.5,
-      this.tmpOcclusionVec.y * 0.5 + 0.5,
+      screenX,
+      screenY,
       this.tmpOcclusionVec.z * 0.5 + 0.5,
       inScreen,
     );
 
-    this.homesteadObjects.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
-    this.updateFX(zone.width, zone.height, safeDt);
+    if (isIndoor && this.farmhouseObjects) {
+      this.farmhouseObjects.update(
+        safeDt,
+        this.elapsedSeconds,
+        this.lightingController.currentLighting,
+      );
+      this.farmhouseObjects.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
+    } else {
+      this.homesteadObjects.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
+      this.updateFX(zone.width, zone.height, safeDt);
+    }
+
+    this.updateIrisTransition(safeDt, inScreen ? screenX : 0.5, inScreen ? screenY : 0.5);
 
     // Measure full multi-pass draw call & triangle telemetry accurately
     const prevAutoReset = this.renderer.info.autoReset;
@@ -425,7 +617,11 @@ export class SceneManager {
 
   dispose(): void {
     this.homesteadObjects.dispose();
+    this.farmhouseObjects?.dispose();
+    this.cropRenderer.dispose();
+    this.juiceFX.dispose();
     this.characterRig.dispose();
+    this.audioEngine.dispose();
     this.pixelTextures.dispose();
     this.waterRenderer.dispose();
     this.lightingController.dispose();
@@ -445,13 +641,122 @@ export class SceneManager {
     }
   }
 
+  private syncWorldVisuals(world: WorldState): void {
+    const prevZone = this.currentZone;
+    this.currentZone = world.activeZone;
+    this.juiceFX.clear();
+    this.applyActiveZoneVisibility(world);
+    this.syncZoneState(world);
+    this.applySeasonAndWeatherAppearance(this.currentSeason, this.currentWeather);
+
+    if (prevZone !== world.activeZone && !this.irisTransition) {
+      this.irisTransition = {
+        mode: 'open_only',
+        elapsed: 0,
+        duration: 0.22,
+        midpointCalled: true,
+      };
+    }
+  }
+
+  private applyActiveZoneVisibility(world: WorldState): void {
+    const isIndoor = world.activeZone === 'farmhouse';
+    if (isIndoor && !this.farmhouseObjects) {
+      const fhZone = ensureZone(world, 'farmhouse');
+      const bundle = this.pixelTextures.getSeasonBundle(this.currentSeason);
+      this.farmhouseObjects = buildFarmhouseScene(
+        fhZone,
+        bundle,
+        this.lightingController.sharedUniforms,
+        world.restorationStage,
+      );
+      this.scene.add(this.farmhouseObjects.group);
+    }
+
+    this.homesteadObjects.group.visible = !isIndoor;
+    this.cropRenderer.group.visible = !isIndoor;
+    if (this.farmhouseObjects) {
+      this.farmhouseObjects.group.visible = isIndoor;
+      this.farmhouseObjects.setRestorationStage(world.restorationStage);
+    }
+
+    this.lightingController.setPointLights(
+      isIndoor && this.farmhouseObjects
+        ? this.farmhouseObjects.pointLights
+        : this.homesteadObjects.pointLights,
+    );
+  }
+
+  private updateIrisTransition(dt: number, centerX: number, centerY: number): void {
+    if (!this.irisTransition) {
+      if (this.irisProgress !== 0) {
+        this.irisProgress = 0;
+        this.pipeline.setIrisTransition(0, 0.5, 0.5);
+      }
+      return;
+    }
+
+    this.irisTransition.elapsed += dt;
+    const rawT = Math.min(1, this.irisTransition.elapsed / this.irisTransition.duration);
+
+    if (this.irisTransition.mode === 'open_only') {
+      const openEase = 1 - Math.pow(1 - rawT, 3);
+      this.irisProgress = 1 - openEase;
+    } else {
+      if (rawT >= 0.5 && !this.irisTransition.midpointCalled) {
+        this.irisTransition.midpointCalled = true;
+        this.irisTransition.onMidpoint?.();
+      }
+      if (rawT < 0.5) {
+        const k = rawT * 2;
+        this.irisProgress = k * k * (3 - 2 * k);
+      } else {
+        const k = (rawT - 0.5) * 2;
+        this.irisProgress = 1 - k * k * (3 - 2 * k);
+      }
+    }
+
+    this.pipeline.setIrisTransition(this.irisProgress, centerX, centerY);
+
+    if (rawT >= 1) {
+      this.irisTransition = null;
+      this.irisProgress = 0;
+      this.pipeline.setIrisTransition(0, 0.5, 0.5);
+    }
+  }
+
+  private playFootstepAt(zone: ZoneState, playerX: number, playerZ: number): void {
+    const tx = Math.max(0, Math.min(zone.width - 1, Math.floor(playerX)));
+    const ty = Math.max(0, Math.min(zone.height - 1, Math.floor(playerZ)));
+    const tile = getTile(zone, tx, ty);
+    if (!tile) {
+      return;
+    }
+    let ground = tile.ground;
+    if (tile.placeable?.id === 'path_stone') {
+      ground = 'stone';
+    } else if (tile.placeable?.id === 'path_wood') {
+      ground = 'wood';
+    } else if (tile.tilled) {
+      ground = 'dirt';
+    }
+    const isWinter = this.currentSeason === 'winter' && zone.id !== 'farmhouse';
+    this.foleySynth.playFootstep(ground, isWinter);
+  }
+
   private applySeasonAndWeatherAppearance(season: Season, weather: Weather): void {
     const preset = SEASONAL_PRESETS[season];
+    const isIndoor = this.currentZone === 'farmhouse';
     const isWinterSnow = season === 'winter';
-    const isRain = weather === 'rainy' && !isWinterSnow;
+    const isRain = weather === 'rainy' && !isWinterSnow && !isIndoor;
 
     this.driftMat.color.set(preset.particleAccent);
     this.driftMat.opacity = isWinterSnow ? 0.92 : season === 'autumn' ? 0.9 : 0.85;
+    this.smokeMesh.visible = !isIndoor;
+    if (isIndoor) {
+      this.driftMesh.visible = false;
+      this.fireflyMesh.visible = false;
+    }
     this.rainMesh.visible = isRain;
     this.rippleMesh.visible = isRain;
   }
@@ -461,6 +766,7 @@ export class SceneManager {
 
     // 1. Chimney Smoke Puffs
     const origin = this.homesteadObjects.chimneyOrigin;
+    this.smokeMesh.visible = true;
     for (let i = 0; i < SMOKE_COUNT; i += 1) {
       const p = this.smokeParticles[i]!;
       p.age += dt;

@@ -1,0 +1,495 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { AudioEngine, generateStereoReverbIR } from '../audio/AudioEngine';
+import {
+  FoleySynth,
+  PENTATONIC_PICKUP_FREQS,
+  resolveFootstepSurface,
+} from '../audio/FoleySynth';
+import { CROP_LIST } from '../content/crops';
+import { PALETTE } from '../content/palette';
+import { CharacterRig } from '../render/CharacterRig';
+import {
+  CropBatchRenderer,
+  buildCropGeometry,
+  buildWitheredCropGeometry,
+} from '../render/CropMeshes';
+import { JuiceFX } from '../render/JuiceFX';
+import { LightingController } from '../render/LightingController';
+import { buildFarmhouseScene, buildHomesteadScene } from '../render/MeshFactory';
+import {
+  PixelTextures,
+  SLOT_GUTTER_PX,
+  SLOT_INNER_SIZE,
+  SLOT_STRIDE_PX,
+  TERRAIN_ATLAS_SPEC,
+  TERRAIN_SLOTS,
+} from '../render/PixelTextures';
+import { WaterRenderer } from '../render/WaterRenderer';
+import type { SimEvent } from '../sim/events';
+import { createInitialWorldState, getTile } from '../sim/grid';
+import type { TileGround } from '../sim/state';
+
+function createMockAudioContext() {
+  const createAudioParam = (initial = 1) => ({
+    value: initial,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+  });
+
+  const makeNode = (extra: Record<string, unknown> = {}) => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    ...extra,
+  });
+
+  const createdOscillators: Array<ReturnType<typeof makeNode>> = [];
+  const createdFilters: Array<ReturnType<typeof makeNode>> = [];
+  const createdGains: Array<ReturnType<typeof makeNode>> = [];
+  const createdSources: Array<ReturnType<typeof makeNode>> = [];
+  let convolverNode: ReturnType<typeof makeNode> | null = null;
+  let compressorNode: ReturnType<typeof makeNode> | null = null;
+
+  const ctx = {
+    state: 'suspended' as 'suspended' | 'running' | 'closed',
+    sampleRate: 44100,
+    currentTime: 1.5,
+    destination: makeNode(),
+    resume: vi.fn(async () => {
+      ctx.state = 'running';
+    }),
+    close: vi.fn(async () => {
+      ctx.state = 'closed';
+    }),
+    createGain: vi.fn(() => {
+      const node = makeNode({ gain: createAudioParam(1) });
+      createdGains.push(node);
+      return node;
+    }),
+    createDynamicsCompressor: vi.fn(() => {
+      const node = makeNode({
+        threshold: createAudioParam(-14),
+        knee: createAudioParam(12),
+        ratio: createAudioParam(6),
+        attack: createAudioParam(0.003),
+        release: createAudioParam(0.16),
+      });
+      compressorNode = node;
+      return node;
+    }),
+    createConvolver: vi.fn(() => {
+      const node = makeNode({ buffer: null as AudioBuffer | null, normalize: true });
+      convolverNode = node;
+      return node;
+    }),
+    createBiquadFilter: vi.fn(() => {
+      const node = makeNode({
+        type: 'lowpass' as BiquadFilterType,
+        frequency: createAudioParam(1000),
+        Q: createAudioParam(1),
+      });
+      createdFilters.push(node);
+      return node;
+    }),
+    createOscillator: vi.fn(() => {
+      const node = makeNode({
+        type: 'sine' as OscillatorType,
+        frequency: createAudioParam(440),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+      createdOscillators.push(node);
+      return node;
+    }),
+    createBufferSource: vi.fn(() => {
+      const node = makeNode({
+        buffer: null as AudioBuffer | null,
+        loop: false,
+        playbackRate: createAudioParam(1),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+      createdSources.push(node);
+      return node;
+    }),
+    createBuffer: vi.fn((channels: number, length: number, sampleRate: number) => {
+      const channelData = Array.from({ length: channels }, () => new Float32Array(length));
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate,
+        duration: length / sampleRate,
+        getChannelData: (ch: number) => channelData[ch]!,
+      } as unknown as AudioBuffer;
+    }),
+  };
+
+  return {
+    ctx,
+    createdOscillators,
+    createdFilters,
+    createdGains,
+    createdSources,
+    getConvolver: () => convolverNode,
+    getCompressor: () => compressorNode,
+  };
+}
+
+describe('AudioEngine & stereo reverb IR', () => {
+  it('gracefully no-ops in headless Node without AudioContext while clamping volumes and mute state', () => {
+    const engine = new AudioEngine({ contextFactory: () => null });
+    expect(engine.getContext()).toBeNull();
+    expect(engine.hasStereoReverbIR()).toBe(false);
+
+    engine.setMasterVolume(1.8);
+    expect(engine.getMasterVolume()).toBe(1);
+    engine.setMasterVolume(-0.4);
+    expect(engine.getMasterVolume()).toBe(0);
+
+    engine.setMusicVolume(0.65);
+    engine.setSfxVolume(-2);
+    expect(engine.getMusicVolume()).toBeCloseTo(0.65, 5);
+    expect(engine.getSfxVolume()).toBe(0);
+
+    expect(engine.isMuted()).toBe(false);
+    engine.setMuted(true);
+    expect(engine.isMuted()).toBe(true);
+    expect(engine.toggleMute()).toBe(false);
+
+    engine.dispose();
+  });
+
+  it('generates a smooth stereo convolution reverb IR with warm decaying stereo channels', () => {
+    const ir = generateStereoReverbIR(44100, 1.15, 4.2);
+    expect(ir.length).toBe(Math.round(44100 * 1.15));
+    expect(ir.left).toHaveLength(ir.length);
+    expect(ir.right).toHaveLength(ir.length);
+
+    let earlyEnergy = 0;
+    let tailEnergy = 0;
+    let diffSum = 0;
+    for (let i = 0; i < ir.length; i += 1) {
+      const l = ir.left[i]!;
+      const r = ir.right[i]!;
+      expect(Number.isFinite(l)).toBe(true);
+      expect(Number.isFinite(r)).toBe(true);
+      diffSum += Math.abs(l - r);
+      if (i >= 441 && i < 8820) {
+        earlyEnergy += l * l + r * r;
+      }
+      if (i >= ir.length - 4410) {
+        tailEnergy += l * l + r * r;
+      }
+    }
+
+    expect(earlyEnergy).toBeGreaterThan(0);
+    expect(tailEnergy).toBeLessThan(earlyEnergy * 0.15);
+    expect(diffSum).toBeGreaterThan(1);
+  });
+
+  it('constructs Master -> Limiter -> Destination, separate music/sfx buses, and stereo convolver send', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+
+    const unlocked = await engine.unlock();
+    expect(unlocked).toBe(true);
+    expect(mock.ctx.resume).toHaveBeenCalledTimes(1);
+    expect(mock.getCompressor()).not.toBeNull();
+    expect(mock.getConvolver()).not.toBeNull();
+    expect(engine.hasStereoReverbIR()).toBe(true);
+
+    engine.setMasterVolume(0.8);
+    engine.setMusicVolume(0.5);
+    engine.setSfxVolume(0.9);
+    engine.setMuted(true);
+    expect(engine.isMuted()).toBe(true);
+
+    engine.dispose();
+    expect(mock.ctx.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FoleySynth surface footsteps, rising pickup ladder, and SimEvent dispatch', () => {
+  it('maps ground tiles and winter snow accurately to footstep surfaces', () => {
+    const grounds: TileGround[] = ['grass', 'dirt', 'stone', 'wood', 'bridge'];
+    expect(grounds.map((g) => resolveFootstepSurface(g, false))).toEqual([
+      'grass',
+      'dirt',
+      'stone',
+      'wood',
+      'wood',
+    ]);
+    expect(resolveFootstepSurface('grass', true)).toBe('snow');
+    expect(resolveFootstepSurface('dirt', true)).toBe('snow');
+    expect(resolveFootstepSurface('wood', true)).toBe('wood');
+    expect(resolveFootstepSurface('stone', true)).toBe('stone');
+  });
+
+  it('steps upward along C5-D5-E5-G5-A5-C6 on rapid pickups and resets after combo timeout', () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+    const foley = new FoleySynth(engine);
+
+    const playedPitches: number[] = [];
+    for (let i = 0; i < PENTATONIC_PICKUP_FREQS.length; i += 1) {
+      playedPitches.push(foley.playPickupChime(10 + i * 0.15));
+    }
+    expect(playedPitches).toEqual([...PENTATONIC_PICKUP_FREQS]);
+    expect(foley.getPickupComboIndex()).toBe(PENTATONIC_PICKUP_FREQS.length - 1);
+
+    const resetPitch = foley.playPickupChime(15.0);
+    expect(resetPitch).toBe(PENTATONIC_PICKUP_FREQS[0]);
+    expect(foley.getPickupComboIndex()).toBe(0);
+
+    engine.dispose();
+  });
+
+  it('synthesizes layered Foley across all farming/chopping/mining/economy SimEvents without errors', () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({
+      contextFactory: () => mock.ctx as unknown as AudioContext,
+    });
+    void engine.unlock();
+    const foley = new FoleySynth(engine);
+
+    const events: SimEvent[] = [
+      { type: 'PLAYER_STEPPED', zone: 'homestead', x: 17, y: 7, ground: 'dirt' },
+      { type: 'TILE_TILLED', zone: 'homestead', x: 16, y: 15 },
+      { type: 'CROP_WATERED', zone: 'homestead', x: 16, y: 15 },
+      { type: 'TREE_HIT', zone: 'homestead', x: 10, y: 10, remainingHp: 2 },
+      { type: 'TREE_FELL', zone: 'homestead', x: 10, y: 10, kind: 'tree' },
+      { type: 'ROCK_MINED', zone: 'homestead', x: 12, y: 12, kind: 'copper_ore' },
+      { type: 'WEED_CLEARED', zone: 'homestead', x: 13, y: 13 },
+      { type: 'ITEM_DROPPED', zone: 'homestead', x: 16, y: 15, itemId: 'turnip', count: 1, quality: 1 },
+      { type: 'PLAYER_ATE', itemId: 'turnip', staminaRestored: 15, stamina: 95 },
+      { type: 'ZONE_CHANGED', fromZone: 'homestead', toZone: 'farmhouse', x: 5, y: 8 },
+      { type: 'DAY_ENDED', totalDay: 1, goldEarned: 250 },
+    ];
+
+    foley.handleSimEvents(events);
+    foley.playUiClick();
+    foley.playDoorCreak();
+
+    expect(mock.createdOscillators.length).toBeGreaterThan(10);
+    expect(mock.createdSources.length).toBeGreaterThan(5);
+    expect(foley.getLastPlayedSound()).toBe('door_creak');
+
+    engine.dispose();
+  });
+});
+
+describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior & JuiceFX', () => {
+  it('builds valid non-empty pixel-aligned 3D geometries for all 14 crops across every growth stage + withered', () => {
+    expect(CROP_LIST).toHaveLength(14);
+    for (const crop of CROP_LIST) {
+      for (let stage = 0; stage < crop.stages; stage += 1) {
+        const geom = buildCropGeometry(crop.id, stage);
+        const pos = geom.getAttribute('position');
+        const col = geom.getAttribute('color');
+        const wind = geom.getAttribute('aWindWeight');
+        expect(pos, `${crop.id} stage ${stage} missing position`).toBeDefined();
+        expect(pos.count, `${crop.id} stage ${stage} empty`).toBeGreaterThan(12);
+        expect(col?.count).toBe(pos.count);
+        expect(wind?.count).toBe(pos.count);
+        geom.dispose();
+      }
+    }
+
+    const withered = buildWitheredCropGeometry();
+    expect(withered.getAttribute('position').count).toBeGreaterThan(12);
+    withered.dispose();
+  });
+
+  it('paints distinct dry (#8c5d3c) vs wet (#4f3222) tilled soil slots and batches planted crops cleanly', () => {
+    const textures = new PixelTextures();
+    const spring = textures.getSeasonBundle('spring');
+    expect(TERRAIN_SLOTS.tilledDry).toBeDefined();
+    expect(TERRAIN_SLOTS.tilledWet).toBeDefined();
+    expect(TERRAIN_ATLAS_SPEC.cols).toBeGreaterThanOrEqual(5);
+
+    const data = (spring.terrainAtlas.image as { data: Uint8Array }).data;
+    const avgLuma = (slot: { col: number; row: number }) => {
+      const ox = slot.col * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+      const oy = slot.row * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+      let sum = 0;
+      for (let y = 0; y < SLOT_INNER_SIZE; y += 1) {
+        for (let x = 0; x < SLOT_INNER_SIZE; x += 1) {
+          const idx = ((oy + y) * TERRAIN_ATLAS_SPEC.width + (ox + x)) * 4;
+          sum += (data[idx] ?? 0) + (data[idx + 1] ?? 0) + (data[idx + 2] ?? 0);
+        }
+      }
+      return sum / (SLOT_INNER_SIZE * SLOT_INNER_SIZE * 3);
+    };
+    expect(avgLuma(TERRAIN_SLOTS.tilledDry)).toBeGreaterThan(avgLuma(TERRAIN_SLOTS.tilledWet) + 25);
+
+    const lighting = new LightingController();
+    const cropRenderer = new CropBatchRenderer(lighting.sharedUniforms, spring);
+    const world = createInitialWorldState(1024);
+    const zone = world.zones.homestead;
+
+    cropRenderer.syncFromZone(zone);
+    expect(cropRenderer.getActiveDrawBucketCount()).toBe(0);
+
+    for (let i = 0; i < CROP_LIST.length; i += 1) {
+      const crop = CROP_LIST[i]!;
+      const tx = 10 + (i % 7);
+      const ty = 12 + Math.floor(i / 7);
+      const tile = getTile(zone, tx, ty)!;
+      delete tile.obstacle;
+      delete tile.placeable;
+      tile.ground = 'grass';
+      tile.tilled = true;
+      tile.watered = i % 2 === 0;
+      tile.crop = {
+        id: crop.id,
+        growthDays: crop.daysToGrow,
+        harvestable: true,
+        regrowCountdown: 0,
+      };
+    }
+
+    cropRenderer.syncFromZone(zone);
+    // 1 dry tilled + 1 wet tilled + 14 ripe crop buckets + 1 ripe sparkle mesh = 17
+    expect(cropRenderer.getActiveDrawBucketCount()).toBe(17);
+
+    cropRenderer.triggerWaterBounce(10, 12);
+    cropRenderer.update(0.05, 0.5);
+
+    cropRenderer.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('builds 12x10 farmhouse interior with #1b1620 indoor lighting, hearth fire, and stage-reactive trophies', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const fh = buildFarmhouseScene(
+      world.zones.farmhouse!,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      0,
+    );
+
+    expect(fh.pointLights.length).toBeGreaterThanOrEqual(2);
+    expect(fh.pointLights.some((l) => l.color === PALETTE.hearthOrange)).toBe(true);
+    expect(fh.getVisibleTrophyCount()).toBe(0);
+
+    fh.setRestorationStage(4);
+    expect(fh.getVisibleTrophyCount()).toBe(4);
+
+    lighting.update({
+      minuteOfDay: 720,
+      season: 'spring',
+      weather: 'sunny',
+      focusTarget: new THREE.Vector3(6, 0, 5),
+      indoor: true,
+    });
+    expect(lighting.sharedUniforms.uSkyColor.value.getHexString()).toBe('1b1620');
+    expect(lighting.sharedUniforms.uMistMax.value).toBe(0);
+    expect(lighting.sharedUniforms.uCloudShadowStrength.value).toBe(0);
+
+    fh.update(0.1, 1.2, lighting.currentLighting);
+    fh.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('supports articulated CharacterRig tool swings for all 6 tools and dynamic Homestead obstacle sync', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const built = buildHomesteadScene(
+      world.zones.homestead,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      water,
+    );
+
+    const rig = new CharacterRig(lighting.sharedUniforms);
+    const toolIds = [
+      'tool_hoe',
+      'tool_watering_can',
+      'tool_axe',
+      'tool_pickaxe',
+      'tool_sickle',
+      'tool_fishing_rod',
+    ];
+    for (const id of toolIds) {
+      rig.triggerToolSwing(id, 18.5, 7.5, 1);
+      expect(rig.isSwinging()).toBe(true);
+      rig.update(0.4);
+      expect(rig.isSwinging()).toBe(false);
+    }
+
+    let stepCount = 0;
+    rig.setMovement(4.0, 0, false);
+    for (let i = 0; i < 20; i += 1) {
+      rig.update(1 / 30, () => {
+        stepCount += 1;
+      });
+    }
+    expect(stepCount).toBeGreaterThan(0);
+
+    let treeCoord: { x: number; y: number } | null = null;
+    for (let y = 0; y < world.zones.homestead.height && !treeCoord; y += 1) {
+      for (let x = 0; x < world.zones.homestead.width; x += 1) {
+        if (getTile(world.zones.homestead, x, y)?.obstacle?.kind === 'tree') {
+          treeCoord = { x, y };
+          break;
+        }
+      }
+    }
+    expect(treeCoord).not.toBeNull();
+    built.triggerTreeHit(treeCoord!.x, treeCoord!.y, 17.5, 7.5);
+    built.updateObstacles(0.1);
+    delete getTile(world.zones.homestead, treeCoord!.x, treeCoord!.y)!.obstacle;
+    built.triggerTreeFell(treeCoord!.x, treeCoord!.y, 17.5, 7.5);
+    expect(built.syncObstacles(world.zones.homestead)).toBe(false);
+    built.updateObstacles(0.7);
+    expect(built.syncObstacles(world.zones.homestead)).toBe(false);
+
+    rig.dispose();
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('drives hit-stop, parabolic magnetic item drops, and pooled action particles in JuiceFX', () => {
+    const world = createInitialWorldState(1024);
+    const fx = new JuiceFX();
+    const collected: string[] = [];
+
+    fx.handleSimEvents(
+      [
+        { type: 'TILE_TILLED', zone: 'homestead', x: 16, y: 15 },
+        { type: 'CROP_HARVESTED', zone: 'homestead', x: 16, y: 15, cropId: 'turnip', quality: 1, count: 1 },
+        { type: 'ITEM_DROPPED', zone: 'homestead', x: 16, y: 15, itemId: 'turnip', count: 1, quality: 1 },
+      ],
+      world,
+      {
+        onPickupCollected: (drop) => collected.push(drop.itemId),
+      },
+    );
+
+    expect(fx.isHitStopActive()).toBe(true);
+    expect(fx.getActiveParticleCount()).toBeGreaterThan(0);
+    expect(fx.getActiveDropCount()).toBeGreaterThan(0);
+
+    for (let i = 0; i < 60; i += 1) {
+      fx.update(1 / 60, 16.5, 0, 15.5);
+    }
+    expect(collected).toContain('turnip');
+    expect(fx.getActiveDropCount()).toBe(0);
+
+    fx.dispose();
+  });
+});
