@@ -742,6 +742,7 @@ export interface OutdoorZoneSceneObjects {
   readonly waterMeshes: readonly THREE.Mesh[];
   applySeasonBundle(bundle: SeasonalTextureBundle): void;
   setCoopBuilt?: (built: boolean) => void;
+  setRestorationStage?: (stage: number) => void;
   syncObstacles(zone: ZoneState): boolean;
   syncForage(zone: ZoneState): void;
   triggerTreeHit(tx: number, ty: number, hitFromX?: number, hitFromZ?: number): void;
@@ -1663,6 +1664,8 @@ export function buildHomesteadScene(
   const windmillTowerMat = addLandmarkMesh(wmTower, 17, archBaseMat, true);
 
   // Broken timber windshaft & diagonal blades silhouette (occlusionCutout: true)
+  const ruinTowerMesh = group.children[group.children.length - 1] as THREE.Mesh;
+
   const wmBlades = new GeometryBuilder();
   wmBlades.addTiledBox(5.5, wmBaseY + 2.1875, 5.55, 0.3125, 0.3125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   // Intact upper-right & lower-left broken blades
@@ -1671,6 +1674,106 @@ export function buildHomesteadScene(
   wmBlades.addTiledBox(4.95, wmBaseY + 1.55, 5.75, 0.25, 1.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   wmBlades.addTiledBox(4.75, wmBaseY + 2.65, 5.75, 0.9375, 0.25, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   const windmillBladesMat = addLandmarkMesh(wmBlades, 18, archBaseMat, true);
+  const ruinBladesMesh = group.children[group.children.length - 1] as THREE.Mesh;
+
+  // 8b. Stage 3 Restored Hilltop Windmill (Tower + Terracotta Conical Roof + Spinning 4-Blade Sails)
+  const restoredWindmillGroup = new THREE.Group();
+  const rwmTower = new GeometryBuilder();
+  rwmTower.addOctagonPrism(5.5, wmBaseY, wmBaseY + 1.5, 4.5, 1.32, 1.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+    capTop: true,
+  });
+  rwmTower.addOctagonPrism(5.5, wmBaseY + 1.5, wmBaseY + 2.85, 4.5, 1.08, 0.94, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster, {
+    capTop: true,
+  });
+  rwmTower.addOctagonPrism(5.5, wmBaseY + 2.8, wmBaseY + 3.06, 4.5, 1.02, 0.96, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, 0xffffff, {
+    capTop: true,
+  });
+  rwmTower.addOctagonPrism(5.5, wmBaseY + 3.06, wmBaseY + 4.18, 4.5, 1.16, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, 0xffffff, {
+    capTop: true,
+  });
+  rwmTower.addOctagonPrism(5.5, wmBaseY + 4.16, wmBaseY + 4.44, 4.5, 0.18, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, 0xffffff, {
+    capTop: true,
+  });
+  // Timber entrance door, glowing warm mill loft shutter, grain sacks & flour barrels
+  rwmTower.addTiledBox(5.5, wmBaseY + 0.72, 5.62, 0.78, 1.44, 0.18, ARCH_ATLAS_SPEC, ARCH_SLOTS.timberDoor);
+  rwmTower.addTiledBox(5.5, wmBaseY + 1.98, 5.52, 0.44, 0.42, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.warmLantern);
+  rwmTower.addTiledBox(5.5, wmBaseY + 2.52, 5.56, 0.34, 0.34, 0.56, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  rwmTower.addTiledBox(6.48, wmBaseY + 0.24, 5.55, 0.44, 0.48, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  rwmTower.addTiledBox(4.52, wmBaseY + 0.22, 5.52, 0.42, 0.44, 0.36, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+
+  const restoredWmTowerGeom = rwmTower.build();
+  geometries.push(restoredWmTowerGeom);
+  const restoredWmTowerMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 17,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
+  });
+  materials.push(restoredWmTowerMat);
+  const restoredWmTowerMesh = new THREE.Mesh(restoredWmTowerGeom, restoredWmTowerMat);
+  restoredWmTowerMesh.castShadow = true;
+  restoredWmTowerMesh.receiveShadow = true;
+  assignRenderLayers(restoredWmTowerMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  restoredWindmillGroup.add(restoredWmTowerMesh);
+
+  const windmillSailsPivot = new THREE.Group();
+  windmillSailsPivot.position.set(5.5, wmBaseY + 2.52, 5.86);
+  const sailsB = new GeometryBuilder();
+  sailsB.addTiledBox(0, 0, 0.06, 0.34, 0.34, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  // Top (+Y) sail arm & canvas
+  sailsB.addTiledBox(0, 1.06, 0, 0.14, 1.92, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  sailsB.addTiledBox(0.24, 1.24, -0.02, 0.42, 1.32, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+  for (const ry of [0.68, 1.1, 1.52, 1.92]) {
+    sailsB.addTiledBox(0.22, ry, 0.01, 0.46, 0.07, 0.07, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+  // Right (+X) sail arm & canvas
+  sailsB.addTiledBox(1.06, 0, 0, 1.92, 0.14, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  sailsB.addTiledBox(1.24, -0.24, -0.02, 1.32, 0.42, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+  for (const rx of [0.68, 1.1, 1.52, 1.92]) {
+    sailsB.addTiledBox(rx, -0.22, 0.01, 0.07, 0.46, 0.07, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+  // Bottom (-Y) sail arm & canvas
+  sailsB.addTiledBox(0, -1.06, 0, 0.14, 1.92, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  sailsB.addTiledBox(-0.24, -1.24, -0.02, 0.42, 1.32, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+  for (const ry of [-0.68, -1.1, -1.52, -1.92]) {
+    sailsB.addTiledBox(-0.22, ry, 0.01, 0.46, 0.07, 0.07, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+  // Left (-X) sail arm & canvas
+  sailsB.addTiledBox(-1.06, 0, 0, 1.92, 0.14, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  sailsB.addTiledBox(-1.24, 0.24, -0.02, 1.32, 0.42, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+  for (const rx of [-0.68, -1.1, -1.52, -1.92]) {
+    sailsB.addTiledBox(rx, 0.22, 0.01, 0.07, 0.46, 0.07, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+
+  const windmillSailsGeom = sailsB.build();
+  geometries.push(windmillSailsGeom);
+  const windmillSailsMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 18,
+    occlusionCutout: true,
+    occlusionRadius: 0.095,
+    occlusionInnerRadius: 0.052,
+  });
+  materials.push(windmillSailsMat);
+  const windmillSailsMesh = new THREE.Mesh(windmillSailsGeom, windmillSailsMat);
+  windmillSailsMesh.castShadow = true;
+  windmillSailsMesh.receiveShadow = true;
+  assignRenderLayers(windmillSailsMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  windmillSailsPivot.add(windmillSailsMesh);
+  windmillSailsPivot.rotation.z = Math.PI * 0.25;
+  restoredWindmillGroup.add(windmillSailsPivot);
+
+  restoredWindmillGroup.visible = false;
+  group.add(restoredWindmillGroup);
+
+  const windmillPointLight: PointLightSource = {
+    id: 'homestead_windmill_glow',
+    position: new THREE.Vector3(5.5, wmBaseY + 1.5, 6.2),
+    color: PALETTE.warmLantern,
+    radius: 6.5,
+    intensity: 0,
+    emissiveScaled: true,
+  };
+  pointLights.push(windmillPointLight);
 
   // 9. Broken Southern Stone Bridge (x: 16..19, y: 26..29, broken gap at y=28)
   const brBuilder = new GeometryBuilder();
@@ -1693,9 +1796,33 @@ export function buildHomesteadScene(
   brBuilder.addTiledBox(16.9, 0.25, 27.45, 0.125, 0.4375, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   brBuilder.addTiledBox(19.1, 0.25, 27.45, 0.125, 0.4375, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   const bridgeMat = addLandmarkMesh(brBuilder, 19);
+  const brokenBridgeMesh = group.children[group.children.length - 1] as THREE.Mesh;
 
-  // 10. Instanced Lantern Posts + Emissive Lantern Glass + Point Lights
+  // 9b. Stage 1 Restored Lantern-Lined Southern Stone Bridge (continuous arched masonry span)
+  const rbrBuilder = new GeometryBuilder();
+  rbrBuilder.addTiledBox(18.0, -0.0625, 28.0, 3.875, 0.25, 4.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(16.25, 0.3125, 28.0, 0.375, 0.5, 4.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(19.75, 0.3125, 28.0, 0.375, 0.5, 4.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(16.25, 0.59, 28.0, 0.44, 0.1, 4.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  rbrBuilder.addTiledBox(19.75, 0.59, 28.0, 0.44, 0.1, 4.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  rbrBuilder.addTiledBox(16.375, -0.6875, 27.25, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(19.625, -0.6875, 27.25, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(16.375, -0.6875, 28.75, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(19.625, -0.6875, 28.75, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
+  rbrBuilder.addTiledBox(18.0, 0.08, 28.0, 2.85, 0.06, 0.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
+  const restoredBridgeMat = addLandmarkMesh(rbrBuilder, 19);
+  const restoredBridgeMesh = group.children[group.children.length - 1] as THREE.Mesh;
+  restoredBridgeMesh.visible = false;
+
+  // 10. Instanced Lantern Posts + Emissive Lantern Glass + Point Lights (+4 Stage 1 bridge slots)
+  const bridgeLanternPlacements: ReadonlyArray<{ x: number; y: number; z: number; rotY: number }> = [
+    { x: 16.25, y: 0.62, z: 26.55, rotY: 0 },
+    { x: 19.75, y: 0.62, z: 26.55, rotY: Math.PI },
+    { x: 16.25, y: 0.62, z: 29.45, rotY: 0 },
+    { x: 19.75, y: 0.62, z: 29.45, rotY: Math.PI },
+  ];
   const lanternProps = zone.props.filter((p) => p.kind === 'lantern_post');
+  const totalLanternCapacity = lanternProps.length + bridgeLanternPlacements.length;
   const lanternPostBuilder = new GeometryBuilder();
   lanternPostBuilder.addTiledBox(0, 0.75, 0, 0.1875, 1.5, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   lanternPostBuilder.addTiledBox(0.125, 1.4375, 0, 0.375, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
@@ -1707,7 +1834,7 @@ export function buildHomesteadScene(
     instanceIdStride: 1,
   });
   materials.push(lanternPostMat);
-  const lanternPostInst = new THREE.InstancedMesh(lanternPostGeom, lanternPostMat, lanternProps.length);
+  const lanternPostInst = new THREE.InstancedMesh(lanternPostGeom, lanternPostMat, totalLanternCapacity);
   lanternPostInst.castShadow = true;
   lanternPostInst.receiveShadow = true;
   assignRenderLayers(lanternPostInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -1723,7 +1850,7 @@ export function buildHomesteadScene(
     emissiveNightScaled: true,
   });
   materials.push(lanternGlassMat);
-  const lanternGlassInst = new THREE.InstancedMesh(lanternGlassGeom, lanternGlassMat, lanternProps.length);
+  const lanternGlassInst = new THREE.InstancedMesh(lanternGlassGeom, lanternGlassMat, totalLanternCapacity);
   assignRenderLayers(lanternGlassInst, [LAYER_OPAQUE, LAYER_EMISSIVE]);
 
   const dummy = new THREE.Object3D();
@@ -1747,9 +1874,38 @@ export function buildHomesteadScene(
       emissiveScaled: true,
     });
   });
+  bridgeLanternPlacements.forEach((bl, i) => {
+    const idx = lanternProps.length + i;
+    dummy.position.set(bl.x, bl.y, bl.z);
+    dummy.rotation.set(0, bl.rotY, 0);
+    dummy.scale.set(0.88, 0.88, 0.88);
+    dummy.updateMatrix();
+    lanternPostInst.setMatrixAt(idx, dummy.matrix);
+    lanternGlassInst.setMatrixAt(idx, dummy.matrix);
+  });
+  lanternPostInst.count = lanternProps.length;
+  lanternGlassInst.count = lanternProps.length;
   lanternPostInst.instanceMatrix.needsUpdate = true;
   lanternGlassInst.instanceMatrix.needsUpdate = true;
   group.add(lanternPostInst, lanternGlassInst);
+
+  const bridgeLightNorth: PointLightSource = {
+    id: 'homestead_bridge_lantern_north',
+    position: new THREE.Vector3(18.0, 1.9, 26.55),
+    color: PALETTE.warmLantern,
+    radius: 7.5,
+    intensity: 0,
+    emissiveScaled: true,
+  };
+  const bridgeLightSouth: PointLightSource = {
+    id: 'homestead_bridge_lantern_south',
+    position: new THREE.Vector3(18.0, 1.9, 29.45),
+    color: PALETTE.warmLantern,
+    radius: 7.5,
+    intensity: 0,
+    emissiveScaled: true,
+  };
+  pointLights.push(bridgeLightNorth, bridgeLightSouth);
 
   const extraArchMaterials: PixelToonMaterial[] = [];
 
@@ -2445,7 +2601,10 @@ export function buildHomesteadScene(
     coopMat,
     windmillTowerMat,
     windmillBladesMat,
+    restoredWmTowerMat,
+    windmillSailsMat,
     bridgeMat,
+    restoredBridgeMat,
     lanternPostMat,
     ...extraArchMaterials,
   ];
@@ -2621,6 +2780,8 @@ export function buildHomesteadScene(
     }
   };
 
+  let currentRestorationStage = 0;
+
   return {
     zoneId: 'homestead',
     group,
@@ -2635,6 +2796,25 @@ export function buildHomesteadScene(
     waterMeshes,
     setCoopBuilt(built: boolean) {
       coopPadMesh.visible = !built;
+    },
+    setRestorationStage(stage: number) {
+      currentRestorationStage = Math.max(0, Math.min(4, Math.floor(stage)));
+      const bridgeRestored = currentRestorationStage >= 1;
+      brokenBridgeMesh.visible = !bridgeRestored;
+      restoredBridgeMesh.visible = bridgeRestored;
+      const lanternCount = bridgeRestored
+        ? lanternProps.length + bridgeLanternPlacements.length
+        : lanternProps.length;
+      lanternPostInst.count = lanternCount;
+      lanternGlassInst.count = lanternCount;
+      bridgeLightNorth.intensity = bridgeRestored ? 1.15 : 0;
+      bridgeLightSouth.intensity = bridgeRestored ? 1.15 : 0;
+
+      const windmillRestored = currentRestorationStage >= 3;
+      ruinTowerMesh.visible = !windmillRestored;
+      ruinBladesMesh.visible = !windmillRestored;
+      restoredWindmillGroup.visible = windmillRestored;
+      windmillPointLight.intensity = windmillRestored ? 1.1 : 0;
     },
     applySeasonBundle(nextBundle: SeasonalTextureBundle) {
       terrainMat.setMap(nextBundle.terrainAtlas, [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height]);
@@ -2734,7 +2914,11 @@ export function buildHomesteadScene(
       tr.animAge = 0;
       tr.animDuration = 0.56;
     },
-    update() {},
+    update(_dt: number, elapsedSeconds: number) {
+      if (currentRestorationStage >= 3) {
+        windmillSailsPivot.rotation.z = Math.PI * 0.25 - elapsedSeconds * 0.72;
+      }
+    },
     updateObstacles(dt: number) {
       const safeDt = Math.max(0, dt);
       for (const tr of trackedTrees.values()) {
@@ -3232,7 +3416,16 @@ export function buildFarmhouseScene(
   ): THREE.Mesh => {
     const tb = new GeometryBuilder();
     tb.addTiledBox(0, 0.06, 0, 0.26, 0.12, 0.26, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-    tb.addTiledBox(0, 0.24, 0, 0.2, 0.26, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+    if (emissive) {
+      tb.addTiledBox(0, 0.18, 0, 0.2, 0.12, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
+      tb.addTiledBox(-0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+      tb.addTiledBox(0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+      tb.addTiledBox(-0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+      tb.addTiledBox(0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+      tb.addTiledBox(0, 0.32, 0, 0.1, 0.18, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
+    } else {
+      tb.addTiledBox(0, 0.24, 0, 0.2, 0.26, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
+    }
     const tGeom = tb.build();
     geometries.push(tGeom);
     const tMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {

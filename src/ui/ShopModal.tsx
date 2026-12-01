@@ -437,13 +437,19 @@ export function ConnectedShopModal() {
             <div className="glimmer-shop-list" data-testid="smithy-commissions-list">
               {RESTORATION_REQUIREMENTS.filter((r) => r.stage === 2 || r.stage === 3).map(
                 (stageReq) => {
-                  const done = restorationStage >= stageReq.stage;
+                  const stageNum = stageReq.stage as 2 | 3;
+                  const done = restorationStage >= stageNum;
+                  const unlocked = restorationStage >= stageNum - 1;
+                  const hasAllItems = stageReq.items.every(
+                    (ing) => countTotalItem(inventory, ing.itemId) >= ing.count,
+                  );
+                  const canCommission = unlocked && !done && hasAllItems && gold >= stageReq.gold;
                   return (
                     <div key={stageReq.stage} className="glimmer-shop-row">
                       <div className="glimmer-shop-item-info">
                         <span className="glimmer-ledger-icon-box">
                           <ItemIcon
-                            itemId={stageReq.stage === 2 ? 'egg' : 'artisan_flour'}
+                            itemId={stageNum === 2 ? 'egg' : 'artisan_flour'}
                             size={26}
                           />
                         </span>
@@ -453,21 +459,53 @@ export function ConnectedShopModal() {
                             {translateKey(locale, stageReq.descKey)}
                           </span>
                           <div className="glimmer-recipe-ingredients">
-                            {stageReq.items.map((ing) => (
-                              <span key={ing.itemId} className="glimmer-ingredient-chip">
-                                <ItemIcon itemId={ing.itemId} size={14} />
-                                <span>
-                                  {countTotalItem(inventory, ing.itemId)}/{ing.count}
+                            {stageReq.items.map((ing) => {
+                              const owned = countTotalItem(inventory, ing.itemId);
+                              const ok = owned >= ing.count;
+                              const ingDef = getItemDef(ing.itemId);
+                              return (
+                                <span
+                                  key={ing.itemId}
+                                  className={`glimmer-ingredient-chip${ok ? ' is-ready' : ' is-missing'}`}
+                                >
+                                  <ItemIcon itemId={ing.itemId} size={14} />
+                                  <span>
+                                    {ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}{' '}
+                                    {owned}/{ing.count}
+                                  </span>
                                 </span>
-                              </span>
-                            ))}
-                            <span className="glimmer-gold-pill">{stageReq.gold} g</span>
+                              );
+                            })}
+                            <span
+                              className={`glimmer-ingredient-chip${gold >= stageReq.gold ? ' is-ready' : ' is-missing'}`}
+                            >
+                              {gold}/{stageReq.gold} g
+                            </span>
                           </div>
                         </div>
                       </div>
-                      <span className={done ? 'glimmer-tag-gold' : 'glimmer-tag-neutral'}>
-                        {t(locale, done ? 'restoration.doneBadge' : 'shop.commissionPhaseHint')}
-                      </span>
+                      <div className="glimmer-shop-row-actions">
+                        {done ? (
+                          <span className="glimmer-tag-gold">{t(locale, 'restoration.doneBadge')}</span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            className="glimmer-primary-btn glimmer-btn-compact"
+                            disabled={!canCommission}
+                            data-testid={`smithy-commission-${stageNum}`}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              actions?.completeRestorationStage(stageNum);
+                            }}
+                          >
+                            {t(locale, 'shop.commissionBtn')}
+                          </button>
+                        ) : (
+                          <span className="glimmer-tag-neutral">
+                            {t(locale, 'restoration.lockedBadge')}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 },

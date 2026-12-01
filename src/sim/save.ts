@@ -14,15 +14,19 @@ import {
   type Quality,
   type SaveData,
   type Season,
+  type ShrineOfferingsState,
   type TileGround,
   type TileState,
   type ToolTier,
   type UpgradeableTool,
   type Weather,
+  type WindmillState,
   type WorldState,
   type ZoneId,
   type ZoneState,
   createInitialCoopState,
+  createInitialShrineOfferingsState,
+  createInitialWindmillState,
 } from './state';
 import { DAYS_PER_SEASON, MINUTES_PER_DAY, SEASON_ORDER } from './time';
 
@@ -383,6 +387,41 @@ function validateCoopState(rawCoop: unknown): CoopState {
   return { built, hayInTrough, nestEggs, chickens };
 }
 
+function validateWindmillState(rawWindmill: unknown): WindmillState {
+  if (rawWindmill === undefined) {
+    return createInitialWindmillState();
+  }
+  if (!isPlainObject(rawWindmill)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.windmill');
+  }
+  return {
+    queuedWheat: assertIntInRange(rawWindmill.queuedWheat, 0, 9999, 'windmill.queuedWheat'),
+    readyFlour: assertIntInRange(rawWindmill.readyFlour, 0, 9999, 'windmill.readyFlour'),
+    readyHay: assertIntInRange(rawWindmill.readyHay, 0, 9999, 'windmill.readyHay'),
+    readyAtTotalDay: assertIntInRange(
+      rawWindmill.readyAtTotalDay,
+      0,
+      1000000,
+      'windmill.readyAtTotalDay',
+    ),
+  };
+}
+
+function validateShrineOfferingsState(rawOfferings: unknown): ShrineOfferingsState {
+  if (rawOfferings === undefined) {
+    return createInitialShrineOfferingsState();
+  }
+  if (!isPlainObject(rawOfferings)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.shrineOfferings');
+  }
+  return {
+    artisan: assertBoolean(rawOfferings.artisan, 'shrineOfferings.artisan'),
+    fish: assertBoolean(rawOfferings.fish, 'shrineOfferings.fish'),
+    hearth: assertBoolean(rawOfferings.hearth, 'shrineOfferings.hearth'),
+    harvest: assertBoolean(rawOfferings.harvest, 'shrineOfferings.harvest'),
+  };
+}
+
 function validatePendingUpgrade(rawUpgrade: unknown): PendingToolUpgrade | undefined {
   if (rawUpgrade === undefined) {
     return undefined;
@@ -634,6 +673,8 @@ function validateWorldState(raw: unknown): WorldState {
     totalDay,
   );
   const coop = validateCoopState(raw.coop);
+  const windmill = validateWindmillState(raw.windmill);
+  const shrineOfferings = validateShrineOfferingsState(raw.shrineOfferings);
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
 
   const world: WorldState = {
@@ -674,6 +715,8 @@ function validateWorldState(raw: unknown): WorldState {
     npcs,
     bulletinRequests,
     coop,
+    windmill,
+    shrineOfferings,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
 

@@ -37,6 +37,35 @@ export function createInitialCoopState(): CoopState {
   };
 }
 
+export interface WindmillState {
+  queuedWheat: number;
+  readyFlour: number;
+  readyHay: number;
+  readyAtTotalDay: number;
+}
+
+export function createInitialWindmillState(): WindmillState {
+  return {
+    queuedWheat: 0,
+    readyFlour: 0,
+    readyHay: 0,
+    readyAtTotalDay: 0,
+  };
+}
+
+export type ShrinePillarId = 'artisan' | 'fish' | 'hearth' | 'harvest';
+
+export type ShrineOfferingsState = Record<ShrinePillarId, boolean>;
+
+export function createInitialShrineOfferingsState(): ShrineOfferingsState {
+  return {
+    artisan: false,
+    fish: false,
+    hearth: false,
+    harvest: false,
+  };
+}
+
 export interface PendingToolUpgrade {
   tool: UpgradeableTool;
   targetTier: ToolTier;
@@ -289,6 +318,8 @@ export interface WorldState {
   npcs: Record<NpcId, NpcRuntimeState>;
   bulletinRequests: BulletinRequest[];
   coop: CoopState;
+  windmill: WindmillState;
+  shrineOfferings: ShrineOfferingsState;
   pendingUpgrade?: PendingToolUpgrade;
 }
 

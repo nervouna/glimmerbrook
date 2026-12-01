@@ -70,6 +70,11 @@ export interface Dictionary {
     collectMachine: string;
     machineWorking: string;
     useMachine: string;
+    repairBridge: string;
+    commissionCoop: string;
+    restoreWindmill: string;
+    useWindmill: string;
+    offerShrine: string;
   };
   landmarks: {
     farmhouse: string;
@@ -269,6 +274,7 @@ export interface Dictionary {
     tierGold: string;
     pendingUpgradeBanner: string;
     commissionPhaseHint: string;
+    commissionBtn: string;
     perks: {
       hoe_copper: string;
       hoe_gold: string;
@@ -309,6 +315,58 @@ export interface Dictionary {
     stage4Desc: string;
     doneBadge: string;
     pendingBadge: string;
+    modalTitle: string;
+    stageProgress: string;
+    buildBtn: string;
+    needPrevStageHint: string;
+    activeBadge: string;
+    lockedBadge: string;
+    requiredMaterials: string;
+    rewardLabel: string;
+    stage1Reward: string;
+    stage2Reward: string;
+    stage3Reward: string;
+    stage4Reward: string;
+    shrineIntro: string;
+    pillarLitBadge: string;
+    pillarUnlitBadge: string;
+    noMatchingItem: string;
+    offerItemBtn: string;
+    viewCelebrationBtn: string;
+    pillars: {
+      artisan: { title: string; hint: string };
+      fish: { title: string; hint: string };
+      hearth: { title: string; hint: string };
+      harvest: { title: string; hint: string };
+    };
+  };
+  windmill: {
+    title: string;
+    subtitle: string;
+    ownedWheat: string;
+    queuedLabel: string;
+    queuedStatus: string;
+    emptyHopper: string;
+    readyOutputLabel: string;
+    flourUnit: string;
+    hayUnit: string;
+    depositOne: string;
+    depositFive: string;
+    depositAll: string;
+    collectBtn: string;
+    ratioNote: string;
+  };
+  celebration: {
+    title: string;
+    subtitle: string;
+    trophiesLabel: string;
+    continueBtn: string;
+    notes: {
+      mina: string;
+      bram: string;
+      sora: string;
+      oren: string;
+    };
   };
   chest: {
     subtitle: string;
@@ -470,6 +528,19 @@ export interface Dictionary {
     eggsCollected: string;
     notEnoughGold: string;
     bramUpgradeReady: string;
+    needPreviousStage: string;
+    stage1Complete: string;
+    stage2Complete: string;
+    stage3Complete: string;
+    stage4Complete: string;
+    windmillLocked: string;
+    needWheat: string;
+    windmillQueued: string;
+    windmillEmpty: string;
+    windmillCollected: string;
+    shrinePillarAlreadyLit: string;
+    invalidShrineOffering: string;
+    shrinePillarLit: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -669,6 +740,11 @@ export const zh: Dictionary = {
     collectMachine: '收取 {item} 成品',
     machineWorking: '查看 {item} 加工中',
     useMachine: '投入原料到 {item}',
+    repairBridge: '修复南侧石桥',
+    commissionCoop: '委托建造鸡舍',
+    restoreWindmill: '修复山顶风车',
+    useWindmill: '使用山顶风车磨坊',
+    offerShrine: '献礼微光灯龛',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -868,6 +944,7 @@ export const zh: Dictionary = {
     tierGold: '黄金',
     pendingUpgradeBanner: '正在锻造：{tool}（{tier}）· 明日清晨完工',
     commissionPhaseHint: '由村落复兴工坊推进',
+    commissionBtn: '委托建造',
     perks: {
       hoe_copper: '蓄力可横向翻耕 1×3 格土地',
       hoe_gold: '蓄力可大范围翻耕 3×3 格土地',
@@ -908,6 +985,70 @@ export const zh: Dictionary = {
     stage4Desc: '以溪谷四方丰饶结晶重启古老灯龛与天灯夜祭。',
     doneBadge: '已完成',
     pendingBadge: '待复兴',
+    modalTitle: '溪谷复兴工坊',
+    stageProgress: '溪谷复兴进度：{stage} / 4',
+    buildBtn: '投入建材并动工',
+    needPrevStageHint: '请先完成第 {stage} 阶段复兴工程',
+    activeBadge: '可建造',
+    lockedBadge: '未解锁',
+    requiredMaterials: '所需建材与经费',
+    rewardLabel: '完成后解锁',
+    stage1Reward: '修通石桥并点亮四盏暖光桥灯，解锁幽林采石场。',
+    stage2Reward: '建成雪松鸡舍与蛋窝，奶油色小鸡「Pip」入住农庄。',
+    stage3Reward: '风车帆叶重获风力旋转，溪畔广场挂起欢庆彩旗并开放磨坊。',
+    stage4Reward: '点燃水晶圣焰，触发微光溪谷天灯夜祭庆典！',
+    shrineIntro: '向微光灯龛的四方石柱各自献上一份代表溪谷的佳品，即可唤醒天灯盛典。',
+    pillarLitBadge: '已献礼',
+    pillarUnlitBadge: '待献礼',
+    noMatchingItem: '背包里暂无符合该柱要求的物品',
+    offerItemBtn: '献礼',
+    viewCelebrationBtn: '重温天灯夜祭',
+    pillars: {
+      artisan: {
+        title: '匠心酿造柱',
+        hint: '任意果酱或腌菜（手工果酱 / 草莓酱 / 星光果酱 / 手工腌菜）',
+      },
+      fish: {
+        title: '溪涧渔歌柱',
+        hint: '稀世鱼获（雨滴锦鲤 / 微光鲟 / 月夜鲶 / 秋溪鲑）或任意星级鱼 ★',
+      },
+      hearth: {
+        title: '暖炉金辉柱',
+        hint: '金鸡蛋或金锭',
+      },
+      harvest: {
+        title: '金秋丰穰柱',
+        hint: '任意星级 ★ 农作物',
+      },
+    },
+  },
+  windmill: {
+    title: '山顶风车磨坊',
+    subtitle: '将金麦倒入石磨漏斗，翌晨收获匠心面粉与干草捆',
+    ownedWheat: '背包持有金麦',
+    queuedLabel: '夜间研磨队列',
+    queuedStatus: '正在研磨 {count} 份金麦 · 明日清晨完工',
+    emptyHopper: '石磨空闲中，随时可以倒入金麦',
+    readyOutputLabel: '可收取成品',
+    flourUnit: '匠心面粉',
+    hayUnit: '干草捆',
+    depositOne: '投入 1 份金麦',
+    depositFive: '投入 5 份',
+    depositAll: '全部投入（{count}）',
+    collectBtn: '收取面粉与干草',
+    ratioNote: '每 1 份金麦过夜磨成 1 份匠心面粉 + 1 份干草捆',
+  },
+  celebration: {
+    title: '天灯夜祭 · 微光溪谷焕然一新！',
+    subtitle: '四方灯柱齐明，万千暖光天灯缓缓升起，映亮溪谷与飞瀑的夜色。',
+    trophiesLabel: '农舍纪念架 4 座复兴奖杯已全数点亮',
+    continueBtn: '继续惬意的溪谷田园生活',
+    notes: {
+      mina: '「每一寸土壤都记住了你的温柔和耐心，微光溪谷终于迎来最热闹繁茂的春天！」',
+      bram: '「石桥、鸡舍到风车大齿轮全部稳如磐石！我这辈子的手艺都骄傲地刻在山谷里了。」',
+      sora: '「天灯漫过瀑布暮色的那一刻，我终于画下了微光溪谷真真正正的心跳与光芒。」',
+      oren: '「风车转起来、鸡舍传笑声、灯龛又重明……谢谢你让溪谷重新成为所有人温暖的家。」',
+    },
   },
   chest: {
     subtitle: '点击箱格或背包格存取物品（按住 Shift 每次存取 1 个）',
@@ -1069,6 +1210,19 @@ export const zh: Dictionary = {
     eggsCollected: '收好了蛋窝里温热的鸡蛋！',
     notEnoughGold: '金币还不够呀',
     bramUpgradeReady: '布拉姆来信：{tier}{tool} 已锻造完成并送回手中！',
+    needPreviousStage: '请先完成前一阶段的溪谷复兴工程',
+    stage1Complete: '南侧石桥修葺一新！幽林采石场正式开放通行',
+    stage2Complete: '农庄鸡舍落成！奶油色小鸡「Pip」已开开心心入住',
+    stage3Complete: '山顶风车重获风力旋转！溪畔广场挂起了欢庆彩旗',
+    stage4Complete: '微光灯龛圣焰重燃！盛大的天灯夜祭拉开帷幕',
+    windmillLocked: '需先在第 3 阶段修复山顶风车',
+    needWheat: '背包里还没有金麦可以投入磨坊',
+    windmillQueued: '已将金麦投入石磨，明日清晨即可来收取面粉与干草',
+    windmillEmpty: '磨坊出料口目前还没有待收取的成品',
+    windmillCollected: '收好了新鲜磨制的匠心面粉与干草捆！',
+    shrinePillarAlreadyLit: '这座灯柱的圣焰已经点亮过啦',
+    invalidShrineOffering: '这件物品暂不符合该灯柱的献礼要求',
+    shrinePillarLit: '古老灯柱缓缓亮起暖光！',
   },
   dialogue: {
     heartsLabel: '好感度',

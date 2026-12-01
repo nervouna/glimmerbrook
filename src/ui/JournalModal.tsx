@@ -4,6 +4,7 @@ import { CRAFTING_RECIPES, RESTORATION_REQUIREMENTS } from '../content/recipes';
 import { useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
 import { countTotalItem } from '../sim/crafting';
+import { SHRINE_PILLARS } from '../sim/restoration';
 import { ItemIcon } from './ItemIcon';
 
 export function ConnectedJournalModal() {
@@ -19,6 +20,8 @@ export function ConnectedJournalModal() {
   const coopChickens = useGameStore((s) => s.coopChickens);
   const coopHayInTrough = useGameStore((s) => s.coopHayInTrough);
   const coopNestEggsCount = useGameStore((s) => s.coopNestEggsCount);
+  const windmill = useGameStore((s) => s.windmill);
+  const shrineOfferings = useGameStore((s) => s.shrineOfferings);
   const actions = useGameStore((s) => s.actions);
 
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
@@ -320,12 +323,31 @@ export function ConnectedJournalModal() {
                 </div>
               )}
 
+              {restorationStage >= 3 && (
+                <div className="glimmer-coop-summary-card" data-testid="journal-windmill-status">
+                  <strong>{t(locale, 'windmill.title')}</strong>
+                  <div className="glimmer-coop-meta-row">
+                    <span>
+                      {t(locale, 'windmill.queuedLabel')}: {windmill.queuedWheat}
+                    </span>
+                    <span>
+                      {t(locale, 'windmill.flourUnit')}: {windmill.readyFlour}
+                    </span>
+                    <span>
+                      {t(locale, 'windmill.hayUnit')}: {windmill.readyHay}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {RESTORATION_REQUIREMENTS.map((stage) => {
                 const done = restorationStage >= stage.stage;
+                const isNext = restorationStage === stage.stage - 1;
                 return (
                   <article
                     key={stage.stage}
                     className={`glimmer-bulletin-note${done ? ' is-completed' : ''}`}
+                    data-testid={`journal-restoration-stage-${stage.stage}`}
                   >
                     <div>
                       <strong>{translateKey(locale, stage.titleKey)}</strong>
@@ -333,17 +355,68 @@ export function ConnectedJournalModal() {
                         {translateKey(locale, stage.descKey)}
                       </div>
                     </div>
-                    <div className="glimmer-recipe-ingredients">
-                      {stage.items.map((ing) => (
-                        <span key={ing.itemId} className="glimmer-ingredient-chip">
-                          <ItemIcon itemId={ing.itemId} size={14} />
-                          <span>×{ing.count}</span>
-                        </span>
-                      ))}
-                      {stage.gold > 0 && <span className="glimmer-gold-pill">{stage.gold} g</span>}
-                    </div>
-                    <span className={done ? 'glimmer-tag-gold' : 'glimmer-tag-neutral'}>
-                      {t(locale, done ? 'restoration.doneBadge' : 'restoration.pendingBadge')}
+                    {stage.stage < 4 ? (
+                      <div className="glimmer-recipe-ingredients">
+                        {stage.items.map((ing) => {
+                          const owned = countTotalItem(inventory, ing.itemId);
+                          const ready = done || owned >= ing.count;
+                          const ingDef = getItemDef(ing.itemId);
+                          return (
+                            <span
+                              key={ing.itemId}
+                              className={`glimmer-ingredient-chip${ready ? ' is-ready' : ' is-missing'}`}
+                            >
+                              <ItemIcon itemId={ing.itemId} size={14} />
+                              <span>
+                                {ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}{' '}
+                                {done ? `×${ing.count}` : `${owned}/${ing.count}`}
+                              </span>
+                            </span>
+                          );
+                        })}
+                        {stage.gold > 0 && (
+                          <span
+                            className={`glimmer-ingredient-chip${done || gold >= stage.gold ? ' is-ready' : ' is-missing'}`}
+                          >
+                            {done ? `${stage.gold} g` : `${gold}/${stage.gold} g`}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="glimmer-recipe-ingredients">
+                        {SHRINE_PILLARS.map((pillar) => {
+                          const lit = shrineOfferings[pillar];
+                          return (
+                            <span
+                              key={pillar}
+                              className={`glimmer-ingredient-chip${lit ? ' is-ready' : ''}`}
+                            >
+                              <span>
+                                {lit ? '★ ' : '○ '}
+                                {translateKey(locale, `restoration.pillars.${pillar}.title`)}
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <span
+                      className={
+                        done
+                          ? 'glimmer-tag-gold'
+                          : isNext
+                            ? 'glimmer-tag-active'
+                            : 'glimmer-tag-neutral'
+                      }
+                    >
+                      {t(
+                        locale,
+                        done
+                          ? 'restoration.doneBadge'
+                          : isNext
+                            ? 'restoration.activeBadge'
+                            : 'restoration.pendingBadge',
+                      )}
                     </span>
                   </article>
                 );

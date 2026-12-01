@@ -181,6 +181,10 @@ export class FoleySynth {
           this.playMachineDone();
           break;
 
+        case 'RESTORATION_STAGE_COMPLETE':
+          this.playRestorationFanfare(ev.stage);
+          break;
+
         default:
           break;
       }
@@ -560,6 +564,25 @@ export class FoleySynth {
     if (kind === 'copper_ore' || kind === 'gold_ore') {
       this.triggerTone(ctx, dest, now + 0.05, 0.16, 'sine', 1760, 2217, 0.06);
     }
+  }
+
+  playRestorationFanfare(stage: number): void {
+    this.lastPlayedSound = `restoration_fanfare_${stage}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes =
+      stage >= 4
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        : [440, 554.37, 659.25, 880];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.09;
+      this.triggerTone(ctx, dest, start, 0.34, 'triangle', freq, freq, 0.14);
+      this.triggerTone(ctx, dest, start + 0.02, 0.28, 'sine', freq * 2, freq * 2, 0.055);
+    });
   }
 
   private triggerTone(

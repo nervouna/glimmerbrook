@@ -53,13 +53,17 @@ export function canChickensGrazeOutdoors(season: Season, weather: Weather): bool
   return season !== 'winter' && weather !== 'rainy';
 }
 
-export function buildCoop(world: WorldState): void {
+export function buildCoop(
+  world: WorldState,
+  starterName = DEFAULT_CHICKEN_SLOTS[0]!.name,
+  starterId?: string,
+): void {
   world.coop.built = true;
   if (world.restorationStage < 2) {
     world.restorationStage = 2;
   }
   if (world.coop.chickens.length === 0) {
-    addChickenToCoop(world, 'cream', DEFAULT_CHICKEN_SLOTS[0]!.name);
+    addChickenToCoop(world, 'cream', starterName, starterId);
   }
 }
 
@@ -67,6 +71,7 @@ export function addChickenToCoop(
   world: WorldState,
   variantOverride?: ChickenVariant,
   nameOverride?: string,
+  idOverride?: string,
 ): ChickenState | null {
   if (!world.coop.built || world.coop.chickens.length >= MAX_COOP_CHICKENS) {
     return null;
@@ -75,7 +80,7 @@ export function addChickenToCoop(
   const fallback = DEFAULT_CHICKEN_SLOTS[idx] ?? DEFAULT_CHICKEN_SLOTS[0]!;
   const variant = variantOverride ?? fallback.variant;
   const chicken: ChickenState = {
-    id: `chicken_${idx + 1}`,
+    id: idOverride ?? `chicken_${idx + 1}`,
     name: nameOverride ?? fallback.name,
     variant,
     hearts: 0,

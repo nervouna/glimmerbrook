@@ -179,6 +179,9 @@ export function HUD() {
   const shopOpen = useGameStore((s) => s.shopModal !== null);
   const journalOpen = useGameStore((s) => s.journalOpen);
   const chestOpen = useGameStore((s) => s.chestModal !== null);
+  const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
+  const windmillOpen = useGameStore((s) => s.windmillModalOpen);
+  const celebrationOpen = useGameStore((s) => s.celebrationOpen);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
   const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
@@ -211,6 +214,9 @@ export function HUD() {
     shopOpen ||
     journalOpen ||
     chestOpen ||
+    restorationOpen ||
+    windmillOpen ||
+    celebrationOpen ||
     dialogueOpen;
 
   return (
