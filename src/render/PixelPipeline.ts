@@ -1,0 +1,671 @@
+import * as THREE from 'three';
+import type { CameraRig } from './CameraRig';
+import {
+  type LightingController,
+  createFallbackWhiteTexture,
+} from './LightingController';
+import { NormalIdMaterial } from './NormalIdMaterial';
+import type { WaterRenderer } from './WaterRenderer';
+import {
+  LAYER_EMISSIVE,
+  LAYER_FX,
+  LAYER_OPAQUE,
+  LAYER_OUTLINE,
+  LAYER_WATER,
+} from './layers';
+
+export const PIXEL_LOGICAL_HEIGHT = 320;
+export const PIXEL_OVERSCAN_PX = 2;
+
+const FULLSCREEN_VERTEX = /* glsl */ `
+varying vec2 vUv;
+
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const EDGE_GRADE_FRAGMENT = /* glsl */ `
+uniform sampler2D uColorTex;
+uniform sampler2D uColorDepthTex;
+uniform sampler2D uNormalIdTex;
+uniform sampler2D uOutlineDepthTex;
+
+uniform vec2 uTexelSize;
+uniform vec3 uOutlineInkColor;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform vec3 uColorGradeTint;
+uniform float uNightFactor;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uMistStart;
+uniform float uDepthEdgeWorld;
+
+varying vec2 vUv;
+
+void main() {
+  vec4 baseColor = texture2D(uColorTex, vUv);
+  float colorDepth = texture2D(uColorDepthTex, vUv).r;
+  vec4 nidC = texture2D(uNormalIdTex, vUv);
+  float depthC = texture2D(uOutlineDepthTex, vUv).r;
+
+  vec3 outColor = baseColor.rgb;
+  float idC = floor(nidC.a * 255.0 + 0.5);
+  vec3 rawNormC = nidC.rgb * 2.0 - 1.0;
+  vec3 normC = length(rawNormC) > 1e-4 ? normalize(rawNormC) : vec3(0.0, 0.0, 1.0);
+
+  bool isSilhouetteEdge = false;
+  float convexCrease = 0.0;
+
+  bool occludedByNonOutline = colorDepth + 0.0008 < depthC;
+  if (!occludedByNonOutline) {
+    float depthRange = max(uCameraFar - uCameraNear, 1.0);
+    float depthThresh = uDepthEdgeWorld / depthRange;
+
+    vec2 offsets[4] = vec2[4](
+      vec2(uTexelSize.x, 0.0),
+      vec2(-uTexelSize.x, 0.0),
+      vec2(0.0, uTexelSize.y),
+      vec2(0.0, -uTexelSize.y)
+    );
+
+    for (int i = 0; i < 4; i++) {
+      vec2 nUv = clamp(vUv + offsets[i], vec2(0.0), vec2(1.0));
+      vec4 nidN = texture2D(uNormalIdTex, nUv);
+      float depthN = texture2D(uOutlineDepthTex, nUv).r;
+      float idN = floor(nidN.a * 255.0 + 0.5);
+
+      if (idN > 0.5) {
+        if ((depthC - depthN) > depthThresh) {
+          isSilhouetteEdge = true;
+          break;
+        }
+        if (abs(idC - idN) > 0.5) {
+          if (idC < 0.5 || depthC > depthN + 0.0001 || (abs(depthC - depthN) <= 0.0001 && idC < idN)) {
+            isSilhouetteEdge = true;
+            break;
+          }
+        } else if (idC > 0.5) {
+          vec3 rawNormN = nidN.rgb * 2.0 - 1.0;
+          vec3 normN = length(rawNormN) > 1e-4 ? normalize(rawNormN) : vec3(0.0, 0.0, 1.0);
+          if (dot(normC, normN) < 0.65) {
+            float facingScoreC = normC.y + normC.z * 0.5;
+            float facingScoreN = normN.y + normN.z * 0.5;
+            if (facingScoreC - facingScoreN > 0.32) {
+              convexCrease = max(convexCrease, 0.42);
+            }
+          }
+        }
+      }
+    }
+
+    if (isSilhouetteEdge) {
+      outColor = mix(outColor, uOutlineInkColor, 0.72);
+    } else if (convexCrease > 0.0) {
+      vec3 creaseHighlight = outColor * 1.18 + vec3(0.04, 0.035, 0.025);
+      outColor = mix(outColor, creaseHighlight, convexCrease * mix(1.0, 0.35, uNightFactor));
+    }
+  }
+
+  if (colorDepth >= 0.9999 && nidC.a <= 0.001 && !isSilhouetteEdge) {
+    gl_FragColor = vec4(baseColor.rgb, 1.0);
+    return;
+  }
+
+  outColor = mix(outColor, outColor * uColorGradeTint, 0.32);
+
+  if (colorDepth < 0.9999) {
+    float viewDist = uCameraNear + colorDepth * max(uCameraFar - uCameraNear, 1.0);
+    float mistDist = max(0.0, viewDist - uMistStart);
+    float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 2.2), 0.0, 0.42);
+    outColor = mix(outColor, uFogColor, mistFactor);
+  }
+
+  gl_FragColor = vec4(outColor, baseColor.a);
+}
+`;
+
+const COPY_FRAGMENT = /* glsl */ `
+uniform sampler2D uInputTex;
+
+varying vec2 vUv;
+
+void main() {
+  gl_FragColor = texture2D(uInputTex, vUv);
+}
+`;
+
+const BLUR_FRAGMENT = /* glsl */ `
+uniform sampler2D uInputTex;
+uniform vec2 uBlurStep;
+
+varying vec2 vUv;
+
+void main() {
+  vec4 acc = texture2D(uInputTex, vUv) * 0.227027;
+  acc += texture2D(uInputTex, clamp(vUv + uBlurStep * 1.384615, 0.0, 1.0)) * 0.316216;
+  acc += texture2D(uInputTex, clamp(vUv - uBlurStep * 1.384615, 0.0, 1.0)) * 0.316216;
+  acc += texture2D(uInputTex, clamp(vUv + uBlurStep * 3.230769, 0.0, 1.0)) * 0.070270;
+  acc += texture2D(uInputTex, clamp(vUv - uBlurStep * 3.230769, 0.0, 1.0)) * 0.070270;
+  gl_FragColor = acc;
+}
+`;
+
+const GLOW_COMPOSITE_FRAGMENT = /* glsl */ `
+uniform sampler2D uGlowTex;
+uniform float uGlowStrength;
+
+varying vec2 vUv;
+
+void main() {
+  vec3 glow = texture2D(uGlowTex, vUv).rgb * uGlowStrength;
+  gl_FragColor = vec4(glow, 1.0);
+}
+`;
+
+const PRESENT_FRAGMENT = /* glsl */ `
+uniform sampler2D uCompositeTex;
+uniform vec2 uOverscanOffset;
+uniform vec2 uOverscanScale;
+uniform vec2 uSubpixelOffset;
+uniform vec2 uTexelSize;
+
+varying vec2 vUv;
+
+void main() {
+  vec2 rawUv = vUv * uOverscanScale + uOverscanOffset + uSubpixelOffset;
+  vec2 clampedUv = clamp(rawUv, uTexelSize * 0.5, vec2(1.0) - uTexelSize * 0.5);
+  gl_FragColor = texture2D(uCompositeTex, clampedUv);
+  #include <colorspace_fragment>
+}
+`;
+
+export interface PixelPipelineOptions {
+  logicalHeight?: number;
+  overscanPx?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface PipelineRenderTargets {
+  readonly colorRT: THREE.WebGLRenderTarget;
+  readonly normalIdRT: THREE.WebGLRenderTarget;
+  readonly gradedRT: THREE.WebGLRenderTarget;
+  readonly compositeRT: THREE.WebGLRenderTarget;
+  readonly emissiveRT: THREE.WebGLRenderTarget;
+  readonly glowBlurRT_A: THREE.WebGLRenderTarget;
+  readonly glowBlurRT_B: THREE.WebGLRenderTarget;
+}
+
+function createNearestTarget(
+  width: number,
+  height: number,
+  type: THREE.TextureDataType,
+  withDepthTexture: boolean,
+  withDepthBuffer: boolean,
+): THREE.WebGLRenderTarget {
+  const depthTexture = withDepthTexture
+    ? new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
+    : undefined;
+  if (depthTexture) {
+    depthTexture.format = THREE.DepthFormat;
+    depthTexture.minFilter = THREE.NearestFilter;
+    depthTexture.magFilter = THREE.NearestFilter;
+    depthTexture.compareFunction = null;
+    depthTexture.generateMipmaps = false;
+  }
+
+  return new THREE.WebGLRenderTarget(width, height, {
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    format: THREE.RGBAFormat,
+    type,
+    generateMipmaps: false,
+    depthBuffer: withDepthBuffer || withDepthTexture,
+    stencilBuffer: false,
+    depthTexture: depthTexture ?? null,
+  });
+}
+
+function createLinearTarget(
+  width: number,
+  height: number,
+  type: THREE.TextureDataType,
+): THREE.WebGLRenderTarget {
+  return new THREE.WebGLRenderTarget(width, height, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    type,
+    generateMipmaps: false,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+}
+
+export class PixelPipeline {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly _logicalHeight: number;
+  private readonly _overscanPx: number;
+  private readonly colorBufferType: THREE.TextureDataType;
+  private readonly fallbackTex: THREE.DataTexture;
+
+  private readonly quadCamera: THREE.OrthographicCamera;
+  private readonly quadScene: THREE.Scene;
+  private readonly quadGeometry: THREE.PlaneGeometry;
+  private readonly quadMesh: THREE.Mesh;
+
+  private readonly normalIdMaterial: NormalIdMaterial;
+  private readonly edgeGradeMaterial: THREE.ShaderMaterial;
+  private readonly copyMaterial: THREE.ShaderMaterial;
+  private readonly blurMaterial: THREE.ShaderMaterial;
+  private readonly glowCompositeMaterial: THREE.ShaderMaterial;
+  private readonly presentMaterial: THREE.ShaderMaterial;
+
+  private _logicalWidth = 569;
+  private _bufferWidth = 573;
+  private _bufferHeight = 324;
+  private _glowWidth = 286;
+  private _glowHeight = 162;
+
+  private colorRT!: THREE.WebGLRenderTarget;
+  private normalIdRT!: THREE.WebGLRenderTarget;
+  private gradedRT!: THREE.WebGLRenderTarget;
+  private compositeRT!: THREE.WebGLRenderTarget;
+  private emissiveRT!: THREE.WebGLRenderTarget;
+  private glowBlurRT_A!: THREE.WebGLRenderTarget;
+  private glowBlurRT_B!: THREE.WebGLRenderTarget;
+  private targetsInitialized = false;
+
+  private readonly savedSize = new THREE.Vector2();
+  private readonly savedClearColor = new THREE.Color();
+
+  constructor(renderer: THREE.WebGLRenderer, options: PixelPipelineOptions = {}) {
+    this.renderer = renderer;
+    this._logicalHeight = Math.max(1, Math.round(options.logicalHeight ?? PIXEL_LOGICAL_HEIGHT));
+    this._overscanPx = Math.max(0, Math.round(options.overscanPx ?? PIXEL_OVERSCAN_PX));
+
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
+
+    const supportsHalfFloat =
+      this.renderer.extensions.has('EXT_color_buffer_float') ||
+      this.renderer.extensions.has('EXT_color_buffer_half_float');
+    this.colorBufferType = supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    this.fallbackTex = createFallbackWhiteTexture();
+
+    this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.quadScene = new THREE.Scene();
+    this.quadGeometry = new THREE.PlaneGeometry(2, 2);
+
+    this.normalIdMaterial = new NormalIdMaterial();
+    this.normalIdMaterial.onBeforeRender = (_r, _s, _c, _g, object) => {
+      this.normalIdMaterial.syncFromObject(object);
+    };
+
+    this.edgeGradeMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uColorTex: { value: this.fallbackTex },
+        uColorDepthTex: { value: this.fallbackTex },
+        uNormalIdTex: { value: this.fallbackTex },
+        uOutlineDepthTex: { value: this.fallbackTex },
+        uTexelSize: { value: new THREE.Vector2(1 / 573, 1 / 324) },
+        uOutlineInkColor: { value: new THREE.Color('#2b2633') },
+        uFogColor: { value: new THREE.Color('#d8eadf') },
+        uFogDensity: { value: 0.006 },
+        uColorGradeTint: { value: new THREE.Color('#ffffff') },
+        uNightFactor: { value: 0 },
+        uCameraNear: { value: 0.1 },
+        uCameraFar: { value: 160 },
+        uMistStart: { value: 38 },
+        uDepthEdgeWorld: { value: 0.35 },
+      },
+      vertexShader: FULLSCREEN_VERTEX,
+      fragmentShader: EDGE_GRADE_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.copyMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uInputTex: { value: this.fallbackTex },
+      },
+      vertexShader: FULLSCREEN_VERTEX,
+      fragmentShader: COPY_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+    });
+
+    this.blurMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uInputTex: { value: this.fallbackTex },
+        uBlurStep: { value: new THREE.Vector2(1 / 286, 0) },
+      },
+      vertexShader: FULLSCREEN_VERTEX,
+      fragmentShader: BLUR_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.glowCompositeMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uGlowTex: { value: this.fallbackTex },
+        uGlowStrength: { value: 0 },
+      },
+      vertexShader: FULLSCREEN_VERTEX,
+      fragmentShader: GLOW_COMPOSITE_FRAGMENT,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.presentMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uCompositeTex: { value: this.fallbackTex },
+        uOverscanOffset: { value: new THREE.Vector2(0, 0) },
+        uOverscanScale: { value: new THREE.Vector2(1, 1) },
+        uSubpixelOffset: { value: new THREE.Vector2(0, 0) },
+        uTexelSize: { value: new THREE.Vector2(1 / 573, 1 / 324) },
+      },
+      vertexShader: FULLSCREEN_VERTEX,
+      fragmentShader: PRESENT_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.quadMesh = new THREE.Mesh(this.quadGeometry, this.presentMaterial);
+    this.quadMesh.frustumCulled = false;
+    this.quadScene.add(this.quadMesh);
+
+    if (options.width !== undefined && options.height !== undefined) {
+      this.resize(options.width, options.height);
+    } else {
+      this.renderer.getSize(this.savedSize);
+      this.resize(Math.max(1, this.savedSize.x), Math.max(1, this.savedSize.y));
+    }
+  }
+
+  get logicalWidth(): number {
+    return this._logicalWidth;
+  }
+
+  get logicalHeight(): number {
+    return this._logicalHeight;
+  }
+
+  get bufferWidth(): number {
+    return this._bufferWidth;
+  }
+
+  get bufferHeight(): number {
+    return this._bufferHeight;
+  }
+
+  get targets(): PipelineRenderTargets {
+    return {
+      colorRT: this.colorRT,
+      normalIdRT: this.normalIdRT,
+      gradedRT: this.gradedRT,
+      compositeRT: this.compositeRT,
+      emissiveRT: this.emissiveRT,
+      glowBlurRT_A: this.glowBlurRT_A,
+      glowBlurRT_B: this.glowBlurRT_B,
+    };
+  }
+
+  resize(viewportWidth: number, viewportHeight: number): void {
+    const safeW = Math.max(1, viewportWidth);
+    const safeH = Math.max(1, viewportHeight);
+    const aspect = safeW / safeH;
+
+    const wLow = Math.max(1, Math.round(this._logicalHeight * aspect));
+    const hLow = this._logicalHeight;
+    const wBuf = wLow + this._overscanPx * 2;
+    const hBuf = hLow + this._overscanPx * 2;
+
+    if (this.colorRT && wBuf === this._bufferWidth && hBuf === this._bufferHeight) {
+      return;
+    }
+
+    this._logicalWidth = wLow;
+    this._bufferWidth = wBuf;
+    this._bufferHeight = hBuf;
+    this._glowWidth = Math.max(1, Math.floor(wBuf / 2));
+    this._glowHeight = Math.max(1, Math.floor(hBuf / 2));
+
+    this.disposeTargets();
+
+    this.colorRT = createNearestTarget(wBuf, hBuf, this.colorBufferType, true, true);
+    this.normalIdRT = createNearestTarget(wBuf, hBuf, THREE.UnsignedByteType, true, true);
+    this.gradedRT = createNearestTarget(wBuf, hBuf, this.colorBufferType, false, false);
+    this.compositeRT = createNearestTarget(wBuf, hBuf, this.colorBufferType, true, true);
+    this.emissiveRT = createNearestTarget(wBuf, hBuf, this.colorBufferType, true, true);
+    this.glowBlurRT_A = createLinearTarget(this._glowWidth, this._glowHeight, this.colorBufferType);
+    this.glowBlurRT_B = createLinearTarget(this._glowWidth, this._glowHeight, this.colorBufferType);
+    this.targetsInitialized = false;
+  }
+
+  render(
+    scene: THREE.Scene,
+    cameraRig: CameraRig,
+    lightingController: LightingController,
+    waterRenderer?: WaterRenderer,
+  ): void {
+    if (
+      cameraRig.bufferWidth !== this._bufferWidth ||
+      cameraRig.bufferHeight !== this._bufferHeight
+    ) {
+      this.resize(cameraRig.logicalWidth, cameraRig.logicalHeight);
+    }
+
+    const renderer = this.renderer;
+    const camera = cameraRig.camera;
+    const prevTarget = renderer.getRenderTarget();
+    const prevAutoClear = renderer.autoClear;
+    const prevClearAlpha = renderer.getClearAlpha();
+    renderer.getClearColor(this.savedClearColor);
+    const prevOverride = scene.overrideMaterial;
+    const prevBackground = scene.background;
+    const prevCameraMask = camera.layers.mask;
+    const prevShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+
+    const u = lightingController.sharedUniforms;
+    u.uResolution.value.set(this._bufferWidth, this._bufferHeight);
+    u.uCameraNear.value = camera.near;
+    u.uCameraFar.value = camera.far;
+    u.uCameraSinElev.value = Math.sin(cameraRig.elevationRad);
+
+    this.syncNormalIdSharedUniforms(lightingController);
+    if (!this.targetsInitialized) {
+      renderer.initRenderTarget(this.compositeRT);
+      renderer.initRenderTarget(this.emissiveRT);
+      this.targetsInitialized = true;
+    }
+
+    // Pass 1: Opaque scene color + depth (LAYER_OPAQUE)
+    const hadShadowMapBeforePass1 = lightingController.directionalLight.shadow.map !== null;
+    camera.layers.set(LAYER_OPAQUE);
+    scene.overrideMaterial = null;
+    renderer.autoClear = true;
+    renderer.setRenderTarget(this.colorRT);
+    renderer.setClearColor(u.uSkyColor.value, 1);
+    renderer.render(scene, camera);
+
+    if (!hadShadowMapBeforePass1 && lightingController.directionalLight.shadow.map !== null) {
+      lightingController.syncShadowUniforms();
+      renderer.shadowMap.autoUpdate = false;
+      renderer.render(scene, camera);
+    }
+    renderer.shadowMap.autoUpdate = false;
+    scene.background = null;
+
+    // Pass 2: Selective Normal + Object-ID (LAYER_OUTLINE)
+    camera.layers.set(LAYER_OUTLINE);
+    scene.overrideMaterial = this.normalIdMaterial;
+    renderer.autoClear = true;
+    renderer.setRenderTarget(this.normalIdRT);
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+
+    // Pass 3: Edge Detection & Color Grade -> gradedRT
+    this.renderEdgeAndGradePass(camera, lightingController);
+
+    // Pass 4: Copy opaque depth + gradedRT into compositeRT, then Water, FX & Night Emissive Glow
+    renderer.setRenderTarget(null);
+    renderer.copyTextureToTexture(this.colorRT.depthTexture!, this.compositeRT.depthTexture!);
+
+    waterRenderer?.setOpaqueDepthTexture(this.colorRT.depthTexture);
+    renderer.setRenderTarget(this.compositeRT);
+    renderer.autoClear = false;
+
+    this.copyMaterial.uniforms['uInputTex']!.value = this.gradedRT.texture;
+    this.quadMesh.material = this.copyMaterial;
+    renderer.render(this.quadScene, this.quadCamera);
+
+    camera.layers.set(LAYER_WATER);
+    renderer.render(scene, camera);
+
+    camera.layers.set(LAYER_FX);
+    renderer.render(scene, camera);
+
+    const glowStrength = u.uGlowStrength.value;
+    if (glowStrength > 0.001) {
+      this.renderEmissiveGlowPass(scene, camera, glowStrength);
+    }
+
+    // Pass 5: Overscan-compensated nearest-neighbor present
+    renderer.setRenderTarget(prevTarget);
+    renderer.autoClear = true;
+    this.renderPresentPass(cameraRig);
+
+    camera.layers.mask = prevCameraMask;
+    scene.background = prevBackground;
+    scene.overrideMaterial = prevOverride;
+    renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+    renderer.autoClear = prevAutoClear;
+    renderer.setClearColor(this.savedClearColor, prevClearAlpha);
+  }
+
+  dispose(): void {
+    this.disposeTargets();
+    this.quadGeometry.dispose();
+    this.normalIdMaterial.dispose();
+    this.edgeGradeMaterial.dispose();
+    this.copyMaterial.dispose();
+    this.blurMaterial.dispose();
+    this.glowCompositeMaterial.dispose();
+    this.presentMaterial.dispose();
+    this.fallbackTex.dispose();
+  }
+
+  private syncNormalIdSharedUniforms(lightingController: LightingController): void {
+    const src = lightingController.sharedUniforms;
+    const dst = this.normalIdMaterial.uniforms;
+    dst['uTime'] = src.uTime;
+    dst['uWindStrength'] = src.uWindStrength;
+    dst['uResolution'] = src.uResolution;
+    dst['uPlayerScreenPos'] = src.uPlayerScreenPos;
+    dst['uPlayerDepth'] = src.uPlayerDepth;
+    dst['uHasPlayerOcclusion'] = src.uHasPlayerOcclusion;
+  }
+
+  private renderEdgeAndGradePass(
+    camera: THREE.OrthographicCamera,
+    lightingController: LightingController,
+  ): void {
+    const u = lightingController.sharedUniforms;
+    const eu = this.edgeGradeMaterial.uniforms;
+    eu['uColorTex']!.value = this.colorRT.texture;
+    eu['uColorDepthTex']!.value = this.colorRT.depthTexture!;
+    eu['uNormalIdTex']!.value = this.normalIdRT.texture;
+    eu['uOutlineDepthTex']!.value = this.normalIdRT.depthTexture!;
+    (eu['uTexelSize']!.value as THREE.Vector2).set(1 / this._bufferWidth, 1 / this._bufferHeight);
+    (eu['uOutlineInkColor']!.value as THREE.Color).copy(u.uOutlineInkColor.value);
+    (eu['uFogColor']!.value as THREE.Color).copy(u.uFogColor.value);
+    eu['uFogDensity']!.value = u.uFogDensity.value;
+    (eu['uColorGradeTint']!.value as THREE.Color).copy(u.uColorGradeTint.value);
+    eu['uNightFactor']!.value = u.uNightFactor.value;
+    eu['uCameraNear']!.value = camera.near;
+    eu['uCameraFar']!.value = camera.far;
+
+    this.quadMesh.material = this.edgeGradeMaterial;
+    this.renderer.setRenderTarget(this.gradedRT);
+    this.renderer.autoClear = true;
+    this.renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  private renderEmissiveGlowPass(
+    scene: THREE.Scene,
+    camera: THREE.OrthographicCamera,
+    glowStrength: number,
+  ): void {
+    const renderer = this.renderer;
+
+    renderer.setRenderTarget(null);
+    renderer.copyTextureToTexture(this.colorRT.depthTexture!, this.emissiveRT.depthTexture!);
+
+    renderer.setRenderTarget(this.emissiveRT);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clearColor();
+    renderer.autoClear = false;
+    camera.layers.set(LAYER_EMISSIVE);
+    renderer.render(scene, camera);
+
+    this.quadMesh.material = this.blurMaterial;
+    renderer.autoClear = true;
+
+    this.blurMaterial.uniforms['uInputTex']!.value = this.emissiveRT.texture;
+    (this.blurMaterial.uniforms['uBlurStep']!.value as THREE.Vector2).set(1 / this._glowWidth, 0);
+    renderer.setRenderTarget(this.glowBlurRT_A);
+    renderer.render(this.quadScene, this.quadCamera);
+
+    this.blurMaterial.uniforms['uInputTex']!.value = this.glowBlurRT_A.texture;
+    (this.blurMaterial.uniforms['uBlurStep']!.value as THREE.Vector2).set(0, 1 / this._glowHeight);
+    renderer.setRenderTarget(this.glowBlurRT_B);
+    renderer.render(this.quadScene, this.quadCamera);
+
+    this.glowCompositeMaterial.uniforms['uGlowTex']!.value = this.glowBlurRT_B.texture;
+    this.glowCompositeMaterial.uniforms['uGlowStrength']!.value = glowStrength;
+    this.quadMesh.material = this.glowCompositeMaterial;
+    renderer.setRenderTarget(this.compositeRT);
+    renderer.autoClear = false;
+    renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  private renderPresentPass(cameraRig: CameraRig): void {
+    const { remX, remY } = cameraRig.getTexelRemainder();
+    const pu = this.presentMaterial.uniforms;
+    pu['uCompositeTex']!.value = this.compositeRT.texture;
+    (pu['uOverscanOffset']!.value as THREE.Vector2).set(
+      this._overscanPx / this._bufferWidth,
+      this._overscanPx / this._bufferHeight,
+    );
+    (pu['uOverscanScale']!.value as THREE.Vector2).set(
+      this._logicalWidth / this._bufferWidth,
+      this._logicalHeight / this._bufferHeight,
+    );
+    (pu['uSubpixelOffset']!.value as THREE.Vector2).set(
+      remX / this._bufferWidth,
+      remY / this._bufferHeight,
+    );
+    (pu['uTexelSize']!.value as THREE.Vector2).set(1 / this._bufferWidth, 1 / this._bufferHeight);
+
+    this.quadMesh.material = this.presentMaterial;
+    this.renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  private disposeTargets(): void {
+    this.colorRT?.dispose();
+    this.normalIdRT?.dispose();
+    this.gradedRT?.dispose();
+    this.compositeRT?.dispose();
+    this.emissiveRT?.dispose();
+    this.glowBlurRT_A?.dispose();
+    this.glowBlurRT_B?.dispose();
+  }
+}
