@@ -1,10 +1,12 @@
-import type { ObstacleKind, Quality, Season, TileGround, ZoneId } from './state';
+import type { ObstacleKind, Quality, Season, TileGround, ToolTier, ZoneId } from './state';
 
 export type RockKind = Extract<ObstacleKind, 'stone' | 'coal_rock' | 'copper_ore' | 'gold_ore'>;
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 
 export type SimEvent =
   | { type: 'TILE_TILLED'; zone: ZoneId; x: number; y: number }
+  | { type: 'TILE_UNTILLED'; zone: ZoneId; x: number; y: number }
+  | { type: 'CROP_PLANTED'; zone: ZoneId; x: number; y: number; cropId: string }
   | { type: 'CROP_WATERED'; zone: ZoneId; x: number; y: number }
   | {
       type: 'CROP_HARVESTED';
@@ -15,6 +17,8 @@ export type SimEvent =
       quality: Quality;
       count: number;
     }
+  | { type: 'CROP_WITHERED'; zone: ZoneId; x: number; y: number; cropId: string }
+  | { type: 'WEED_CLEARED'; zone: ZoneId; x: number; y: number }
   | { type: 'TREE_HIT'; zone: ZoneId; x: number; y: number; remainingHp: number }
   | { type: 'TREE_FELL'; zone: ZoneId; x: number; y: number; kind: TreeKind }
   | { type: 'ROCK_MINED'; zone: ZoneId; x: number; y: number; kind: RockKind }
@@ -27,6 +31,18 @@ export type SimEvent =
       count: number;
       quality: Quality;
     }
+  | { type: 'TOOL_SWUNG'; toolId: string; zone: ZoneId; x: number; y: number; tier: ToolTier }
+  | {
+      type: 'WATERING_CAN_REFILLED';
+      zone: ZoneId;
+      x: number;
+      y: number;
+      amount: number;
+      max: number;
+    }
+  | { type: 'PLAYER_ATE'; itemId: string; staminaRestored: number; stamina: number }
+  | { type: 'PLAYER_PASSED_OUT'; reason: 'stamina' | 'midnight' }
+  | { type: 'SHIPPING_ADDED'; itemId: string; count: number; quality: Quality }
   | { type: 'FISH_HOOKED'; zone: ZoneId; fishId: string }
   | { type: 'FISH_CAUGHT'; zone: ZoneId; fishId: string; quality: Quality; perfect: boolean }
   | {
@@ -50,3 +66,9 @@ export type SimEvent =
   | { type: 'DAY_ENDED'; totalDay: number; goldEarned: number }
   | { type: 'ZONE_CHANGED'; fromZone: ZoneId; toZone: ZoneId; x: number; y: number }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };
+
+export interface SimActionResult {
+  changed: boolean;
+  events: SimEvent[];
+  toastKey?: string;
+}

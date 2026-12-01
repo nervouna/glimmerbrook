@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { addToShippingBin, sleepAndAdvanceDay } from '../sim/economy';
+import { plantSeedOnTile } from '../sim/farming';
+import { createInitialWorldState, getTile } from '../sim/grid';
+import { addItemToInventory, selectHotbarSlot } from '../sim/inventory';
+import {
+  SAVE_SCHEMA_VERSION,
+  SaveValidationError,
+  deserializeSave,
+  serializeSave,
+} from '../sim/save';
+import { advanceClock } from '../sim/time';
+import { useToolOnTile } from '../sim/tools';
+
+describe('save serialization, validation, and round-trips', () => {
+  it('round-trips mid-day state identically (position, clock, zone, stamina, tiles, inventory, shipping)', () => {
+    const world = createInitialWorldState(2026);
+    world.player.x = 16;
+    world.player.y = 14;
+    world.player.subX = 16.42;
+    world.player.subY = 14.78;
+    world.player.facing = 'east';
+
+    const stepped = advanceClock(world.calendar, 130);
+    world.calendar = stepped.calendar;
+
+    const tile = getTile(world.zones.homestead, 17, 14)!;
+    delete tile.obstacle;
+    delete tile.placeable;
+    tile.ground = 'grass';
+
+    selectHotbarSlot(world.player, 0);
+    useToolOnTile(world, 17, 14);
+    selectHotbarSlot(world.player, 6);
+    plantSeedOnTile(world, 17, 14);
+    selectHotbarSlot(world.player, 1);
+    useToolOnTile(world, 17, 14);
+
+    addItemToInventory(world.player.inventory, 'sunburst_melon', 2, 1);
+    const melonSlot = world.player.inventory.findIndex(
+      (s) => s?.itemId === 'sunburst_melon' && s.quality === 1,
+    );
+    addToShippingBin(world, melonSlot, 1);
+
+    const raw = serializeSave(world, 'slot_1', '2026-12-01T10:15:00.000Z');
+    const restored = deserializeSave(raw);
+
+    expect(restored.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+    expect(restored.slotName).toBe('slot_1');
+    expect(restored.savedAtIso).toBe('2026-12-01T10:15:00.000Z');
+    expect(restored.world).toEqual(world);
+    expect(restored.world.player.subX).toBeCloseTo(16.42, 6);
+    expect(restored.world.player.subY).toBeCloseTo(14.78, 6);
+    expect(restored.world.calendar.minuteOfDay).toBe(world.calendar.minuteOfDay);
+    expect(getTile(restored.world.zones.homestead, 17, 14)?.watered).toBe(true);
+    expect(getTile(restored.world.zones.homestead, 17, 14)?.crop?.id).toBe('turnip');
+    expect(restored.world.shippingBin).toEqual([
+      { itemId: 'sunburst_melon', count: 1, quality: 1 },
+    ]);
+  });
+
+  it('round-trips sleep checkpoint saves including farmhouse spawn, summary, and pass-out note', () => {
+    const world = createInitialWorldState(404);
+    addItemToInventory(world.player.inventory, 'tulip', 1, 1);
+    const tulipSlot = world.player.inventory.findIndex((s) => s?.itemId === 'tulip');
+    addToShippingBin(world, tulipSlot);
+
+    sleepAndAdvanceDay(world, true);
+    const raw = serializeSave(world, 'autosave', '2026-12-01T12:00:00.000Z');
+    const restored = deserializeSave(raw);
+
+    expect(restored.world).toEqual(world);
+    expect(restored.world.activeZone).toBe('farmhouse');
+    expect(restored.world.player.x).toBe(5);
+    expect(restored.world.player.y).toBe(4);
+    expect(restored.world.player.stamina).toBe(70);
+    expect(restored.world.morningNoteKey).toBe('notes.orenPassOut');
+    expect(restored.world.lastDaySummary?.totalGold).toBe(143);
+  });
+
+  it('rejects corrupt JSON, missing keys, invalid bounds, and unsupported schema versions with SaveValidationError', () => {
+    expect(() => deserializeSave('{not valid json')).toThrow(SaveValidationError);
+    expect(() => deserializeSave(JSON.stringify({ schemaVersion: 99, world: {} }))).toThrow(
+      SaveValidationError,
+    );
+    expect(() =>
+      deserializeSave(
+        JSON.stringify({
+          schemaVersion: 1,
+          savedAtIso: '2026-12-01T00:00:00.000Z',
+          slotName: 'broken',
+        }),
+      ),
+    ).toThrow(SaveValidationError);
+
+    const valid = JSON.parse(serializeSave(createInitialWorldState(1), 'slot_1')) as {
+      world: { player: { x: number; stamina: number } };
+    };
+    valid.world.player.x = -5;
+    expect(() => deserializeSave(JSON.stringify(valid))).toThrow(SaveValidationError);
+  });
+});
