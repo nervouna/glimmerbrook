@@ -9,7 +9,7 @@ import type { FishingSessionState } from '../sim/fishing';
 import { ensureZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
-import { CameraRig } from './CameraRig';
+import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
 import { CropBatchRenderer } from './CropMeshes';
 import { FishingFX } from './FishingFX';
@@ -36,6 +36,10 @@ import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneB
 import { LAYER_FX, assignRenderLayers } from './layers';
 
 const MAX_AOE_PREVIEW_TILES = 9;
+const TITLE_DIORAMA_FOCUS_X = 20.2;
+const TITLE_DIORAMA_FOCUS_Y = 0.45;
+const TITLE_DIORAMA_FOCUS_Z = 12.2;
+export const TITLE_DIORAMA_WORLD_HEIGHT = 17.8;
 
 const FANFARE_PRIORITY: Record<FanfareKind, number> = {
   star_harvest: 1,
@@ -123,6 +127,8 @@ export class SceneManager {
   private currentZone: ZoneId;
   private lastRestorationStage: number;
   private celebrationActive = false;
+  private titleScreenActive = false;
+  private photoModeActive = false;
   private lanternBurstRemainingSec = 0;
   private irisTransition: IrisTransitionState | null = null;
   private irisProgress = 0;
@@ -266,6 +272,123 @@ export class SceneManager {
 
   setCelebrationActive(active: boolean): void {
     this.celebrationActive = active;
+  }
+
+  setTitleScreenActive(active: boolean): void {
+    this.titleScreenActive = active;
+    if (active) {
+      this.photoModeActive = false;
+      this.cameraRig.setAzimuthIndex(0, true);
+      this.cameraRig.setZoom(TITLE_DIORAMA_WORLD_HEIGHT, true);
+      this.cameraRig.snapToTarget(
+        TITLE_DIORAMA_FOCUS_X,
+        TITLE_DIORAMA_FOCUS_Y,
+        TITLE_DIORAMA_FOCUS_Z,
+      );
+    }
+  }
+
+  setPhotoModeActive(active: boolean): void {
+    this.photoModeActive = active;
+  }
+
+  beginTitleSwoopToPlayer(
+    world: WorldState,
+    playerX: number,
+    playerZ: number,
+    overviewZoom?: number,
+  ): void {
+    this.titleScreenActive = false;
+    const zone = world.zones[world.activeZone] ?? world.zones.homestead;
+    const playerY = samplePlayerGroundY(zone, playerX, playerZ);
+    this.characterRig.setPosition(playerX, playerY, playerZ);
+    if (overviewZoom !== undefined) {
+      this.cameraRig.setZoom(overviewZoom, true);
+      this.cameraRig.snapToTarget(playerX + 1.1, playerY + 0.45, playerZ + 1.1);
+    }
+    this.cameraRig.startSwoop(playerX, playerY + 0.45, playerZ, DEFAULT_CAMERA_WORLD_HEIGHT, 0.8);
+  }
+
+  captureScreenshotDataUrl(includeFrame = false, caption = 'Glimmerbrook'): string {
+    this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
+    const sourceCanvas = this.renderer.domElement;
+    if (!includeFrame) {
+      return sourceCanvas.toDataURL('image/png');
+    }
+
+    const width = Math.max(1, sourceCanvas.width);
+    const height = Math.max(1, sourceCanvas.height);
+    const offscreen = document.createElement('canvas');
+    offscreen.width = width;
+    offscreen.height = height;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) {
+      return sourceCanvas.toDataURL('image/png');
+    }
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sourceCanvas, 0, 0, width, height);
+
+    const vignette = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      Math.min(width, height) * 0.34,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72,
+    );
+    vignette.addColorStop(0, 'rgba(44, 34, 28, 0)');
+    vignette.addColorStop(1, 'rgba(44, 34, 28, 0.24)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+
+    const frameMargin = Math.max(12, Math.round(Math.min(width, height) * 0.024));
+    const innerPad = Math.max(4, Math.round(frameMargin * 0.35));
+
+    ctx.strokeStyle = PALETTE.creamPlaster;
+    ctx.lineWidth = frameMargin * 2;
+    ctx.strokeRect(0, 0, width, height);
+
+    ctx.strokeStyle = PALETTE.warmBark;
+    ctx.lineWidth = Math.max(2, Math.round(frameMargin * 0.2));
+    ctx.strokeRect(
+      frameMargin,
+      frameMargin,
+      width - frameMargin * 2,
+      height - frameMargin * 2,
+    );
+
+    ctx.strokeStyle = PALETTE.warmCedar;
+    ctx.lineWidth = Math.max(1, Math.round(frameMargin * 0.1));
+    ctx.strokeRect(
+      frameMargin + innerPad,
+      frameMargin + innerPad,
+      width - (frameMargin + innerPad) * 2,
+      height - (frameMargin + innerPad) * 2,
+    );
+
+    const fontSize = Math.max(13, Math.round(Math.min(width, height) * 0.022));
+    ctx.font = `800 ${fontSize}px "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif`;
+    const label = caption.trim() || 'Glimmerbrook';
+    const textMetrics = ctx.measureText(label);
+    const pillPadX = Math.round(fontSize * 0.85);
+    const pillPadY = Math.round(fontSize * 0.42);
+    const pillW = Math.ceil(textMetrics.width) + pillPadX * 2;
+    const pillH = Math.ceil(fontSize * 1.15) + pillPadY * 2;
+    const pillX = width - frameMargin - innerPad - pillW - Math.round(fontSize * 0.7);
+    const pillY = height - frameMargin - innerPad - pillH - Math.round(fontSize * 0.65);
+
+    ctx.fillStyle = 'rgba(239, 228, 207, 0.94)';
+    ctx.fillRect(pillX, pillY, pillW, pillH);
+    ctx.strokeStyle = PALETTE.warmBark;
+    ctx.lineWidth = Math.max(1.5, Math.round(fontSize * 0.12));
+    ctx.strokeRect(pillX, pillY, pillW, pillH);
+
+    ctx.fillStyle = '#4f3222';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, pillX + pillPadX, pillY + pillH * 0.52);
+
+    return offscreen.toDataURL('image/png');
   }
 
   getIrisProgress(): number {
@@ -502,7 +625,9 @@ export class SceneManager {
     }
     if (world.activeZone !== this.currentZone) {
       this.syncWorldVisuals(world);
-      this.snapCameraToPlayer(world, playerX, playerZ);
+      if (!this.titleScreenActive && !this.cameraRig.isSwooping) {
+        this.snapCameraToPlayer(world, playerX, playerZ);
+      }
     }
     if (world.restorationStage !== this.lastRestorationStage) {
       this.lastRestorationStage = world.restorationStage;
@@ -557,7 +682,17 @@ export class SceneManager {
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
 
-    this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
+    if (this.titleScreenActive) {
+      const driftX = Math.sin(this.elapsedSeconds * 0.24) * 0.35;
+      const driftZ = Math.cos(this.elapsedSeconds * 0.19) * 0.28;
+      this.cameraRig.setFocusTarget(
+        TITLE_DIORAMA_FOCUS_X + driftX,
+        TITLE_DIORAMA_FOCUS_Y,
+        TITLE_DIORAMA_FOCUS_Z + driftZ,
+      );
+    } else if (!this.cameraRig.isSwooping) {
+      this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
+    }
     this.cameraRig.update(safeDt);
     this.cameraRig.getFocusTarget(this.focusPos);
 
@@ -607,17 +742,21 @@ export class SceneManager {
       inScreen,
     );
 
+    const effectiveHover = this.titleScreenActive || this.photoModeActive ? null : hoveredTile;
     if (isIndoor && this.farmhouseObjects) {
       this.farmhouseObjects.update(
         safeDt,
         this.elapsedSeconds,
         this.lightingController.currentLighting,
       );
-      this.farmhouseObjects.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
+      this.farmhouseObjects.updateHoverReticle(zone, effectiveHover, this.elapsedSeconds);
     } else if (activeOutdoor) {
-      activeOutdoor.updateHoverReticle(zone, hoveredTile, this.elapsedSeconds);
+      activeOutdoor.updateHoverReticle(zone, effectiveHover, this.elapsedSeconds);
     }
-    this.updateAoePreview(zone, !isIndoor ? aoePreviewTiles : undefined);
+    this.updateAoePreview(
+      zone,
+      !isIndoor && !this.titleScreenActive && !this.photoModeActive ? aoePreviewTiles : undefined,
+    );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
     this.weatherFX.update({
@@ -662,7 +801,8 @@ export class SceneManager {
       zone: world.activeZone,
       festivalActive: activeFestivalId !== null,
       celebrationActive: this.celebrationActive,
-      paused,
+      paused: paused && !this.titleScreenActive,
+      titleScreen: this.titleScreenActive,
     });
 
     this.updateIrisTransition(safeDt, inScreen ? screenX : 0.5, inScreen ? screenY : 0.5);

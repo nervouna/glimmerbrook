@@ -9,7 +9,7 @@ import { consumeTotalItem, countTotalItem } from './crafting';
 import type { SimActionResult } from './events';
 import {
   addItemToInventory,
-  recordDiscoveredItem,
+  recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
 import type { ItemStack, ShrineOfferingsState, ShrinePillarId, WorldState } from './state';
@@ -207,11 +207,11 @@ export function collectWindmillOutput(world: WorldState): SimActionResult {
 
   if (readyFlour > 0) {
     addItemToInventory(world.player.inventory, 'artisan_flour', readyFlour, 0);
-    recordDiscoveredItem(world, 'artisan_flour');
+    recordItemDiscovery(world, 'artisan_flour', 0);
   }
   if (readyHay > 0) {
     addItemToInventory(world.player.inventory, 'hay', readyHay, 0);
-    recordDiscoveredItem(world, 'hay');
+    recordItemDiscovery(world, 'hay', 0);
   }
 
   world.windmill.readyFlour = 0;

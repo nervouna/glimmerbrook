@@ -148,10 +148,21 @@ export function eatSelectedItem(world: WorldState): SimActionResult {
   };
 }
 
-export function recordDiscoveredItem(world: WorldState, itemId: string): void {
+export function recordItemDiscovery(
+  world: WorldState,
+  itemId: string,
+  quality: Quality = 0,
+): void {
   if (!world.discoveredItems.includes(itemId)) {
     world.discoveredItems.push(itemId);
   }
+  if (quality === 1 && !world.discoveredStarItems.includes(itemId)) {
+    world.discoveredStarItems.push(itemId);
+  }
+}
+
+export function recordDiscoveredItem(world: WorldState, itemId: string): void {
+  recordItemDiscovery(world, itemId, 0);
 }
 
 export function deliverDropToPlayer(
@@ -162,7 +173,7 @@ export function deliverDropToPlayer(
   count: number,
   quality: Quality = 0,
 ): SimEvent {
-  recordDiscoveredItem(world, itemId);
+  recordItemDiscovery(world, itemId, quality);
   const { remaining } = addItemToInventory(world.player.inventory, itemId, count, quality);
   if (remaining > 0) {
     world.worldDrops.push({

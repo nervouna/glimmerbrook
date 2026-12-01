@@ -260,6 +260,8 @@ export function createInitialWorldState(seed = 1024): WorldState {
     },
     restorationStage: 0,
     discoveredItems: [],
+    discoveredStarItems: [],
+    arrivalLetterRead: false,
     shippingBin: [],
     objectiveStep: 0,
     objectiveDismissed: false,

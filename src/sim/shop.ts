@@ -9,7 +9,7 @@ import { consumeTotalItem, countTotalItem } from './crafting';
 import type { SimActionResult, SimEvent } from './events';
 import {
   addItemToInventory,
-  recordDiscoveredItem,
+  recordItemDiscovery,
   removeItemFromInventory,
 } from './inventory';
 import {
@@ -173,7 +173,7 @@ export function buyFromMinaStore(
 
   world.player.gold -= totalCost;
   addItemToInventory(world.player.inventory, entry.itemId, qty, 0);
-  recordDiscoveredItem(world, entry.itemId);
+  recordItemDiscovery(world, entry.itemId, 0);
   return { changed: true, events: [], toastKey: 'shop.purchasedToast' };
 }
 

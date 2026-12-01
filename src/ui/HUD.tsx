@@ -133,6 +133,18 @@ function JournalGlyph() {
   );
 }
 
+function CameraGlyph() {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M5 3h6v1h3v9H2V4h3V3z" />
+      <path fill="#efe4cf" d="M3 5h10v7H3V5z" />
+      <path fill="#4f3222" d="M6 6h4v5H6V6z" />
+      <path fill="#5ec2c6" d="M7 7h2v3H7V7z" />
+      <path fill="#ffb84d" d="M11 6h1v1h-1V6z" />
+    </svg>
+  );
+}
+
 function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): ToolTier {
   switch (toolKind) {
     case 'hoe':
@@ -236,6 +248,9 @@ export function HUD() {
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
   const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
+  const titleScreenOpen = useGameStore((s) => s.titleScreenOpen);
+  const arrivalLetterOpen = useGameStore((s) => s.arrivalLetterOpen);
+  const photoModeOpen = useGameStore((s) => s.photoModeOpen);
   const worldMapOpen = useGameStore((s) => s.worldMapOpen);
   const bulletinOpen = useGameStore((s) => s.bulletinOpen);
   const shopOpen = useGameStore((s) => s.shopModal !== null);
@@ -254,8 +269,9 @@ export function HUD() {
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
 
+  const showGameplayHud = hudVisible && !titleScreenOpen && !photoModeOpen;
   const showTelemetryBadge = qaTelemetryEnabled && qaTelemetry !== null;
-  if (!hudVisible && !showTelemetryBadge) {
+  if (!showGameplayHud && !showTelemetryBadge) {
     return null;
   }
 
@@ -271,6 +287,7 @@ export function HUD() {
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
   const modalOpen =
+    arrivalLetterOpen ||
     pauseModalOpen ||
     worldMapOpen ||
     dayEndLedgerOpen ||
@@ -286,7 +303,7 @@ export function HUD() {
 
   return (
     <div className="glimmer-ui-overlay">
-      {hudVisible && (
+      {showGameplayHud && (
         <>
           {/* Top-Left Dismissible Day 1 Objective Pill */}
           {!objectiveDismissed && (
@@ -443,6 +460,20 @@ export function HUD() {
                 >
                   <MapGlyph />
                   <span>M</span>
+                </button>
+                <button
+                  type="button"
+                  className="glimmer-hud-icon-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.togglePhotoMode();
+                  }}
+                  title={`${t(locale, 'hud.photoBtn')} (P)`}
+                  aria-label={t(locale, 'hud.photoBtn')}
+                  data-testid="hud-photo-btn"
+                >
+                  <CameraGlyph />
+                  <span>P</span>
                 </button>
                 <button
                   type="button"

@@ -47,6 +47,7 @@ export interface Dictionary {
     mapBtn: string;
     journalBtn: string;
     gift: string;
+    photoBtn: string;
   };
   prompts: {
     harvest: string;
@@ -55,6 +56,7 @@ export interface Dictionary {
     refillWater: string;
     sleep: string;
     checkForecast: string;
+    readDesk: string;
     enterFarmhouse: string;
     exitFarmhouse: string;
     inspectTrophy: string;
@@ -446,6 +448,18 @@ export interface Dictionary {
     loadedSuccess: string;
     exportJson: string;
     importJson: string;
+    returnTitle: string;
+    backupSection: string;
+    exportSuccess: string;
+    exportFailed: string;
+    importDrawerHint: string;
+    importChooseFile: string;
+    importPlaceholder: string;
+    importSubmit: string;
+    importCancel: string;
+    importSuccess: string;
+    importInvalid: string;
+    importEmpty: string;
     audioSection: string;
     slotsSection: string;
     languageSection: string;
@@ -753,6 +767,102 @@ export interface Dictionary {
       lantern_night: { mina: string; bram: string; sora: string; oren: string };
     };
   };
+  title: {
+    crestSubtitle: string;
+    continueBtn: string;
+    newValleyBtn: string;
+    loadSlotBtn: string;
+    hideSlotsBtn: string;
+    chooseNewSlotHint: string;
+    newInSlotBtn: string;
+    deleteSlotBtn: string;
+    slotDeletedToast: string;
+    yearDayMeta: string;
+  };
+  letter: {
+    eyebrow: string;
+    title: string;
+    salutation: string;
+    body1: string;
+    body2: string;
+    signature: string;
+    signatureRole: string;
+    starterPackLabel: string;
+    starterSeedsItem: string;
+    starterToolsItem: string;
+    ctaBegin: string;
+    ctaClose: string;
+    keyboardHint: string;
+  };
+  almanac: {
+    overallLabel: string;
+    starStampsLabel: string;
+    categories: {
+      crops: string;
+      fish: string;
+      forage_minerals: string;
+      artisan_farm: string;
+    };
+    undiscoveredTitle: string;
+    discoveryHintLabel: string;
+    sourceLabel: string;
+    normalPriceLabel: string;
+    starPriceLabel: string;
+    staminaLabel: string;
+    seasonsLabel: string;
+    zonesLabel: string;
+    growDaysLabel: string;
+    daysValue: string;
+    regrowValue: string;
+    allSeasons: string;
+    starCollected: string;
+    starMissing: string;
+    weatherOnly: string;
+    timeWindow: string;
+    sources: {
+      cropFarm: string;
+      cropSickle: string;
+      fishGeneric: string;
+      forageSpring: string;
+      forageSummer: string;
+      forageAutumn: string;
+      forageWinter: string;
+      forageGeneric: string;
+      wood: string;
+      hardwood: string;
+      stone: string;
+      coal: string;
+      copper_ore: string;
+      gold_ore: string;
+      copper_bar: string;
+      gold_bar: string;
+      fiber: string;
+      egg: string;
+      golden_egg: string;
+      hay: string;
+      artisan_flour: string;
+      artisan_jam: string;
+      strawberry_jam: string;
+      starlight_jam: string;
+      artisan_pickles: string;
+      artisan_mayo: string;
+      golden_mayo: string;
+      honey_bun: string;
+      berry_tart: string;
+      artisanGeneric: string;
+    };
+  };
+  photo: {
+    badge: string;
+    zoomLabel: string;
+    rotateLeft: string;
+    rotateRight: string;
+    frameToggle: string;
+    captureBtn: string;
+    exitBtn: string;
+    capturedToast: string;
+    postcardStamp: string;
+  };
 }
 
 export const zh: Dictionary = {
@@ -804,6 +914,7 @@ export const zh: Dictionary = {
     mapBtn: '地图',
     journalBtn: '背包 / 制作',
     gift: '赠礼',
+    photoBtn: '拍照',
   },
   prompts: {
     harvest: '采摘 {item}',
@@ -812,6 +923,7 @@ export const zh: Dictionary = {
     refillWater: '水井装水',
     sleep: '上床休息',
     checkForecast: '查看明日天气',
+    readDesk: '翻阅来信与天气预报',
     enterFarmhouse: '进入农舍',
     exitFarmhouse: '走出农舍',
     inspectTrophy: '查看溪谷纪念架',
@@ -1215,6 +1327,18 @@ export const zh: Dictionary = {
     loadedSuccess: '进度已读取',
     exportJson: '导出 JSON 备份',
     importJson: '导入 JSON 备份',
+    returnTitle: '返回标题',
+    backupSection: '存档备份 (JSON)',
+    exportSuccess: '已导出 JSON 存档备份',
+    exportFailed: '导出失败，请稍后重试',
+    importDrawerHint: '选择本地 .json 备份文件，或直接粘贴完整存档 JSON 内容。',
+    importChooseFile: '选择 JSON 文件',
+    importPlaceholder: '在此粘贴 Glimmerbrook 存档 JSON 内容...',
+    importSubmit: '导入并载入',
+    importCancel: '取消',
+    importSuccess: '已成功导入存档备份！',
+    importInvalid: '存档 JSON 无效或已损坏，未覆盖现有存档',
+    importEmpty: '请先选择文件或粘贴存档 JSON',
     audioSection: '声音设置',
     slotsSection: '存档管理',
     languageSection: '界面语言',
@@ -1569,5 +1693,103 @@ export const zh: Dictionary = {
         oren: '冬日第 14 夜总是微光溪谷最珍贵的时刻。到祈愿桌选一句心愿，放飞你的天灯吧。',
       },
     },
+  },
+  title: {
+    crestSubtitle: '45° 立体像素田园物语',
+    continueBtn: '继续旅程',
+    newValleyBtn: '开启新溪谷',
+    loadSlotBtn: '读取存档',
+    hideSlotsBtn: '收起存档栏',
+    chooseNewSlotHint: '3 个存档槽位均已使用，请选择一个槽位开启新溪谷：',
+    newInSlotBtn: '在此新建',
+    deleteSlotBtn: '清空',
+    slotDeletedToast: '已清空该存档槽位',
+    yearDayMeta: '第 {year} 年 {season} 第 {day} 天',
+  },
+  letter: {
+    eyebrow: '微光溪谷 · 抵达来信',
+    title: '致微光农庄的新主人',
+    salutation: '亲爱的农庄新朋友：',
+    body1:
+      '欢迎来到微光溪谷！推开农舍木门，春风正拂过沉睡已久的田垄与池塘。听说你要接手这座老农庄，镇上大伙儿都由衷高兴。',
+    body2:
+      '我替你在行囊里准备了 10 粒精选白萝卜种子与全套基础农具（锄头、洒水壶、斧头、十字镐、镰刀与钓竿）。不必着急，先在院前开垦一小片暖阳田地，种下第一批白萝卜，再去溪畔广场认认门吧。',
+    signature: '奥伦爷爷 敬上',
+    signatureRole: '退休风车匠 · 溪谷史学家',
+    starterPackLabel: '行囊初始赠礼',
+    starterSeedsItem: '白萝卜种子 ×10',
+    starterToolsItem: '全套基础农具 ×6',
+    ctaBegin: '踏入微光溪谷',
+    ctaClose: '收好来信',
+    keyboardHint: '按 Space / Enter / Esc 继续',
+  },
+  almanac: {
+    overallLabel: '溪谷收集图鉴',
+    starStampsLabel: '星级印记',
+    categories: {
+      crops: '作物',
+      fish: '鱼类',
+      forage_minerals: '采集与矿物',
+      artisan_farm: '匠作与农产',
+    },
+    undiscoveredTitle: '尚未发现',
+    discoveryHintLabel: '寻觅线索',
+    sourceLabel: '来源说明',
+    normalPriceLabel: '普通售价',
+    starPriceLabel: '星级 ★ 售价',
+    staminaLabel: '食用体力',
+    seasonsLabel: '出没季节',
+    zonesLabel: '分布区域',
+    growDaysLabel: '生长周期',
+    daysValue: '{days} 天',
+    regrowValue: '成熟 {days} 天，再生 {regrow} 天',
+    allSeasons: '四季皆宜',
+    starCollected: '已获星级 ★',
+    starMissing: '尚未收获星级',
+    weatherOnly: '限定天气：{weather}',
+    timeWindow: '活跃时段：{window}',
+    sources: {
+      cropFarm: '在米娜杂货铺购入当季种子，耕地播种并每日浇水收获。',
+      cropSickle: '夏秋两季种植金麦，成熟后使用镰刀收割，也可送往风车研磨。',
+      fishGeneric: '前往农庄池塘、微风河岸或幽林采石场水域抛竿垂钓。',
+      forageSpring: '春季漫步农庄边缘、微风河岸或幽林小径时可拾取。',
+      forageSummer: '夏季漫步农庄林缘、微风河岸或幽林小径时可拾取。',
+      forageAutumn: '秋季漫步微光农庄、微风河岸或幽林小径时可拾取。',
+      forageWinter: '冬季漫步覆雪的农庄边缘、河岸或幽林小径时可拾取。',
+      forageGeneric: '在溪谷野外探索时可随机拾取。',
+      wood: '使用斧头清理枝桠或砍伐树木获得。',
+      hardwood: '使用铜斧头或金斧头在幽林采石场砍伐硬木树桩获得。',
+      stone: '使用十字镐开采田间碎石与采石场岩块获得。',
+      coal: '使用十字镐开采黑色煤炭岩块获得。',
+      copper_ore: '修复南石桥后在幽林采石场开采铜矿脉获得。',
+      gold_ore: '修复南石桥后在幽林采石场深处开采金矿脉获得。',
+      copper_bar: '在石制熔炉中投入 3 份铜矿石与 1 份煤炭熔炼而成。',
+      gold_bar: '在石制熔炉中投入 3 份金矿石与 1 份煤炭熔炼而成。',
+      fiber: '使用镰刀割除杂草丛获得。',
+      egg: '建成鸡舍并照料小鸡后，每日清晨在鸡舍蛋窝拾取。',
+      golden_egg: '与鸡舍小鸡达到 4 颗心以上好感时，清晨在蛋窝产出。',
+      hay: '在米娜杂货铺购得，或由山顶风车研磨金麦附带产出。',
+      artisan_flour: '修复山顶风车后投入金麦，翌晨磨制成手工金麦面粉。',
+      artisan_jam: '将任意水果或浆果投入果酱发酵桶酿制而成。',
+      strawberry_jam: '将春季草莓投入果酱发酵桶精酿而成。',
+      starlight_jam: '将冬季星光根投入果酱发酵桶，或在微光天灯夜获赠。',
+      artisan_pickles: '将蔬菜类农作物投入果酱发酵桶腌制而成。',
+      artisan_mayo: '将农庄鲜鸡蛋投入蛋黄酱机搅打而成。',
+      golden_mayo: '将金鸡蛋投入蛋黄酱机精制而成。',
+      honey_bun: '在米娜杂货铺购得，或在春季樱花野餐会获赠。',
+      berry_tart: '在米娜杂货铺购得的暖心浆果点心。',
+      artisanGeneric: '通过农庄加工设施、鸡舍或杂货铺获得。',
+    },
+  },
+  photo: {
+    badge: '摄影模式',
+    zoomLabel: '焦距',
+    rotateLeft: '左转 Q',
+    rotateRight: '右转 E',
+    frameToggle: '明信片画框',
+    captureBtn: '保存 PNG',
+    exitBtn: '退出',
+    capturedToast: '已保存溪谷明信片 PNG！',
+    postcardStamp: '微光溪谷 · {season} 第 {day} 天',
   },
 };

@@ -646,6 +646,19 @@ function validateWorldState(raw: unknown): WorldState {
   if (!Array.isArray(raw.discoveredItems) || !raw.discoveredItems.every((s) => typeof s === 'string')) {
     throw new SaveValidationError('CORRUPT_WORLD', 'Invalid discoveredItems');
   }
+  let discoveredStarItems: string[] = [];
+  if (raw.discoveredStarItems !== undefined) {
+    if (!Array.isArray(raw.discoveredStarItems)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid discoveredStarItems');
+    }
+    discoveredStarItems = raw.discoveredStarItems.map((entry, idx) =>
+      assertNonEmptyString(entry, `discoveredStarItems[${idx}]`),
+    );
+  }
+  const arrivalLetterRead =
+    raw.arrivalLetterRead === undefined
+      ? true
+      : assertBoolean(raw.arrivalLetterRead, 'arrivalLetterRead');
   if (!Array.isArray(raw.shippingBin)) {
     throw new SaveValidationError('CORRUPT_WORLD', 'Invalid shippingBin');
   }
@@ -721,6 +734,8 @@ function validateWorldState(raw: unknown): WorldState {
     },
     restorationStage,
     discoveredItems: [...(raw.discoveredItems as string[])],
+    discoveredStarItems,
+    arrivalLetterRead,
     shippingBin,
     objectiveStep,
     objectiveDismissed,

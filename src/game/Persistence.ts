@@ -109,6 +109,24 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export type ExportSlotJsonResult =
+  | {
+      ok: true;
+      json: string;
+      filename: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export function buildSaveExportFilename(
+  slotId: SaveSlotId,
+  calendar: Pick<WorldState['calendar'], 'year' | 'season' | 'day'>,
+): string {
+  return `glimmerbrook-${slotId}-y${calendar.year}-${calendar.season}-d${calendar.day}.json`;
+}
+
 export function isSaveSlotId(value: string): value is SaveSlotId {
   return (SAVE_SLOT_IDS as readonly string[]).includes(value);
 }
@@ -244,6 +262,70 @@ export class PersistenceDriver {
       }
     }
     this.removeFallbackRecord(slotId);
+  }
+
+  exportWorldJson(
+    world: WorldState,
+    slotId: SaveSlotId,
+    options: { slotName?: string; savedAtIso?: string } = {},
+  ): { json: string; filename: string } {
+    const savedAtIso = options.savedAtIso ?? this.nowIso();
+    const slotName = options.slotName ?? slotId;
+    const serialized = serializeSave(world, slotName, savedAtIso);
+    const validated = deserializeSave(serialized);
+    return {
+      json: JSON.stringify(validated, null, 2),
+      filename: buildSaveExportFilename(slotId, validated.world.calendar),
+    };
+  }
+
+  async exportSlotJson(slotId: SaveSlotId): Promise<ExportSlotJsonResult> {
+    const loaded = await this.loadSlot(slotId);
+    if (!loaded.ok) {
+      return {
+        ok: false,
+        error:
+          loaded.reason === 'empty'
+            ? 'Save slot is empty'
+            : (loaded.error ?? 'Corrupted save data'),
+      };
+    }
+    return {
+      ok: true,
+      json: JSON.stringify(loaded.saveData, null, 2),
+      filename: buildSaveExportFilename(slotId, loaded.saveData.world.calendar),
+    };
+  }
+
+  async importSlotJson(slotId: SaveSlotId, rawJson: string): Promise<LoadSlotResult> {
+    let saveData: SaveData;
+    try {
+      saveData = deserializeSave(rawJson);
+    } catch (err) {
+      const message =
+        err instanceof SaveValidationError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Invalid save JSON';
+      return { ok: false, slotId, reason: 'corrupt', error: message };
+    }
+
+    const writeRes = await this.saveSlot(slotId, saveData.world, {
+      slotName: saveData.slotName || slotId,
+      savedAtIso: saveData.savedAtIso,
+      isMidDay: saveData.world.calendar.minuteOfDay > DAY_START_MINUTE,
+    });
+    if (!writeRes.ok) {
+      return {
+        ok: false,
+        slotId,
+        reason: 'corrupt',
+        error: writeRes.error ?? 'Failed to persist imported save',
+      };
+    }
+
+    return { ok: true, slotId, meta: writeRes.meta, saveData };
   }
 
   private removeFallbackRecord(slotId: SaveSlotId): void {

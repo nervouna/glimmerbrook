@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import type { Locale } from '../i18n';
 import { t, translateKey } from '../i18n';
 import type { SaveSlotId } from '../game/Persistence';
@@ -34,9 +35,33 @@ export function PauseSaveModal() {
   const sfxVolume = useGameStore((s) => s.sfxVolume);
   const actions = useGameStore((s) => s.actions);
 
+  const [importDrawerOpen, setImportDrawerOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   if (!open || dayEndOpen) {
     return null;
   }
+
+  const runJsonImport = async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setImportError(t(locale, 'pause.importEmpty'));
+      return;
+    }
+    const res = await actions?.importSaveJsonToActiveSlot(trimmed);
+    if (!res) {
+      return;
+    }
+    if (res.ok) {
+      setImportError(null);
+      setImportText('');
+      setImportDrawerOpen(false);
+    } else {
+      setImportError(t(locale, 'pause.importInvalid'));
+    }
+  };
 
   return (
     <div
@@ -62,6 +87,19 @@ export function PauseSaveModal() {
               }}
             >
               {t(locale, 'pause.saveNow')}
+            </button>
+            <button
+              type="button"
+              className="glimmer-secondary-btn glimmer-btn-compact"
+              data-testid="pause-return-title"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setImportDrawerOpen(false);
+                setImportError(null);
+                actions?.returnToTitle();
+              }}
+            >
+              {t(locale, 'pause.returnTitle')}
             </button>
             <button
               type="button"
@@ -154,6 +192,114 @@ export function PauseSaveModal() {
               );
             })}
           </div>
+        </section>
+
+        <section className="glimmer-pause-section" data-testid="pause-backup-section">
+          <div className="glimmer-section-header-row">
+            <h3 className="glimmer-section-heading">{t(locale, 'pause.backupSection')}</h3>
+            <div className="glimmer-backup-btn-row">
+              <button
+                type="button"
+                className="glimmer-secondary-btn glimmer-btn-xs"
+                data-testid="pause-export-json"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.exportActiveSaveJson();
+                }}
+              >
+                {t(locale, 'pause.exportJson')}
+              </button>
+              <button
+                type="button"
+                className="glimmer-secondary-btn glimmer-btn-xs"
+                data-testid="pause-import-json"
+                aria-expanded={importDrawerOpen}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.playUiClick();
+                  setImportError(null);
+                  setImportDrawerOpen((prev) => !prev);
+                }}
+              >
+                {t(locale, 'pause.importJson')}
+              </button>
+            </div>
+          </div>
+
+          {importDrawerOpen && (
+            <div className="glimmer-import-drawer" data-testid="pause-import-drawer">
+              <p className="glimmer-shop-item-sub">{t(locale, 'pause.importDrawerHint')}</p>
+              <div className="glimmer-import-file-row">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="glimmer-file-input-hidden"
+                  data-testid="pause-import-file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    void file.text().then((content) => {
+                      setImportText(content);
+                      setImportError(null);
+                      void runJsonImport(content);
+                    });
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  className="glimmer-secondary-btn glimmer-btn-xs"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  {t(locale, 'pause.importChooseFile')}
+                </button>
+              </div>
+              <textarea
+                className="glimmer-import-textarea"
+                rows={4}
+                value={importText}
+                placeholder={t(locale, 'pause.importPlaceholder')}
+                data-testid="pause-import-textarea"
+                onChange={(e) => {
+                  setImportText(e.target.value);
+                  if (importError) setImportError(null);
+                }}
+              />
+              {importError && (
+                <div className="glimmer-import-error" role="alert" data-testid="pause-import-error">
+                  {importError}
+                </div>
+              )}
+              <div className="glimmer-import-actions">
+                <button
+                  type="button"
+                  className="glimmer-secondary-btn glimmer-btn-xs"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setImportDrawerOpen(false);
+                    setImportError(null);
+                  }}
+                >
+                  {t(locale, 'pause.importCancel')}
+                </button>
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact"
+                  data-testid="pause-import-submit"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    void runJsonImport(importText);
+                  }}
+                >
+                  {t(locale, 'pause.importSubmit')}
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         <div className="glimmer-pause-bottom-grid">

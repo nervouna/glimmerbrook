@@ -309,6 +309,8 @@ export interface WorldState {
   player: PlayerState;
   restorationStage: number;
   discoveredItems: string[];
+  discoveredStarItems: string[];
+  arrivalLetterRead: boolean;
   shippingBin: ItemStack[];
   lastDaySummary?: ShippingSummary;
   morningNoteKey?: string;

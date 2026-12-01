@@ -1,11 +1,42 @@
 import { useState } from 'react';
-import { getItemDef, getItemSellPrice, ITEMS } from '../content/items';
+import {
+  ALMANAC_BY_CATEGORY,
+  ALMANAC_CATEGORY_IDS,
+  type AlmanacCategoryId,
+  type AlmanacEntry,
+  computeAlmanacProgress,
+} from '../content/almanac';
+import { getItemDef, getItemSellPrice } from '../content/items';
 import { CRAFTING_RECIPES, RESTORATION_REQUIREMENTS } from '../content/recipes';
 import { useGameStore } from '../game/store';
-import { t, translateKey } from '../i18n';
+import { type Locale, t, translateKey } from '../i18n';
 import { countTotalItem } from '../sim/crafting';
 import { SHRINE_PILLARS } from '../sim/restoration';
+import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
+
+function formatSeasonList(locale: Locale, entry: AlmanacEntry): string {
+  if (!entry.seasons || entry.seasons.length === 0 || entry.seasons.length === 4) {
+    return t(locale, 'almanac.allSeasons');
+  }
+  return entry.seasons.map((s) => translateKey(locale, `seasons.${s}`)).join(' · ');
+}
+
+function formatZoneList(locale: Locale, entry: AlmanacEntry): string | null {
+  if (!entry.zones || entry.zones.length === 0) {
+    return null;
+  }
+  return entry.zones.map((z) => translateKey(locale, `zones.${z}`)).join(' · ');
+}
+
+function formatFishTimeWindow(entry: AlmanacEntry): string | null {
+  if (entry.minMinute === undefined && entry.maxMinute === undefined) {
+    return null;
+  }
+  const start = entry.minMinute !== undefined ? formatClock(entry.minMinute) : '06:00';
+  const end = entry.maxMinute !== undefined ? formatClock(entry.maxMinute) : '24:00';
+  return `${start}–${end}`;
+}
 
 export function ConnectedJournalModal() {
   const open = useGameStore((s) => s.journalOpen);
@@ -15,6 +46,7 @@ export function ConnectedJournalModal() {
   const inventory = useGameStore((s) => s.inventory);
   const toolTiers = useGameStore((s) => s.toolTiers);
   const discoveredItems = useGameStore((s) => s.discoveredItems);
+  const discoveredStarItems = useGameStore((s) => s.discoveredStarItems);
   const restorationStage = useGameStore((s) => s.restorationStage);
   const coopBuilt = useGameStore((s) => s.coopBuilt);
   const coopChickens = useGameStore((s) => s.coopChickens);
@@ -25,6 +57,8 @@ export function ConnectedJournalModal() {
   const actions = useGameStore((s) => s.actions);
 
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
+  const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>('crops');
+  const [selectedAlmanacId, setSelectedAlmanacId] = useState<string | null>(null);
 
   if (!open) {
     return null;
@@ -33,10 +67,19 @@ export function ConnectedJournalModal() {
   const inspectedSlot = selectedSlotIdx !== null ? inventory[selectedSlotIdx] ?? null : null;
   const inspectedDef = inspectedSlot ? getItemDef(inspectedSlot.itemId) : undefined;
 
-  const almanacItems = Object.values(ITEMS).filter(
-    (item) => item.category !== 'tool' && item.category !== 'seed' && item.category !== 'placeable',
-  );
   const discoveredSet = new Set(discoveredItems);
+  const starSet = new Set(discoveredStarItems);
+  const almanacProgress = computeAlmanacProgress(discoveredItems, discoveredStarItems);
+  const activeAlmanacEntries = ALMANAC_BY_CATEGORY[almanacCategory];
+  const inspectedAlmanacEntry =
+    activeAlmanacEntries.find((entry) => entry.id === selectedAlmanacId) ??
+    activeAlmanacEntries.find((entry) => discoveredSet.has(entry.id)) ??
+    activeAlmanacEntries[0] ??
+    null;
+  const inspectedAlmanacFound =
+    inspectedAlmanacEntry !== null && discoveredSet.has(inspectedAlmanacEntry.id);
+  const inspectedAlmanacStar =
+    inspectedAlmanacEntry !== null && starSet.has(inspectedAlmanacEntry.id);
 
   const handleInventoryClick = (idx: number) => {
     if (selectedSlotIdx === null) {
@@ -272,27 +315,231 @@ export function ConnectedJournalModal() {
 
           {tab === 'almanac' && (
             <div className="glimmer-almanac-wrap" data-testid="journal-almanac-panel">
-              <div className="glimmer-almanac-summary">
-                <strong>
-                  {t(locale, 'journal.almanacProgress')}:{' '}
-                  {almanacItems.filter((item) => discoveredSet.has(item.id)).length} /{' '}
-                  {almanacItems.length}
-                </strong>
+              <div className="glimmer-almanac-summary" data-testid="almanac-summary">
+                <div className="glimmer-almanac-summary-top">
+                  <div className="glimmer-almanac-summary-counts">
+                    <strong>{t(locale, 'almanac.overallLabel')}</strong>
+                    <span className="glimmer-almanac-ratio" data-testid="almanac-total-ratio">
+                      {almanacProgress.discovered} / {almanacProgress.total} ({almanacProgress.percent}%)
+                    </span>
+                  </div>
+                  <span className="glimmer-tag-gold glimmer-almanac-star-pill" data-testid="almanac-star-count">
+                    ★ {almanacProgress.starCount} {t(locale, 'almanac.starStampsLabel')}
+                  </span>
+                </div>
+                <div className="glimmer-almanac-progress-track" aria-hidden="true">
+                  <div
+                    className="glimmer-almanac-progress-fill"
+                    style={{ width: `${almanacProgress.percent}%` }}
+                  />
+                </div>
               </div>
-              <div className="glimmer-almanac-grid">
-                {almanacItems.map((item) => {
-                  const found = discoveredSet.has(item.id);
+
+              <div className="glimmer-almanac-cat-row" role="tablist">
+                {ALMANAC_CATEGORY_IDS.map((catId) => {
+                  const catStats = almanacProgress.byCategory[catId];
+                  const active = almanacCategory === catId;
                   return (
-                    <div
-                      key={item.id}
-                      className={`glimmer-almanac-cell${found ? ' is-found' : ' is-locked'}`}
-                      title={found ? translateKey(locale, item.nameKey) : '???'}
+                    <button
+                      key={catId}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`glimmer-almanac-cat-pill${active ? ' is-active' : ''}`}
+                      data-testid={`almanac-cat-${catId}`}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        actions?.playUiClick();
+                        setAlmanacCategory(catId);
+                        setSelectedAlmanacId(null);
+                      }}
                     >
-                      <ItemIcon itemId={item.id} size={24} />
-                      <span>{found ? translateKey(locale, item.nameKey) : '???'}</span>
-                    </div>
+                      <span>{t(locale, `almanac.categories.${catId}`)}</span>
+                      <span className="glimmer-almanac-cat-count">
+                        {catStats.discovered}/{catStats.total}
+                      </span>
+                    </button>
                   );
                 })}
+              </div>
+
+              <div className="glimmer-almanac-body">
+                <div className="glimmer-almanac-grid" role="grid">
+                  {activeAlmanacEntries.map((entry) => {
+                    const found = discoveredSet.has(entry.id);
+                    const hasStar = starSet.has(entry.id);
+                    const isSelected = inspectedAlmanacEntry?.id === entry.id;
+                    const label = found ? translateKey(locale, entry.item.nameKey) : '???';
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`glimmer-almanac-cell${found ? ' is-found' : ' is-locked'}${isSelected ? ' is-selected' : ''}`}
+                        data-testid={`almanac-entry-${entry.id}`}
+                        title={label}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          actions?.playUiClick();
+                          setSelectedAlmanacId(entry.id);
+                        }}
+                      >
+                        <span className={`glimmer-almanac-icon-wrap${found ? '' : ' is-silhouette'}`}>
+                          <ItemIcon itemId={entry.id} size={26} quality={hasStar ? 1 : 0} />
+                        </span>
+                        <span className="glimmer-almanac-cell-label">{label}</span>
+                        {found && hasStar && (
+                          <span
+                            className="glimmer-almanac-star-badge"
+                            data-testid={`almanac-star-${entry.id}`}
+                            aria-label={t(locale, 'almanac.starCollected')}
+                          >
+                            ★
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {inspectedAlmanacEntry && (
+                  <aside className="glimmer-almanac-inspector" data-testid="almanac-inspector">
+                    <div className="glimmer-almanac-inspector-head">
+                      <span
+                        className={`glimmer-ledger-icon-box glimmer-almanac-inspector-icon${inspectedAlmanacFound ? '' : ' is-silhouette'}`}
+                      >
+                        <ItemIcon
+                          itemId={inspectedAlmanacEntry.id}
+                          size={38}
+                          quality={inspectedAlmanacStar ? 1 : 0}
+                        />
+                      </span>
+                      <div className="glimmer-almanac-inspector-title-col">
+                        <strong data-testid="almanac-inspector-name">
+                          {inspectedAlmanacFound
+                            ? translateKey(locale, inspectedAlmanacEntry.item.nameKey)
+                            : '???'}
+                        </strong>
+                        <div className="glimmer-almanac-inspector-tags">
+                          <span className="glimmer-tag-neutral">
+                            {t(locale, `almanac.categories.${inspectedAlmanacEntry.category}`)}
+                          </span>
+                          {inspectedAlmanacFound && inspectedAlmanacEntry.canHaveStar && (
+                            <span
+                              className={
+                                inspectedAlmanacStar ? 'glimmer-tag-gold' : 'glimmer-tag-neutral'
+                              }
+                            >
+                              {t(
+                                locale,
+                                inspectedAlmanacStar
+                                  ? 'almanac.starCollected'
+                                  : 'almanac.starMissing',
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {inspectedAlmanacFound ? (
+                      <div className="glimmer-almanac-inspector-stats">
+                        {inspectedAlmanacEntry.item.sellable && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.normalPriceLabel')}</span>
+                            <strong className="glimmer-gold-text">
+                              {getItemSellPrice(inspectedAlmanacEntry.id, 0)} g
+                            </strong>
+                          </div>
+                        )}
+                        {inspectedAlmanacEntry.item.sellable &&
+                          inspectedAlmanacEntry.canHaveStar && (
+                            <div className="glimmer-inv-stat">
+                              <span>{t(locale, 'almanac.starPriceLabel')}</span>
+                              <strong className="glimmer-gold-text">
+                                {getItemSellPrice(inspectedAlmanacEntry.id, 1)} g
+                              </strong>
+                            </div>
+                          )}
+                        {typeof inspectedAlmanacEntry.item.edibleStamina === 'number' && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.staminaLabel')}</span>
+                            <strong>+{inspectedAlmanacEntry.item.edibleStamina}</strong>
+                          </div>
+                        )}
+                        {inspectedAlmanacEntry.seasons && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.seasonsLabel')}</span>
+                            <strong>{formatSeasonList(locale, inspectedAlmanacEntry)}</strong>
+                          </div>
+                        )}
+                        {inspectedAlmanacEntry.daysToGrow !== undefined && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.growDaysLabel')}</span>
+                            <strong>
+                              {inspectedAlmanacEntry.regrowDays
+                                ? translateKey(locale, 'almanac.regrowValue', {
+                                    days: inspectedAlmanacEntry.daysToGrow,
+                                    regrow: inspectedAlmanacEntry.regrowDays,
+                                  })
+                                : translateKey(locale, 'almanac.daysValue', {
+                                    days: inspectedAlmanacEntry.daysToGrow,
+                                  })}
+                            </strong>
+                          </div>
+                        )}
+                        {formatZoneList(locale, inspectedAlmanacEntry) && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.zonesLabel')}</span>
+                            <strong>{formatZoneList(locale, inspectedAlmanacEntry)}</strong>
+                          </div>
+                        )}
+                        {inspectedAlmanacEntry.weathers &&
+                          inspectedAlmanacEntry.weathers.length > 0 && (
+                            <div className="glimmer-almanac-meta-note">
+                              {translateKey(locale, 'almanac.weatherOnly', {
+                                weather: inspectedAlmanacEntry.weathers
+                                  .map((w) => translateKey(locale, `weather.${w}`))
+                                  .join(' / '),
+                              })}
+                            </div>
+                          )}
+                        {formatFishTimeWindow(inspectedAlmanacEntry) && (
+                          <div className="glimmer-almanac-meta-note">
+                            {translateKey(locale, 'almanac.timeWindow', {
+                              window: formatFishTimeWindow(inspectedAlmanacEntry)!,
+                            })}
+                          </div>
+                        )}
+                        <p className="glimmer-almanac-source-box">
+                          <strong>{t(locale, 'almanac.sourceLabel')}: </strong>
+                          {translateKey(locale, inspectedAlmanacEntry.sourceKey)}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="glimmer-almanac-inspector-stats">
+                        <span className="glimmer-tag-neutral">
+                          {t(locale, 'almanac.undiscoveredTitle')}
+                        </span>
+                        {inspectedAlmanacEntry.seasons && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.seasonsLabel')}</span>
+                            <strong>{formatSeasonList(locale, inspectedAlmanacEntry)}</strong>
+                          </div>
+                        )}
+                        {formatZoneList(locale, inspectedAlmanacEntry) && (
+                          <div className="glimmer-inv-stat">
+                            <span>{t(locale, 'almanac.zonesLabel')}</span>
+                            <strong>{formatZoneList(locale, inspectedAlmanacEntry)}</strong>
+                          </div>
+                        )}
+                        <p className="glimmer-almanac-source-box" data-testid="almanac-discovery-hint">
+                          <strong>{t(locale, 'almanac.discoveryHintLabel')}: </strong>
+                          {translateKey(locale, inspectedAlmanacEntry.sourceKey)}
+                        </p>
+                      </div>
+                    )}
+                  </aside>
+                )}
               </div>
             </div>
           )}

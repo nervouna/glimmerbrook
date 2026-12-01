@@ -142,6 +142,21 @@ export interface GameUIActions {
   setMusicVolume: (value: number) => void;
   setSfxVolume: (value: number) => void;
   playUiClick: () => void;
+  continueFromTitle: () => Promise<void>;
+  startNewValley: (slotId?: SaveSlotId) => Promise<void>;
+  loadSlotFromTitle: (slotId: SaveSlotId) => Promise<void>;
+  deleteSaveSlot: (slotId: SaveSlotId) => Promise<void>;
+  returnToTitle: () => void;
+  dismissArrivalLetter: () => void;
+  togglePhotoMode: () => void;
+  exitPhotoMode: () => void;
+  setPhotoZoom: (zoom: number) => void;
+  rotateCameraCCW: () => void;
+  rotateCameraCW: () => void;
+  togglePhotoFrame: () => void;
+  capturePhoto: () => void;
+  exportActiveSaveJson: () => { ok: boolean; json?: string; filename?: string; error?: string };
+  importSaveJsonToActiveSlot: (rawJson: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export interface GameUIState {
@@ -177,6 +192,13 @@ export interface GameUIState {
   toast: ActiveToast | null;
   contextualPrompt: ContextualPromptState | null;
 
+  titleScreenOpen: boolean;
+  arrivalLetterOpen: boolean;
+  arrivalLetterFromDesk: boolean;
+  photoModeOpen: boolean;
+  photoZoom: number;
+  photoFrameEnabled: boolean;
+  photoShutterPulse: number;
   pauseModalOpen: boolean;
   worldMapOpen: boolean;
   bulletinOpen: boolean;
@@ -200,6 +222,7 @@ export interface GameUIState {
   festivalModalOpen: boolean;
   festivalResult: FestivalParticipationResult | null;
   discoveredItems: string[];
+  discoveredStarItems: string[];
   bulletinRequests: BulletinRequest[];
   villagerPins: MapVillagerPin[];
   dialogue: DialogueSnapshot | null;
@@ -231,6 +254,12 @@ export interface GameUIState {
   setActions: (actions: GameUIActions | null) => void;
   setToast: (toast: ActiveToast | null) => void;
   setMorningNoteKey: (key: string | null) => void;
+  setTitleScreenOpen: (open: boolean) => void;
+  setArrivalLetterOpen: (open: boolean, fromDesk?: boolean) => void;
+  setPhotoMode: (open: boolean, zoom?: number) => void;
+  setPhotoZoom: (zoom: number) => void;
+  setPhotoFrameEnabled: (enabled: boolean) => void;
+  triggerPhotoShutter: () => void;
   setPauseModalOpen: (open: boolean) => void;
   setWorldMapOpen: (open: boolean) => void;
   setBulletinOpen: (open: boolean) => void;
@@ -432,6 +461,13 @@ export function createGameStore() {
     toast: null,
     contextualPrompt: null,
 
+    titleScreenOpen: false,
+    arrivalLetterOpen: false,
+    arrivalLetterFromDesk: false,
+    photoModeOpen: false,
+    photoZoom: 15,
+    photoFrameEnabled: false,
+    photoShutterPulse: 0,
     pauseModalOpen: false,
     worldMapOpen: false,
     bulletinOpen: false,
@@ -455,6 +491,7 @@ export function createGameStore() {
     festivalModalOpen: false,
     festivalResult: null,
     discoveredItems: [],
+    discoveredStarItems: [],
     bulletinRequests: [],
     villagerPins: [],
     dialogue: null,
@@ -494,6 +531,17 @@ export function createGameStore() {
     setActions: (actions) => set({ actions }),
     setToast: (toast) => set({ toast }),
     setMorningNoteKey: (morningNoteKey) => set({ morningNoteKey }),
+    setTitleScreenOpen: (titleScreenOpen) => set({ titleScreenOpen }),
+    setArrivalLetterOpen: (arrivalLetterOpen, fromDesk = false) =>
+      set({ arrivalLetterOpen, arrivalLetterFromDesk: arrivalLetterOpen ? fromDesk : false }),
+    setPhotoMode: (photoModeOpen, zoom) =>
+      set((state) => ({
+        photoModeOpen,
+        photoZoom: zoom ?? state.photoZoom,
+      })),
+    setPhotoZoom: (photoZoom) => set({ photoZoom }),
+    setPhotoFrameEnabled: (photoFrameEnabled) => set({ photoFrameEnabled }),
+    triggerPhotoShutter: () => set((state) => ({ photoShutterPulse: state.photoShutterPulse + 1 })),
     setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
     setWorldMapOpen: (worldMapOpen) => set({ worldMapOpen }),
     setBulletinOpen: (bulletinOpen) => set({ bulletinOpen }),
@@ -601,7 +649,9 @@ export function createGameStore() {
               world.coop.chickens[i]?.hearts === c.hearts &&
               world.coop.chickens[i]?.pettedToday === c.pettedToday,
           );
-        const sameDiscovered = state.discoveredItems.length === world.discoveredItems.length;
+        const sameDiscovered =
+          state.discoveredItems.length === world.discoveredItems.length &&
+          state.discoveredStarItems.length === world.discoveredStarItems.length;
         const sameFestivals =
           state.participatedFestivals.length === world.participatedFestivals.length;
         const sameWindmill =
@@ -693,6 +743,7 @@ export function createGameStore() {
           shrineOfferings: { ...world.shrineOfferings },
           participatedFestivals: [...world.participatedFestivals],
           discoveredItems: [...world.discoveredItems],
+          discoveredStarItems: [...world.discoveredStarItems],
         };
       }),
   }));
