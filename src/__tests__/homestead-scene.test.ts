@@ -1200,6 +1200,51 @@ describe('visual craft polish, dynamic props, and GPU triangle budget', () => {
     textures.dispose();
   });
 
+  it('subdivides all sloped roof, eaveTrim, and vergeTrim faces to <= 2.05 units along X and slope for 7-tile roofs', () => {
+    for (const [zLow, zHigh] of [
+      [7.0625, 4.0],
+      [1.5625, 4.0],
+    ] as const) {
+      const yLow = 1.9375;
+      const yHigh = 4.125;
+      const slopeLen = Math.hypot(zHigh - zLow, yHigh - yLow);
+      expect(slopeLen).toBeGreaterThan(2.5);
+
+      const builder = new GeometryBuilder();
+      builder.addSlopedRoofSlab(14.5, 21.5, yLow, yHigh, zLow, zHigh, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, {
+        eaveTrim: true,
+        vergeTrim: true,
+      });
+      const geom = builder.build();
+      const pos = geom.getAttribute('position');
+      const uv = geom.getAttribute('uv');
+      const idx = geom.getIndex();
+      expect(idx).not.toBeNull();
+      expect(idx!.count).toBeGreaterThan(0);
+
+      for (let t = 0; t < idx!.count; t += 3) {
+        const verts = [idx!.getX(t), idx!.getX(t + 1), idx!.getX(t + 2)] as const;
+        for (const [a, b] of [
+          [verts[0], verts[1]],
+          [verts[1], verts[2]],
+          [verts[2], verts[0]],
+        ] as const) {
+          const dx = Math.abs(pos.getX(b) - pos.getX(a));
+          const slopeEdge = Math.hypot(pos.getY(b) - pos.getY(a), pos.getZ(b) - pos.getZ(a));
+          expect(dx).toBeLessThanOrEqual(2.05);
+          expect(slopeEdge).toBeLessThanOrEqual(2.05);
+
+          const texelDu = Math.abs(uv.getX(b) - uv.getX(a)) * ARCH_ATLAS_SPEC.width;
+          const texelDv = Math.abs(uv.getY(b) - uv.getY(a)) * ARCH_ATLAS_SPEC.height;
+          expect(texelDu).toBeLessThanOrEqual(32 + 1e-4);
+          expect(texelDv).toBeLessThanOrEqual(32 + 1e-4);
+        }
+      }
+
+      geom.dispose();
+    }
+  });
+
   it('builds compact upward-normal meadow grass tufts and flower stems while keeping grassTuft opaque', () => {
     const tuftGeom = buildMeadowGrassTuftGeometry();
     tuftGeom.computeBoundingBox();
