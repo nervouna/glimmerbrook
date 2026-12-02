@@ -115,6 +115,7 @@ export class CameraRig {
   private readonly basisRight = new THREE.Vector3();
   private readonly basisUp = new THREE.Vector3();
   private readonly offsetDir = new THREE.Vector3();
+  private readonly tmpProjectDelta = new THREE.Vector3();
 
   constructor(options: CameraRigOptions = {}) {
     this.minWorldHeight = options.minWorldHeight ?? 8;
@@ -235,6 +236,15 @@ export class CameraRig {
 
   getSnappedTarget(out = new THREE.Vector3()): THREE.Vector3 {
     return out.copy(this.snappedTarget);
+  }
+
+  projectWorldToViewportStable(worldPos: THREE.Vector3, out = new THREE.Vector2()): THREE.Vector2 {
+    const worldHeight = Math.max(1e-6, this._worldHeight);
+    const worldWidth = Math.max(1e-6, worldHeight * (this._logicalWidth / this._logicalHeight));
+    this.tmpProjectDelta.subVectors(worldPos, this.smoothFocus);
+    const dx = this.tmpProjectDelta.dot(this.basisRight);
+    const dy = this.tmpProjectDelta.dot(this.basisUp);
+    return out.set(0.5 + dx / worldWidth, 0.5 - dy / worldHeight);
   }
 
   getMovementAxes(useTargetYaw = true): MovementAxes {
