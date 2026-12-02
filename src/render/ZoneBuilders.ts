@@ -46,6 +46,11 @@ import {
   computeAtlasUVRect,
 } from './PixelTextures';
 import { PixelToonMaterial } from './PixelToonMaterial';
+import {
+  buildExpandedZoneWaterGeometry,
+  createNaturalTerrainField,
+  createZoneStructuralPins,
+} from './NaturalTerrainBuilder';
 import { createZoneTerrainSplatMaterial } from './TerrainSplatMaterial';
 import type { WaterRenderer } from './WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER, assignRenderLayers } from './layers';
@@ -284,23 +289,30 @@ function buildOutdoorZoneFromShell(
     return cell.elevation * ELEVATION_HEIGHT;
   };
 
-  // 1. Merged 2x2 Coalesced Terrain + Valley Skirt + Cliffs + Stairs + Basins (1 draw call)
   const isTerrainChannel = (tx: number, _ty: number, cell: TerrainSkirtCell) =>
     isWaterTileInChannel(tx, cell);
-
-  const terrainGeom = buildMergedZoneTerrainGeometry(zone, {
+  const pins = createZoneStructuralPins(zone);
+  const terrainOptions = {
     getCell,
     isChannel: isTerrainChannel,
-    getSurfaceY: (tx, ty, cell) =>
+    getSurfaceY: (tx: number, ty: number, cell: TerrainSkirtCell) =>
       cell.ground === 'water' && cell.elevation > 0
         ? cell.elevation * ELEVATION_HEIGHT - 0.56
         : cellY(tx, ty),
     sampleBasinY: options.sampleBasinY,
-    getWallSlot: (_cell, neighbor, nx) =>
+    getWallSlot: (_cell: TerrainSkirtCell, neighbor: TerrainSkirtCell, nx: number) =>
       isWaterTileInChannel(nx, neighbor) || (neighbor.ground === 'water' && neighbor.elevation > 0)
         ? TERRAIN_SLOTS.basin
         : TERRAIN_SLOTS.cliff,
-  });
+    pins,
+    minGridX,
+    maxGridX,
+    minGridY,
+    maxGridY,
+  };
+  const terrainField = createNaturalTerrainField(zone, terrainOptions);
+
+  const terrainGeom = buildMergedZoneTerrainGeometry(zone, terrainOptions);
   geometries.push(terrainGeom);
   const terrainMat = createZoneTerrainSplatMaterial({
     zone,
@@ -320,34 +332,16 @@ function buildOutdoorZoneFromShell(
   assignRenderLayers(terrainMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(terrainMesh);
 
-  // 2. Zone Water Surfaces (LAYER_WATER) — merged 1 quad per tile with soft organic shoreline foam
   const waterMeshes: THREE.Mesh[] = [];
-  const wb = new GeometryBuilder();
-  let hasWaterQuads = false;
-  for (let ty = minGridY; ty < maxGridY; ty += 1) {
-    for (let tx = minGridX; tx < maxGridX; tx += 1) {
-      const cell = getCell(tx, ty);
-      if (!cell) continue;
-      if (!isWaterTileInChannel(tx, cell) && !(cell.ground === 'water' && cell.elevation > 0)) {
-        continue;
-      }
-      hasWaterQuads = true;
-      const waterY = cell.elevation > 0 ? cell.elevation * ELEVATION_HEIGHT - 0.08 : -0.1;
-      wb.addQuad(
-        v3(tx, waterY, ty),
-        v3(tx + 1, waterY, ty),
-        v3(tx + 1, waterY, ty + 1),
-        v3(tx, waterY, ty + 1),
-        v3(0, 1, 0),
-        0,
-        0,
-        1,
-        1,
-      );
-    }
-  }
-  if (hasWaterQuads) {
-    const waterGeom = wb.build();
+  const waterGeom = buildExpandedZoneWaterGeometry(zone, {
+    getCell,
+    isChannel: isTerrainChannel,
+    minGridX,
+    maxGridX,
+    minGridY,
+    maxGridY,
+  });
+  if ((waterGeom.getAttribute('position')?.count ?? 0) > 0) {
     geometries.push(waterGeom);
     const waterMat = waterRenderer.createMaterial({
       flowDirection: options.waterFlowDirection,
@@ -361,6 +355,8 @@ function buildOutdoorZoneFromShell(
     assignRenderLayers(waterMesh, [LAYER_WATER]);
     group.add(waterMesh);
     waterMeshes.push(waterMesh);
+  } else {
+    waterGeom.dispose();
   }
 
   // 3. Handcrafted Zone Buildings / Landmarks + Winter Snow Cap + Dynamic Signposts
@@ -509,7 +505,8 @@ function buildOutdoorZoneFromShell(
       const rot = skirtRng.next() * Math.PI * 2;
       const wx = tx + 0.5 + (skirtRng.next() - 0.5) * 0.24;
       const wz = ty + 0.5 + (skirtRng.next() - 0.5) * 0.24;
-      const wy = cell.elevation * ELEVATION_HEIGHT;
+      const wy = terrainField.sampleTerrainY(wx, wz);
+      if (wy < -0.02) continue;
       const roll = skirtRng.next();
       if (zone.id === 'quarry' || roll < 0.55) {
         pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
@@ -624,29 +621,38 @@ function buildOutdoorZoneFromShell(
         (p) => !p.walkable && tx >= p.x && tx < p.x + p.width && ty >= p.y && ty < p.y + p.height,
       );
       if (blocked) continue;
-      const elevY = tile.elevation * ELEVATION_HEIGHT;
       const roll = scatterRng.next();
       if (roll < 0.45) {
-        grassPositions.push({
-          x: tx + 0.2 + scatterRng.next() * 0.6,
-          y: elevY,
-          z: ty + 0.2 + scatterRng.next() * 0.6,
-          scale: 0.76 + scatterRng.next() * 0.42,
-          rot: scatterRng.next() * Math.PI,
-          tx,
-          ty,
-        });
+        const gx = tx + 0.2 + scatterRng.next() * 0.6;
+        const gz = ty + 0.2 + scatterRng.next() * 0.6;
+        const gy = terrainField.sampleTerrainY(gx, gz);
+        if (gy >= -0.02) {
+          grassPositions.push({
+            x: gx,
+            y: gy,
+            z: gz,
+            scale: 0.76 + scatterRng.next() * 0.42,
+            rot: scatterRng.next() * Math.PI,
+            tx,
+            ty,
+          });
+        }
       }
       if (scatterRng.next() < 0.08) {
-        flowerPositions.push({
-          x: tx + 0.25 + scatterRng.next() * 0.5,
-          y: elevY,
-          z: ty + 0.25 + scatterRng.next() * 0.5,
-          scale: 0.72 + scatterRng.next() * 0.22,
-          rot: scatterRng.next() * Math.PI,
-          tx,
-          ty,
-        });
+        const fx = tx + 0.25 + scatterRng.next() * 0.5;
+        const fz = ty + 0.25 + scatterRng.next() * 0.5;
+        const fy = terrainField.sampleTerrainY(fx, fz);
+        if (fy >= -0.02) {
+          flowerPositions.push({
+            x: fx,
+            y: fy,
+            z: fz,
+            scale: 0.72 + scatterRng.next() * 0.22,
+            rot: scatterRng.next() * Math.PI,
+            tx,
+            ty,
+          });
+        }
       }
     }
   }
@@ -656,13 +662,18 @@ function buildOutdoorZoneFromShell(
       const cell = getCell(tx, ty);
       if (!cell || cell.ground !== 'grass') continue;
       if (scatterRng.next() < 0.18) {
-        grassPositions.push({
-          x: tx + 0.25 + scatterRng.next() * 0.5,
-          y: cell.elevation * ELEVATION_HEIGHT,
-          z: ty + 0.25 + scatterRng.next() * 0.5,
-          scale: 0.8 + scatterRng.next() * 0.35,
-          rot: scatterRng.next() * Math.PI,
-        });
+        const gx = tx + 0.25 + scatterRng.next() * 0.5;
+        const gz = ty + 0.25 + scatterRng.next() * 0.5;
+        const gy = terrainField.sampleTerrainY(gx, gz);
+        if (gy >= -0.02) {
+          grassPositions.push({
+            x: gx,
+            y: gy,
+            z: gz,
+            scale: 0.8 + scatterRng.next() * 0.35,
+            rot: scatterRng.next() * Math.PI,
+          });
+        }
       }
     }
   }
@@ -809,7 +820,8 @@ function buildOutdoorZoneFromShell(
     rInst.receiveShadow = true;
     assignRenderLayers(rInst, [LAYER_OPAQUE]);
     options.shoreReeds.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y, p.z);
+      const seated = terrainField.seatShorelineSpot(p.x, p.z, -0.14, -0.04);
+      dummy.position.set(seated.x, Math.min(-0.14, seated.y), seated.z);
       dummy.rotation.set(0, p.rot, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
