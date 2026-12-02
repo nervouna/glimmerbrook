@@ -135,6 +135,7 @@ export class SceneManager {
   private readonly webglRendererLabel: string;
 
   private readonly tmpOcclusionVec = new THREE.Vector3();
+  private readonly tmpStableViewportPos = new THREE.Vector2();
   private readonly rodTipVec = new THREE.Vector3();
   private readonly focusPos = new THREE.Vector3();
   private playerViewportPos = { x: 0.5, y: 0.5 };
@@ -782,6 +783,11 @@ export class SceneManager {
 
     // Update player occlusion cutout screen coordinates & depth
     this.characterRig.getOcclusionTargetWorldPos(this.tmpOcclusionVec);
+    this.cameraRig.projectWorldToViewportStable(this.tmpOcclusionVec, this.tmpStableViewportPos);
+    this.playerViewportPos = {
+      x: Math.max(0.08, Math.min(0.92, this.tmpStableViewportPos.x)),
+      y: Math.max(0.12, Math.min(0.88, this.tmpStableViewportPos.y)),
+    };
     this.tmpOcclusionVec.project(this.cameraRig.camera);
     const inScreen =
       this.tmpOcclusionVec.x >= -1.1 &&
@@ -790,10 +796,6 @@ export class SceneManager {
       this.tmpOcclusionVec.y <= 1.1;
     const screenX = this.tmpOcclusionVec.x * 0.5 + 0.5;
     const screenY = this.tmpOcclusionVec.y * 0.5 + 0.5;
-    this.playerViewportPos = {
-      x: Math.max(0.08, Math.min(0.92, screenX)),
-      y: Math.max(0.12, Math.min(0.88, 1 - screenY)),
-    };
     this.lightingController.setPlayerOcclusion(
       screenX,
       screenY,
