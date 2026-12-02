@@ -10,6 +10,7 @@ import { getActiveFestival, getFestivalNpcWaypoint } from './festivals';
 import {
   ensureZone,
   getTile,
+  isElevationTransitionAllowed,
   isInBounds,
   isStaticTilePassableFrom,
   isStaticTileWalkable,
@@ -322,25 +323,31 @@ function canStepBetweenTiles(
   );
 }
 
-function findNearestWalkableTile(
+function findEscapePathToWalkable(
   zone: ZoneState,
   startX: number,
   startY: number,
   walkable: WalkableFn,
-): TilePoint | null {
+  requireElevationAllowed: boolean,
+): TilePoint[] | null {
   if (walkable(zone, startX, startY)) {
-    return { x: startX, y: startY };
+    return [];
   }
   const width = zone.width;
-  const visited = new Uint8Array(width * zone.height);
+  const total = width * zone.height;
+  const visited = new Uint8Array(total);
+  const parent = new Int32Array(total).fill(-1);
+  const startIdx = startY * width + startX;
   const queue: TilePoint[] = [{ x: startX, y: startY }];
-  visited[startY * width + startX] = 1;
+  visited[startIdx] = 1;
 
+  const cardinalNeighbors = ASTAR_NEIGHBORS.slice(0, 4);
   let head = 0;
   while (head < queue.length) {
     const cur = queue[head]!;
     head += 1;
-    for (const { dx, dy } of ASTAR_NEIGHBORS) {
+    const curIdx = cur.y * width + cur.x;
+    for (const { dx, dy } of cardinalNeighbors) {
       const nx = cur.x + dx;
       const ny = cur.y + dy;
       if (!isInBounds(zone, nx, ny)) {
@@ -350,8 +357,12 @@ function findNearestWalkableTile(
       if (visited[nIdx]) {
         continue;
       }
+      if (requireElevationAllowed && !isElevationTransitionAllowed(zone, cur.x, cur.y, nx, ny)) {
+        continue;
+      }
+      parent[nIdx] = curIdx;
       if (walkable(zone, nx, ny)) {
-        return { x: nx, y: ny };
+        return reconstructTilePath(parent, startIdx, nIdx, width);
       }
       visited[nIdx] = 1;
       queue.push({ x: nx, y: ny });
@@ -474,24 +485,42 @@ function planNpcPathWithMode(
   const gx = clampTileCoord(goalX, zone.width);
   const gy = clampTileCoord(goalY, zone.height);
 
-  if (sx === gx && sy === gy && isWalkable(zone, sx, sy)) {
-    return { path: [], mode: 'dynamic' };
+  if (sx === gx && sy === gy) {
+    return { path: [], mode: isWalkable(zone, sx, sy) ? 'dynamic' : 'static' };
   }
 
-  const dynStart = findNearestWalkableTile(zone, sx, sy, isWalkable);
-  if (dynStart && isWalkable(zone, gx, gy)) {
-    const dynRes = runGridAStar(zone, dynStart.x, dynStart.y, gx, gy, isTilePassableFrom, false);
-    if (dynRes.reachedGoal) {
-      const path =
-        dynStart.x !== sx || dynStart.y !== sy ? [dynStart, ...dynRes.path] : dynRes.path;
-      return { path, mode: 'dynamic' };
+  const startStaticWalkable = isStaticTileWalkable(zone, sx, sy);
+
+  if (isWalkable(zone, gx, gy)) {
+    if (startStaticWalkable) {
+      const dynRes = runGridAStar(zone, sx, sy, gx, gy, isTilePassableFrom, false);
+      if (dynRes.reachedGoal) {
+        return { path: dynRes.path, mode: 'dynamic' };
+      }
+    } else {
+      const dynEscape = findEscapePathToWalkable(zone, sx, sy, isWalkable, true);
+      if (dynEscape && dynEscape.length > 0) {
+        const dynStart = dynEscape[dynEscape.length - 1]!;
+        const dynRes = runGridAStar(zone, dynStart.x, dynStart.y, gx, gy, isTilePassableFrom, false);
+        if (dynRes.reachedGoal) {
+          return { path: [...dynEscape, ...dynRes.path], mode: 'dynamic' };
+        }
+      }
     }
   }
 
-  const staticStart = findNearestWalkableTile(zone, sx, sy, isStaticTileWalkable);
-  if (!staticStart) {
+  if (startStaticWalkable) {
+    const staticRes = runGridAStar(zone, sx, sy, gx, gy, isStaticTilePassableFrom, true);
+    return { path: staticRes.path, mode: 'static' };
+  }
+
+  const staticEscape =
+    findEscapePathToWalkable(zone, sx, sy, isStaticTileWalkable, true) ??
+    findEscapePathToWalkable(zone, sx, sy, isStaticTileWalkable, false);
+  if (!staticEscape || staticEscape.length === 0) {
     return { path: [], mode: 'static' };
   }
+  const staticStart = staticEscape[staticEscape.length - 1]!;
   const staticRes = runGridAStar(
     zone,
     staticStart.x,
@@ -501,9 +530,7 @@ function planNpcPathWithMode(
     isStaticTilePassableFrom,
     true,
   );
-  const path =
-    staticStart.x !== sx || staticStart.y !== sy ? [staticStart, ...staticRes.path] : staticRes.path;
-  return { path, mode: 'static' };
+  return { path: [...staticEscape, ...staticRes.path], mode: 'static' };
 }
 
 export function findNpcPath(
@@ -608,6 +635,8 @@ function isCachedPathValid(
   if (Math.hypot(npc.x - cached.lastPosX, npc.y - cached.lastPosY) > 1e-4) {
     return false;
   }
+  const curTx = clampTileCoord(npc.x, zone.width);
+  const curTy = clampTileCoord(npc.y, zone.height);
   if (cached.index < cached.waypoints.length) {
     const prev = cached.index === 0 ? cached.startTile : cached.waypoints[cached.index - 1]!;
     const next = cached.waypoints[cached.index]!;
@@ -619,12 +648,18 @@ function isCachedPathValid(
     if (cached.index > 0 && !walkable(zone, prev.x, prev.y)) {
       return false;
     }
+    if (
+      !isElevationTransitionAllowed(zone, curTx, curTy, prev.x, prev.y) ||
+      !isElevationTransitionAllowed(zone, curTx, curTy, next.x, next.y)
+    ) {
+      return false;
+    }
     if (!canStepBetweenTiles(zone, prev.x, prev.y, next.x, next.y, passableFrom)) {
       return false;
     }
   } else {
     const last = cached.waypoints[cached.waypoints.length - 1];
-    if (!last && (clampTileCoord(npc.x, zone.width) !== goalX || clampTileCoord(npc.y, zone.height) !== goalY)) {
+    if (!last && (curTx !== goalX || curTy !== goalY)) {
       return false;
     }
   }

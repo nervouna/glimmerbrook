@@ -750,6 +750,138 @@ describe('collision-aware grid A* NPC pathfinding', () => {
     expect(world.npcs.mina.y).toBe(7);
   });
 
+  it('never crosses a disallowed cliff boundary when escaping a fence placed on an NPC tile', () => {
+    const world = createInitialWorldState(1024);
+    world.weather = 'sunny';
+    world.calendar = createCalendarState(1, 'spring', 2, 720);
+    const homestead = ensureZone(world, 'homestead');
+
+    expect(isElevationTransitionAllowed(homestead, 9, 8, 9, 7)).toBe(false);
+    getTile(homestead, 9, 8)!.placeable = { id: 'fence' };
+
+    const escapePath = findNpcPath(homestead, 9, 8, 7, 5);
+    expect(escapePath.length).toBeGreaterThan(0);
+    expect(escapePath[0]).not.toEqual({ x: 9, y: 7 });
+    expect(
+      isElevationTransitionAllowed(homestead, 9, 8, escapePath[0]!.x, escapePath[0]!.y),
+    ).toBe(true);
+    expect(escapePath[escapePath.length - 1]).toEqual({ x: 7, y: 5 });
+    assertCornerSafePath(homestead, 9, 8, escapePath);
+    const pathUsedStairs = escapePath.some((step, idx) => {
+      const prev = idx === 0 ? { x: 9, y: 8 } : escapePath[idx - 1]!;
+      return (prev.x === 7 || prev.x === 8) && prev.y === 8 && step.x === prev.x && step.y === 7;
+    });
+    expect(pathUsedStairs).toBe(true);
+
+    syncNpcsToScheduleImmediate(world);
+    world.npcs.oren.zone = 'homestead';
+    world.npcs.oren.x = 9;
+    world.npcs.oren.y = 8;
+
+    let firstStepChecked = false;
+    let climbedViaStairs = false;
+    let prevTile = { x: 9, y: 8 };
+    for (let i = 0; i < 80; i += 1) {
+      updateNpcsForTime(world, 0.25);
+      const tx = Math.round(world.npcs.oren.x);
+      const ty = Math.round(world.npcs.oren.y);
+      expect(tx === 9 && ty === 7).toBe(false);
+      expect(isStaticTileWalkable(homestead, tx, ty)).toBe(true);
+      if (tx !== prevTile.x || ty !== prevTile.y) {
+        if (!firstStepChecked) {
+          expect(isElevationTransitionAllowed(homestead, 9, 8, tx, ty)).toBe(true);
+          firstStepChecked = true;
+        }
+        expect(isElevationTransitionAllowed(homestead, prevTile.x, prevTile.y, tx, ty)).toBe(true);
+        expect(isWalkable(homestead, tx, ty)).toBe(true);
+        if ((tx === 7 || tx === 8) && ty === 7 && prevTile.y === 8 && prevTile.x === tx) {
+          climbedViaStairs = true;
+        }
+        prevTile = { x: tx, y: ty };
+      }
+      if (Math.hypot(world.npcs.oren.x - 7, world.npcs.oren.y - 5) < 1e-3) {
+        break;
+      }
+    }
+    expect(firstStepChecked).toBe(true);
+    expect(climbedViaStairs).toBe(true);
+    expect(world.npcs.oren.x).toBeCloseTo(7, 2);
+    expect(world.npcs.oren.y).toBeCloseTo(5, 2);
+
+    // Mid-walk replanning when a fence is placed on (9, 8) just as Oren approaches it
+    const replanWorld = createInitialWorldState(1024);
+    replanWorld.weather = 'sunny';
+    replanWorld.calendar = createCalendarState(1, 'spring', 2, 720);
+    const replanHomestead = ensureZone(replanWorld, 'homestead');
+    syncNpcsToScheduleImmediate(replanWorld);
+    replanWorld.npcs.oren.zone = 'homestead';
+    replanWorld.npcs.oren.x = 10;
+    replanWorld.npcs.oren.y = 8;
+    updateNpcsForTime(replanWorld, 0.25);
+    replanWorld.npcs.oren.x = 9.1;
+    replanWorld.npcs.oren.y = 8;
+    updateNpcsForTime(replanWorld, 0.01);
+    getTile(replanHomestead, 9, 8)!.placeable = { id: 'fence' };
+
+    let replanClimbedViaStairs = false;
+    let replanPrevTile = {
+      x: Math.round(replanWorld.npcs.oren.x),
+      y: Math.round(replanWorld.npcs.oren.y),
+    };
+    for (let i = 0; i < 80; i += 1) {
+      updateNpcsForTime(replanWorld, 0.25);
+      const tx = Math.round(replanWorld.npcs.oren.x);
+      const ty = Math.round(replanWorld.npcs.oren.y);
+      expect(tx === 9 && ty === 7).toBe(false);
+      if (tx !== replanPrevTile.x || ty !== replanPrevTile.y) {
+        expect(
+          isElevationTransitionAllowed(
+            replanHomestead,
+            replanPrevTile.x,
+            replanPrevTile.y,
+            tx,
+            ty,
+          ),
+        ).toBe(true);
+        if (
+          (tx === 7 || tx === 8) &&
+          ty === 7 &&
+          replanPrevTile.y === 8 &&
+          replanPrevTile.x === tx
+        ) {
+          replanClimbedViaStairs = true;
+        }
+        replanPrevTile = { x: tx, y: ty };
+      }
+      if (Math.hypot(replanWorld.npcs.oren.x - 7, replanWorld.npcs.oren.y - 5) < 1e-3) {
+        break;
+      }
+    }
+    expect(replanClimbedViaStairs).toBe(true);
+    expect(replanWorld.npcs.oren.x).toBeCloseTo(7, 2);
+    expect(replanWorld.npcs.oren.y).toBeCloseTo(5, 2);
+
+    // Non-static-walkable start tile (e.g., legacy save inside water/prop) still preserves elevation boundaries
+    const waterWorld = createInitialWorldState(1024);
+    const waterHomestead = ensureZone(waterWorld, 'homestead');
+    getTile(waterHomestead, 9, 8)!.ground = 'water';
+    const waterEscapePath = findNpcPath(waterHomestead, 9, 8, 7, 5);
+    expect(waterEscapePath.length).toBeGreaterThan(0);
+    expect(waterEscapePath[0]).not.toEqual({ x: 9, y: 7 });
+    expect(
+      isElevationTransitionAllowed(waterHomestead, 9, 8, waterEscapePath[0]!.x, waterEscapePath[0]!.y),
+    ).toBe(true);
+    expect(waterEscapePath[waterEscapePath.length - 1]).toEqual({ x: 7, y: 5 });
+    let waterPrev = { x: 9, y: 8 };
+    for (const step of waterEscapePath) {
+      expect(
+        isElevationTransitionAllowed(waterHomestead, waterPrev.x, waterPrev.y, step.x, step.y),
+      ).toBe(true);
+      expect(isWalkable(waterHomestead, step.x, step.y)).toBe(true);
+      waterPrev = step;
+    }
+  });
+
   it('preserves exact save round-trip equality after updateNpcsForTime', () => {
     const world = createInitialWorldState(1024);
     world.weather = 'sunny';
