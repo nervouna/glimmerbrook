@@ -7,7 +7,16 @@ import {
 } from '../content/npcs';
 import type { SimActionResult, SimEvent } from './events';
 import { getActiveFestival, getFestivalNpcWaypoint } from './festivals';
-import { ensureZone } from './grid';
+import {
+  ensureZone,
+  getTile,
+  isElevationTransitionAllowed,
+  isInBounds,
+  isStaticTilePassableFrom,
+  isStaticTileWalkable,
+  isTilePassableFrom,
+  isWalkable,
+} from './grid';
 import { consumeSelectedItem, getSelectedItem } from './inventory';
 import type {
   CalendarState,
@@ -20,6 +29,7 @@ import type {
   WorldState,
   ZoneId,
   ZonePortal,
+  ZoneState,
 } from './state';
 import { DAY_START_MINUTE } from './time';
 
@@ -107,7 +117,71 @@ export function createInitialNpcStates(
   return record;
 }
 
+interface TilePoint {
+  x: number;
+  y: number;
+}
+
+type PathMode = 'dynamic' | 'static';
+type WalkableFn = (zone: ZoneState, x: number, y: number) => boolean;
+type PassableFromFn = (
+  zone: ZoneState,
+  fromTx: number,
+  fromTy: number,
+  toTx: number,
+  toTy: number,
+) => boolean;
+
+interface CachedNpcPath {
+  zone: ZoneId;
+  goalX: number;
+  goalY: number;
+  mode: PathMode;
+  startTile: TilePoint;
+  waypoints: TilePoint[];
+  index: number;
+  lastPosX: number;
+  lastPosY: number;
+}
+
+interface AStarHeapNode {
+  idx: number;
+  f: number;
+  h: number;
+}
+
+const ASTAR_NEIGHBORS: ReadonlyArray<{ dx: number; dy: number; cost: number }> = [
+  { dx: 0, dy: -1, cost: 1 },
+  { dx: 1, dy: 0, cost: 1 },
+  { dx: 0, dy: 1, cost: 1 },
+  { dx: -1, dy: 0, cost: 1 },
+  { dx: 1, dy: -1, cost: Math.SQRT2 },
+  { dx: 1, dy: 1, cost: Math.SQRT2 },
+  { dx: -1, dy: 1, cost: Math.SQRT2 },
+  { dx: -1, dy: -1, cost: Math.SQRT2 },
+];
+
+const npcPathCache = new WeakMap<WorldState, Map<NpcId, CachedNpcPath>>();
+
+function clearWorldNpcPaths(world: WorldState): void {
+  npcPathCache.delete(world);
+}
+
+function getWorldPathMap(world: WorldState): Map<NpcId, CachedNpcPath> {
+  let map = npcPathCache.get(world);
+  if (!map) {
+    map = new Map<NpcId, CachedNpcPath>();
+    npcPathCache.set(world, map);
+  }
+  return map;
+}
+
+function clearCachedNpcPath(world: WorldState, npcId: NpcId): void {
+  npcPathCache.get(world)?.delete(npcId);
+}
+
 export function syncNpcsToScheduleImmediate(world: WorldState): void {
+  clearWorldNpcPaths(world);
   for (const id of NPC_IDS) {
     const npc = world.npcs[id];
     const wp = getNpcScheduleWaypoint(id, world.calendar.minuteOfDay, world.weather, world.calendar);
@@ -122,6 +196,7 @@ export function syncNpcsToScheduleImmediate(world: WorldState): void {
 }
 
 export function resetNpcsForNewDay(world: WorldState): void {
+  clearWorldNpcPaths(world);
   for (const id of NPC_IDS) {
     const npc = world.npcs[id];
     npc.talkedToday = false;
@@ -141,6 +216,333 @@ function directionFromDelta(dx: number, dy: number, fallback: Direction): Direct
   return dy > 0 ? 'south' : 'north';
 }
 
+function clampTileCoord(value: number, limit: number): number {
+  return Math.max(0, Math.min(limit - 1, Math.round(value)));
+}
+
+function octileDistance(ax: number, ay: number, bx: number, by: number): number {
+  const dx = Math.abs(ax - bx);
+  const dy = Math.abs(ay - by);
+  return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+}
+
+function compareHeapNodes(a: AStarHeapNode, b: AStarHeapNode): number {
+  const df = a.f - b.f;
+  if (Math.abs(df) > 1e-9) {
+    return df;
+  }
+  const dh = a.h - b.h;
+  if (Math.abs(dh) > 1e-9) {
+    return dh;
+  }
+  return a.idx - b.idx;
+}
+
+function pushHeapNode(heap: AStarHeapNode[], node: AStarHeapNode): void {
+  heap.push(node);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parentIdx = (i - 1) >> 1;
+    if (compareHeapNodes(heap[i]!, heap[parentIdx]!) >= 0) {
+      break;
+    }
+    const tmp = heap[i]!;
+    heap[i] = heap[parentIdx]!;
+    heap[parentIdx] = tmp;
+    i = parentIdx;
+  }
+}
+
+function popHeapNode(heap: AStarHeapNode[]): AStarHeapNode | undefined {
+  if (heap.length === 0) {
+    return undefined;
+  }
+  const top = heap[0]!;
+  const last = heap.pop()!;
+  if (heap.length > 0) {
+    heap[0] = last;
+    let i = 0;
+    const len = heap.length;
+    while (true) {
+      const left = i * 2 + 1;
+      const right = left + 1;
+      let smallest = i;
+      if (left < len && compareHeapNodes(heap[left]!, heap[smallest]!) < 0) {
+        smallest = left;
+      }
+      if (right < len && compareHeapNodes(heap[right]!, heap[smallest]!) < 0) {
+        smallest = right;
+      }
+      if (smallest === i) {
+        break;
+      }
+      const tmp = heap[i]!;
+      heap[i] = heap[smallest]!;
+      heap[smallest] = tmp;
+      i = smallest;
+    }
+  }
+  return top;
+}
+
+function canStepBetweenTiles(
+  zone: ZoneState,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  passableFrom: PassableFromFn,
+): boolean {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || (dx === 0 && dy === 0)) {
+    return false;
+  }
+  if (dx === 0 || dy === 0) {
+    return passableFrom(zone, fromX, fromY, toX, toY);
+  }
+  const t00 = getTile(zone, fromX, fromY);
+  const t10 = getTile(zone, fromX + dx, fromY);
+  const t01 = getTile(zone, fromX, fromY + dy);
+  const t11 = getTile(zone, toX, toY);
+  if (!t00 || !t10 || !t01 || !t11) {
+    return false;
+  }
+  if (
+    t10.elevation !== t00.elevation ||
+    t01.elevation !== t00.elevation ||
+    t11.elevation !== t00.elevation
+  ) {
+    return false;
+  }
+  return (
+    passableFrom(zone, fromX, fromY, fromX + dx, fromY) &&
+    passableFrom(zone, fromX, fromY, fromX, fromY + dy) &&
+    passableFrom(zone, fromX + dx, fromY, toX, toY) &&
+    passableFrom(zone, fromX, fromY + dy, toX, toY)
+  );
+}
+
+function findEscapePathToWalkable(
+  zone: ZoneState,
+  startX: number,
+  startY: number,
+  walkable: WalkableFn,
+  requireElevationAllowed: boolean,
+): TilePoint[] | null {
+  if (walkable(zone, startX, startY)) {
+    return [];
+  }
+  const width = zone.width;
+  const total = width * zone.height;
+  const visited = new Uint8Array(total);
+  const parent = new Int32Array(total).fill(-1);
+  const startIdx = startY * width + startX;
+  const queue: TilePoint[] = [{ x: startX, y: startY }];
+  visited[startIdx] = 1;
+
+  const cardinalNeighbors = ASTAR_NEIGHBORS.slice(0, 4);
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head]!;
+    head += 1;
+    const curIdx = cur.y * width + cur.x;
+    for (const { dx, dy } of cardinalNeighbors) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (!isInBounds(zone, nx, ny)) {
+        continue;
+      }
+      const nIdx = ny * width + nx;
+      if (visited[nIdx]) {
+        continue;
+      }
+      if (requireElevationAllowed && !isElevationTransitionAllowed(zone, cur.x, cur.y, nx, ny)) {
+        continue;
+      }
+      parent[nIdx] = curIdx;
+      if (walkable(zone, nx, ny)) {
+        return reconstructTilePath(parent, startIdx, nIdx, width);
+      }
+      visited[nIdx] = 1;
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return null;
+}
+
+function reconstructTilePath(
+  parent: Int32Array,
+  startIdx: number,
+  endIdx: number,
+  width: number,
+): TilePoint[] {
+  const path: TilePoint[] = [];
+  let cur = endIdx;
+  while (cur !== -1 && cur !== startIdx) {
+    path.push({ x: cur % width, y: Math.floor(cur / width) });
+    cur = parent[cur]!;
+  }
+  path.reverse();
+  return path;
+}
+
+function runGridAStar(
+  zone: ZoneState,
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  passableFrom: PassableFromFn,
+  allowClosestFallback: boolean,
+): { reachedGoal: boolean; path: TilePoint[] } {
+  const width = zone.width;
+  const total = width * zone.height;
+  const gScore = new Float64Array(total).fill(Infinity);
+  const parent = new Int32Array(total).fill(-1);
+  const closed = new Uint8Array(total);
+  const heap: AStarHeapNode[] = [];
+
+  const startIdx = startY * width + startX;
+  const startH = octileDistance(startX, startY, goalX, goalY);
+  gScore[startIdx] = 0;
+  pushHeapNode(heap, { idx: startIdx, f: startH, h: startH });
+
+  let bestFallbackIdx = startIdx;
+  let bestFallbackDistSq = (startX - goalX) ** 2 + (startY - goalY) ** 2;
+  let bestFallbackG = 0;
+
+  while (heap.length > 0) {
+    const cur = popHeapNode(heap)!;
+    if (closed[cur.idx]) {
+      continue;
+    }
+    closed[cur.idx] = 1;
+
+    const cx = cur.idx % width;
+    const cy = Math.floor(cur.idx / width);
+    if (cx === goalX && cy === goalY) {
+      return {
+        reachedGoal: true,
+        path: reconstructTilePath(parent, startIdx, cur.idx, width),
+      };
+    }
+
+    const curG = gScore[cur.idx]!;
+    const distSq = (cx - goalX) ** 2 + (cy - goalY) ** 2;
+    if (
+      distSq < bestFallbackDistSq ||
+      (distSq === bestFallbackDistSq &&
+        (curG < bestFallbackG - 1e-9 ||
+          (Math.abs(curG - bestFallbackG) <= 1e-9 && cur.idx < bestFallbackIdx)))
+    ) {
+      bestFallbackIdx = cur.idx;
+      bestFallbackDistSq = distSq;
+      bestFallbackG = curG;
+    }
+
+    for (const { dx, dy, cost } of ASTAR_NEIGHBORS) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!isInBounds(zone, nx, ny)) {
+        continue;
+      }
+      const nIdx = ny * width + nx;
+      if (closed[nIdx]) {
+        continue;
+      }
+      if (!canStepBetweenTiles(zone, cx, cy, nx, ny, passableFrom)) {
+        continue;
+      }
+      const tentativeG = curG + cost;
+      if (tentativeG + 1e-9 < gScore[nIdx]!) {
+        gScore[nIdx] = tentativeG;
+        parent[nIdx] = cur.idx;
+        const nh = octileDistance(nx, ny, goalX, goalY);
+        pushHeapNode(heap, { idx: nIdx, f: tentativeG + nh, h: nh });
+      }
+    }
+  }
+
+  if (!allowClosestFallback) {
+    return { reachedGoal: false, path: [] };
+  }
+  return {
+    reachedGoal: false,
+    path: reconstructTilePath(parent, startIdx, bestFallbackIdx, width),
+  };
+}
+
+function planNpcPathWithMode(
+  zone: ZoneState,
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+): { path: TilePoint[]; mode: PathMode } {
+  const sx = clampTileCoord(startX, zone.width);
+  const sy = clampTileCoord(startY, zone.height);
+  const gx = clampTileCoord(goalX, zone.width);
+  const gy = clampTileCoord(goalY, zone.height);
+
+  if (sx === gx && sy === gy) {
+    return { path: [], mode: isWalkable(zone, sx, sy) ? 'dynamic' : 'static' };
+  }
+
+  const startStaticWalkable = isStaticTileWalkable(zone, sx, sy);
+
+  if (isWalkable(zone, gx, gy)) {
+    if (startStaticWalkable) {
+      const dynRes = runGridAStar(zone, sx, sy, gx, gy, isTilePassableFrom, false);
+      if (dynRes.reachedGoal) {
+        return { path: dynRes.path, mode: 'dynamic' };
+      }
+    } else {
+      const dynEscape = findEscapePathToWalkable(zone, sx, sy, isWalkable, true);
+      if (dynEscape && dynEscape.length > 0) {
+        const dynStart = dynEscape[dynEscape.length - 1]!;
+        const dynRes = runGridAStar(zone, dynStart.x, dynStart.y, gx, gy, isTilePassableFrom, false);
+        if (dynRes.reachedGoal) {
+          return { path: [...dynEscape, ...dynRes.path], mode: 'dynamic' };
+        }
+      }
+    }
+  }
+
+  if (startStaticWalkable) {
+    const staticRes = runGridAStar(zone, sx, sy, gx, gy, isStaticTilePassableFrom, true);
+    return { path: staticRes.path, mode: 'static' };
+  }
+
+  const staticEscape =
+    findEscapePathToWalkable(zone, sx, sy, isStaticTileWalkable, true) ??
+    findEscapePathToWalkable(zone, sx, sy, isStaticTileWalkable, false);
+  if (!staticEscape || staticEscape.length === 0) {
+    return { path: [], mode: 'static' };
+  }
+  const staticStart = staticEscape[staticEscape.length - 1]!;
+  const staticRes = runGridAStar(
+    zone,
+    staticStart.x,
+    staticStart.y,
+    gx,
+    gy,
+    isStaticTilePassableFrom,
+    true,
+  );
+  return { path: [...staticEscape, ...staticRes.path], mode: 'static' };
+}
+
+export function findNpcPath(
+  zone: ZoneState,
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+): Array<{ x: number; y: number }> {
+  return planNpcPathWithMode(zone, startX, startY, goalX, goalY).path;
+}
+
 function findNextPortalToward(
   world: WorldState,
   fromZoneId: ZoneId,
@@ -155,6 +557,115 @@ function findNextPortalToward(
   return fromZone.portals.find((p) => p.targetZone === 'homestead');
 }
 
+function pickPortalGoalTile(
+  zone: ZoneState,
+  portal: ZonePortal,
+  npcX: number,
+  npcY: number,
+  cached: CachedNpcPath | undefined,
+): TilePoint {
+  if (
+    cached &&
+    cached.zone === zone.id &&
+    cached.goalX >= portal.x &&
+    cached.goalX < portal.x + portal.width &&
+    cached.goalY >= portal.y &&
+    cached.goalY < portal.y + portal.height &&
+    isWalkable(zone, cached.goalX, cached.goalY)
+  ) {
+    return { x: cached.goalX, y: cached.goalY };
+  }
+
+  let bestWalkable: TilePoint | null = null;
+  let bestWalkableDist = Infinity;
+  let bestStatic: TilePoint | null = null;
+  let bestStaticDist = Infinity;
+
+  for (let py = portal.y; py < portal.y + portal.height; py += 1) {
+    for (let px = portal.x; px < portal.x + portal.width; px += 1) {
+      const dist = Math.hypot(px - npcX, py - npcY);
+      if (isWalkable(zone, px, py)) {
+        if (dist < bestWalkableDist - 1e-9) {
+          bestWalkableDist = dist;
+          bestWalkable = { x: px, y: py };
+        }
+      } else if (isStaticTileWalkable(zone, px, py)) {
+        if (dist < bestStaticDist - 1e-9) {
+          bestStaticDist = dist;
+          bestStatic = { x: px, y: py };
+        }
+      }
+    }
+  }
+
+  return bestWalkable ?? bestStatic ?? { x: portal.x, y: portal.y };
+}
+
+function distanceToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-12) {
+    return Math.hypot(px - ax, py - ay);
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+function isCachedPathValid(
+  zone: ZoneState,
+  npc: NpcRuntimeState,
+  goalX: number,
+  goalY: number,
+  cached: CachedNpcPath | undefined,
+): cached is CachedNpcPath {
+  if (!cached) {
+    return false;
+  }
+  if (cached.zone !== zone.id || cached.goalX !== goalX || cached.goalY !== goalY) {
+    return false;
+  }
+  if (Math.hypot(npc.x - cached.lastPosX, npc.y - cached.lastPosY) > 1e-4) {
+    return false;
+  }
+  const curTx = clampTileCoord(npc.x, zone.width);
+  const curTy = clampTileCoord(npc.y, zone.height);
+  if (cached.index < cached.waypoints.length) {
+    const prev = cached.index === 0 ? cached.startTile : cached.waypoints[cached.index - 1]!;
+    const next = cached.waypoints[cached.index]!;
+    if (distanceToSegment(npc.x, npc.y, prev.x, prev.y, next.x, next.y) > 0.25) {
+      return false;
+    }
+    const walkable = cached.mode === 'dynamic' ? isWalkable : isStaticTileWalkable;
+    const passableFrom = cached.mode === 'dynamic' ? isTilePassableFrom : isStaticTilePassableFrom;
+    if (cached.index > 0 && !walkable(zone, prev.x, prev.y)) {
+      return false;
+    }
+    if (
+      !isElevationTransitionAllowed(zone, curTx, curTy, prev.x, prev.y) ||
+      !isElevationTransitionAllowed(zone, curTx, curTy, next.x, next.y)
+    ) {
+      return false;
+    }
+    if (!canStepBetweenTiles(zone, prev.x, prev.y, next.x, next.y, passableFrom)) {
+      return false;
+    }
+  } else {
+    const last = cached.waypoints[cached.waypoints.length - 1];
+    if (!last && (curTx !== goalX || curTy !== goalY)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function updateNpcsForTime(world: WorldState, dt: number): void {
   const safeDt = Math.max(0, dt);
 
@@ -167,56 +678,143 @@ export function updateNpcsForTime(world: WorldState, dt: number): void {
       continue;
     }
 
+    const pathMap = getWorldPathMap(world);
     let remainingDist = NPC_WALK_SPEED_TILES_PER_SEC * safeDt;
     for (let hop = 0; hop < 3 && remainingDist > 1e-5; hop += 1) {
-      if (npc.zone === wp.zone) {
+      const zone = ensureZone(world, npc.zone);
+      const isFinalZone = npc.zone === wp.zone;
+      let portal: ZonePortal | undefined;
+      let goalX: number;
+      let goalY: number;
+
+      if (isFinalZone) {
+        goalX = wp.x;
+        goalY = wp.y;
         npc.targetX = wp.x;
         npc.targetY = wp.y;
-        const dx = wp.x - npc.x;
-        const dy = wp.y - npc.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= remainingDist || dist < 1e-4) {
+      } else {
+        portal = findNextPortalToward(world, npc.zone, wp.zone);
+        if (!portal) {
+          npc.zone = wp.zone;
+          npc.x = wp.x;
+          npc.y = wp.y;
+          npc.targetX = wp.x;
+          npc.targetY = wp.y;
+          npc.facing = wp.facing;
+          clearCachedNpcPath(world, id);
+          break;
+        }
+        const portalGoal = pickPortalGoalTile(zone, portal, npc.x, npc.y, pathMap.get(id));
+        goalX = portalGoal.x;
+        goalY = portalGoal.y;
+        npc.targetX = goalX;
+        npc.targetY = goalY;
+      }
+
+      if (Math.hypot(goalX - npc.x, goalY - npc.y) < 1e-4) {
+        if (isFinalZone) {
           npc.x = wp.x;
           npc.y = wp.y;
           npc.facing = wp.facing;
+          clearCachedNpcPath(world, id);
+          break;
+        }
+        npc.zone = portal!.targetZone;
+        npc.x = portal!.targetX;
+        npc.y = portal!.targetY;
+        npc.targetX = wp.x;
+        npc.targetY = wp.y;
+        clearCachedNpcPath(world, id);
+        continue;
+      }
+
+      let cached = pathMap.get(id);
+      if (!isCachedPathValid(zone, npc, goalX, goalY, cached)) {
+        const planned = planNpcPathWithMode(zone, npc.x, npc.y, goalX, goalY);
+        cached = {
+          zone: zone.id,
+          goalX,
+          goalY,
+          mode: planned.mode,
+          startTile: {
+            x: clampTileCoord(npc.x, zone.width),
+            y: clampTileCoord(npc.y, zone.height),
+          },
+          waypoints: planned.path,
+          index: 0,
+          lastPosX: npc.x,
+          lastPosY: npc.y,
+        };
+        pathMap.set(id, cached);
+      }
+
+      let transitionedPortal = false;
+      while (remainingDist > 1e-5) {
+        if (cached.index >= cached.waypoints.length && cached.waypoints.length > 0) {
+          const atGoal = Math.hypot(goalX - npc.x, goalY - npc.y) < 1e-4;
+          if (!atGoal) {
+            npc.facing = directionFromDelta(goalX - npc.x, goalY - npc.y, wp.facing);
+            cached.lastPosX = npc.x;
+            cached.lastPosY = npc.y;
+            remainingDist = 0;
+            break;
+          }
+        }
+
+        const stepTarget =
+          cached.index < cached.waypoints.length
+            ? cached.waypoints[cached.index]!
+            : { x: goalX, y: goalY };
+        const dx = stepTarget.x - npc.x;
+        const dy = stepTarget.y - npc.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= remainingDist || dist < 1e-4) {
+          remainingDist -= dist;
+          npc.x = stepTarget.x;
+          npc.y = stepTarget.y;
+          if (dist >= 1e-4) {
+            npc.facing = directionFromDelta(dx, dy, npc.facing);
+          }
+          if (cached.index < cached.waypoints.length) {
+            cached.index += 1;
+          }
+          cached.lastPosX = npc.x;
+          cached.lastPosY = npc.y;
+
+          const reachedGoal =
+            cached.index >= cached.waypoints.length &&
+            Math.hypot(goalX - npc.x, goalY - npc.y) < 1e-4;
+          if (reachedGoal) {
+            if (isFinalZone) {
+              npc.x = wp.x;
+              npc.y = wp.y;
+              npc.facing = wp.facing;
+              clearCachedNpcPath(world, id);
+              remainingDist = 0;
+            } else {
+              npc.zone = portal!.targetZone;
+              npc.x = portal!.targetX;
+              npc.y = portal!.targetY;
+              npc.targetX = wp.x;
+              npc.targetY = wp.y;
+              clearCachedNpcPath(world, id);
+              transitionedPortal = true;
+            }
+            break;
+          }
         } else {
           npc.x += (dx / dist) * remainingDist;
           npc.y += (dy / dist) * remainingDist;
           npc.facing = directionFromDelta(dx, dy, npc.facing);
+          cached.lastPosX = npc.x;
+          cached.lastPosY = npc.y;
+          remainingDist = 0;
         }
-        break;
       }
 
-      const portal = findNextPortalToward(world, npc.zone, wp.zone);
-      if (!portal) {
-        npc.zone = wp.zone;
-        npc.x = wp.x;
-        npc.y = wp.y;
-        npc.targetX = wp.x;
-        npc.targetY = wp.y;
-        npc.facing = wp.facing;
+      if (!transitionedPortal) {
         break;
-      }
-
-      const px = portal.x + (portal.width - 1) * 0.5;
-      const py = portal.y + (portal.height - 1) * 0.5;
-      npc.targetX = px;
-      npc.targetY = py;
-      const dx = px - npc.x;
-      const dy = py - npc.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist <= remainingDist) {
-        remainingDist -= dist;
-        npc.zone = portal.targetZone;
-        npc.x = portal.targetX;
-        npc.y = portal.targetY;
-        npc.targetX = wp.x;
-        npc.targetY = wp.y;
-      } else {
-        npc.x += (dx / dist) * remainingDist;
-        npc.y += (dy / dist) * remainingDist;
-        npc.facing = directionFromDelta(dx, dy, npc.facing);
-        remainingDist = 0;
       }
     }
   }
