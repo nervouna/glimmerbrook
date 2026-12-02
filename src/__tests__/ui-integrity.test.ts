@@ -1,6 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SaveSlotSummary } from '../game/Persistence';
-import { createGameStore } from '../game/store';
+import { createGameStore, gameStore } from '../game/store';
 import { DICTIONARIES, t } from '../i18n';
 import { createStarterInventory } from '../sim/inventory';
 import { createInitialShrineOfferingsState } from '../sim/state';
@@ -17,6 +19,7 @@ import {
   shouldConfirmBedSleep,
   shouldShowOnboardingPill,
 } from '../ui/uiHelpers';
+import { HUD } from '../ui/HUD';
 
 interface NodeFsSubset {
   readFileSync: (path: URL, encoding: 'utf8') => string;
@@ -422,6 +425,52 @@ describe('M8-C UI/UX integrity', () => {
       expect(css).toContain('[data-font-scale=\'xlarge\']');
       expect(css).toContain('[data-high-contrast=\'true\']');
       expect(css).toContain('[data-reduced-motion=\'true\']');
+    });
+  });
+
+  describe('M13-C HUD default-collapsed controls & compact top-right panel', () => {
+    it('collapses bottom-left controls legend by default and compacts top-right HUD without lang toggle or shortcut badges', () => {
+      const initial = gameStore.getInitialState();
+      expect(initial.hudVisible).toBe(true);
+      expect(initial.titleScreenOpen).toBe(false);
+      expect(initial.photoModeOpen).toBe(false);
+
+      const html = renderToStaticMarkup(createElement(HUD));
+
+      expect(html).toContain('data-testid="controls-legend-toggle"');
+      expect(html).toMatch(/<button[^>]*data-testid="controls-legend-toggle"[^>]*aria-expanded="false"/);
+      expect(html).not.toContain('data-testid="controls-legend"');
+
+      expect(html).not.toContain('data-testid="hud-lang-toggle"');
+
+      const actionsMatch = html.match(
+        /<div class="glimmer-hud-row glimmer-hud-actions-row">([\s\S]*?)<\/div>/,
+      );
+      expect(actionsMatch).not.toBeNull();
+      const actionsHtml = actionsMatch?.[1] ?? '';
+
+      for (const testId of [
+        'hud-mute-btn',
+        'hud-journal-btn',
+        'hud-map-btn',
+        'hud-photo-btn',
+        'hud-pause-btn',
+      ]) {
+        expect(actionsHtml).toContain(`data-testid="${testId}"`);
+      }
+
+      expect(actionsHtml).not.toContain('glimmer-kbd-mini');
+      expect(actionsHtml).not.toContain('<kbd');
+      expect(actionsHtml).not.toContain('<span>N</span>');
+      expect(actionsHtml).not.toContain('<span>Tab</span>');
+      expect(actionsHtml).not.toContain('<span>M</span>');
+      expect(actionsHtml).not.toContain('<span>P</span>');
+
+      const pauseBtnMatch = actionsHtml.match(
+        /<button[^>]*data-testid="hud-pause-btn"[^>]*>([\s\S]*?)<\/button>/,
+      );
+      expect(pauseBtnMatch).not.toBeNull();
+      expect(pauseBtnMatch?.[1]).toBe(`<span>${t(initial.locale, 'hud.pauseBtn')}</span>`);
     });
   });
 });

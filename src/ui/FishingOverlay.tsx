@@ -112,8 +112,10 @@ export function FishingOverlay({
 
   if (fishing.phase === 'reeling') {
     const placeLeft = clampedX > 0.7;
-    const trackLeftPct = placeLeft ? clampedX * 100 - 10 : clampedX * 100 + 8;
-    const trackTopPct = Math.max(24, Math.min(64, clampedY * 100));
+    const trackLeftPct = placeLeft
+      ? Math.max(12, clampedX * 100 - 8)
+      : Math.min(88, clampedX * 100 + 7);
+    const trackTopPct = Math.max(30, Math.min(60, clampedY * 100));
     const barBottomPct = Math.max(0, Math.min(100 - fishing.barHeight * 100, fishing.barPos * 100));
     const barHeightPct = Math.max(10, Math.min(100, fishing.barHeight * 100));
     const fishBottomPct = Math.max(4, Math.min(96, fishing.fishPos * 100));
@@ -154,7 +156,7 @@ export function FishingOverlay({
                 style={{ bottom: `${fishBottomPct.toFixed(1)}%` }}
                 data-testid="fishing-fish-marker"
               >
-                <ItemIcon itemId={fishItemId} size={22} />
+                <ItemIcon itemId={fishItemId} size={30} />
               </div>
             </div>
 

@@ -240,8 +240,9 @@ body,
 .glimmer-hud-pill {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 14px;
+  gap: 6px;
+  width: fit-content;
+  padding: 9px 12px;
   border-radius: 6px;
   border: 2px solid #6e442c;
   background-color: #efe4cf;
@@ -256,20 +257,20 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   white-space: nowrap;
 }
 
 .glimmer-hud-row-bottom {
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid rgba(168, 106, 61, 0.35);
 }
 
 .glimmer-hud-actions-row {
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid rgba(168, 106, 61, 0.28);
   justify-content: flex-end;
-  gap: 6px;
+  gap: 5px;
 }
 
 .glimmer-zone-badge {
@@ -390,6 +391,17 @@ body,
 .glimmer-hud-icon-btn.is-muted {
   background-color: #f7ded6;
   border-color: #b84a39;
+}
+
+.glimmer-hud-actions-row .glimmer-hud-icon-btn {
+  min-width: 26px;
+  height: 26px;
+  justify-content: center;
+  padding: 3px 5px;
+}
+
+.glimmer-hud-actions-row .glimmer-hud-pause-btn {
+  padding: 3px 9px;
 }
 
 .glimmer-kbd-mini {
@@ -1532,11 +1544,11 @@ body,
 .glimmer-fishing-charge-box {
   position: absolute;
   transform: translate(-50%, -100%);
-  min-width: 148px;
+  min-width: 176px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 7px 10px;
+  padding: 8px 11px;
   border-radius: 7px;
   border: 2px solid #6e442c;
   background-color: #efe4cf;
@@ -1560,7 +1572,7 @@ body,
 .glimmer-fishing-charge-track {
   position: relative;
   width: 100%;
-  height: 11px;
+  height: 14px;
   border-radius: 4px;
   border: 1.5px solid #6e442c;
   background-color: #4f3222;
@@ -1656,9 +1668,9 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  padding: 10px 10px 9px;
-  border-radius: 9px;
+  gap: 8px;
+  padding: 12px 14px 11px;
+  border-radius: 10px;
   border: 2.5px solid #6e442c;
   background-color: #efe4cf;
   box-shadow:
@@ -1673,6 +1685,10 @@ body,
 }
 
 .glimmer-fishing-perfect-ribbon {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: 4px;
   border: 1.5px solid #a86a3d;
@@ -1687,13 +1703,13 @@ body,
 .glimmer-fishing-reel-body {
   display: flex;
   align-items: stretch;
-  gap: 7px;
+  gap: 8px;
 }
 
 .glimmer-fishing-water-track {
   position: relative;
-  width: 34px;
-  height: 186px;
+  width: 48px;
+  height: clamp(220px, 38vh, 286px);
   border-radius: 6px;
   border: 2px solid #4f3222;
   background: linear-gradient(180deg, #5ec2c6 0%, #368ba8 48%, #215375 100%);
@@ -1724,8 +1740,8 @@ body,
   position: absolute;
   left: 50%;
   transform: translate(-50%, 50%);
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background-color: rgba(255, 250, 240, 0.28);
   display: flex;
@@ -1737,8 +1753,8 @@ body,
 
 .glimmer-fishing-progress-track {
   position: relative;
-  width: 12px;
-  height: 186px;
+  width: 16px;
+  height: clamp(220px, 38vh, 286px);
   border-radius: 5px;
   border: 2px solid #4f3222;
   background-color: #36251c;
@@ -1754,7 +1770,7 @@ body,
 }
 
 .glimmer-fishing-reel-hint {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   color: #6e442c;
   white-space: nowrap;
