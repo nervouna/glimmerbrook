@@ -1,79 +1,27 @@
-import { getTile, isInBounds, isWalkable } from '../sim/grid';
-import type { ZoneId, ZoneState } from '../sim/state';
+import {
+  type StairRunSpec,
+  ZONE_STAIR_RUNS,
+  findStairRunAt,
+  getTile,
+  isElevationTransitionAllowed,
+  isStairTile,
+  isTilePassableFrom,
+} from '../sim/grid';
+import type { ZoneState } from '../sim/state';
+
+export type { StairRunSpec };
+export {
+  ZONE_STAIR_RUNS,
+  findStairRunAt,
+  isStairTile,
+  isElevationTransitionAllowed,
+  isTilePassableFrom,
+};
 
 export const ELEVATION_HEIGHT = 0.75;
 export const PORCH_HEIGHT = 0.125;
 export const PLAYER_COLLISION_RADIUS = 0.26;
 export const INTERACTION_RANGE_TILES = 2.2;
-
-export interface StairRunSpec {
-  readonly zoneId: ZoneId;
-  readonly xMin: number;
-  readonly xMax: number;
-  readonly stairY: number;
-  readonly landingY: number;
-}
-
-export const ZONE_STAIR_RUNS: readonly StairRunSpec[] = [
-  { zoneId: 'homestead', xMin: 7, xMax: 8, stairY: 8, landingY: 7 },
-  { zoneId: 'quarry', xMin: 8, xMax: 9, stairY: 7, landingY: 6 },
-  { zoneId: 'quarry', xMin: 17, xMax: 18, stairY: 8, landingY: 7 },
-];
-
-export function findStairRunAt(zone: ZoneState, tx: number, ty: number): StairRunSpec | undefined {
-  return ZONE_STAIR_RUNS.find(
-    (s) => s.zoneId === zone.id && ty === s.stairY && tx >= s.xMin && tx <= s.xMax,
-  );
-}
-
-export function isStairTile(zone: ZoneState, tx: number, ty: number): boolean {
-  return findStairRunAt(zone, tx, ty) !== undefined;
-}
-
-export function isElevationTransitionAllowed(
-  zone: ZoneState,
-  fromTx: number,
-  fromTy: number,
-  toTx: number,
-  toTy: number,
-): boolean {
-  const fromTile = getTile(zone, fromTx, fromTy);
-  const toTile = getTile(zone, toTx, toTy);
-  if (!fromTile || !toTile) {
-    return false;
-  }
-  if (fromTile.elevation === toTile.elevation) {
-    return true;
-  }
-
-  for (const run of ZONE_STAIR_RUNS) {
-    if (run.zoneId !== zone.id) continue;
-    const fromIsStair = fromTy === run.stairY && fromTx >= run.xMin && fromTx <= run.xMax;
-    const toIsStair = toTy === run.stairY && toTx >= run.xMin && toTx <= run.xMax;
-    const fromIsLanding = fromTy === run.landingY && fromTx >= run.xMin && fromTx <= run.xMax;
-    const toIsLanding = toTy === run.landingY && toTx >= run.xMin && toTx <= run.xMax;
-    if ((fromIsStair && toIsLanding) || (toIsStair && fromIsLanding)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function isTilePassableFrom(
-  zone: ZoneState,
-  fromTx: number,
-  fromTy: number,
-  toTx: number,
-  toTy: number,
-): boolean {
-  if (!isInBounds(zone, toTx, toTy)) {
-    return false;
-  }
-  if (!isWalkable(zone, toTx, toTy)) {
-    return false;
-  }
-  return isElevationTransitionAllowed(zone, fromTx, fromTy, toTx, toTy);
-}
 
 export function canOccupyPosition(
   zone: ZoneState,

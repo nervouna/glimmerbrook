@@ -8,16 +8,30 @@ import { DICTIONARIES, translateKey } from '../i18n';
 import { LightingController } from '../render/LightingController';
 import { NpcRenderer } from '../render/NpcRenderer';
 import { sleepAndAdvanceDay } from '../sim/economy';
-import { createInitialWorldState, ensureZone, isInBounds, isWalkable } from '../sim/grid';
+import {
+  createInitialWorldState,
+  ensureZone,
+  getTile,
+  isBlockedByProp,
+  isElevationTransitionAllowed,
+  isInBounds,
+  isStaticTilePassableFrom,
+  isStaticTileWalkable,
+  isTilePassableFrom,
+  isWalkable,
+} from '../sim/grid';
 import { addItemToInventory, selectHotbarSlot } from '../sim/inventory';
 import {
   DAILY_TALK_FRIENDSHIP,
   MAX_FRIENDSHIP_POINTS,
   evaluateNpcGift,
+  findNpcPath,
   getNpcHearts,
   getNpcScheduleWaypoint,
   giftSelectedItemToNpc,
+  resetNpcsForNewDay,
   resolveNpcDialogue,
+  syncNpcsToScheduleImmediate,
   talkToNpc,
   updateNpcsForTime,
 } from '../sim/npc';
@@ -446,5 +460,310 @@ describe('Community Bulletin Board requests, save round-trip, i18n, 3D rigs & UI
       expect(mapHtml).toContain('data-testid="map-villager-pin-sora"');
       expect(mapHtml).toContain('data-testid="map-villager-pin-oren"');
     }
+  });
+});
+
+describe('collision-aware grid A* NPC pathfinding', () => {
+  function assertCornerSafePath(
+    zone: ReturnType<typeof ensureZone>,
+    startX: number,
+    startY: number,
+    path: ReadonlyArray<{ x: number; y: number }>,
+    useStatic = false,
+  ): void {
+    const passableFrom = useStatic ? isStaticTilePassableFrom : isTilePassableFrom;
+    const walkable = useStatic ? isStaticTileWalkable : isWalkable;
+    let prev = { x: startX, y: startY };
+    for (const step of path) {
+      expect(isInBounds(zone, step.x, step.y)).toBe(true);
+      expect(walkable(zone, step.x, step.y)).toBe(true);
+      const dx = step.x - prev.x;
+      const dy = step.y - prev.y;
+      expect(Math.abs(dx)).toBeLessThanOrEqual(1);
+      expect(Math.abs(dy)).toBeLessThanOrEqual(1);
+      expect(dx !== 0 || dy !== 0).toBe(true);
+
+      if (dx !== 0 && dy !== 0) {
+        const t00 = getTile(zone, prev.x, prev.y);
+        const t10 = getTile(zone, prev.x + dx, prev.y);
+        const t01 = getTile(zone, prev.x, prev.y + dy);
+        const t11 = getTile(zone, step.x, step.y);
+        expect(t00 && t10 && t01 && t11).toBeTruthy();
+        expect(t10!.elevation).toBe(t00!.elevation);
+        expect(t01!.elevation).toBe(t00!.elevation);
+        expect(t11!.elevation).toBe(t00!.elevation);
+        expect(passableFrom(zone, prev.x, prev.y, prev.x + dx, prev.y)).toBe(true);
+        expect(passableFrom(zone, prev.x, prev.y, prev.x, prev.y + dy)).toBe(true);
+        expect(passableFrom(zone, prev.x + dx, prev.y, step.x, step.y)).toBe(true);
+        expect(passableFrom(zone, prev.x, prev.y + dy, step.x, step.y)).toBe(true);
+      } else {
+        expect(passableFrom(zone, prev.x, prev.y, step.x, step.y)).toBe(true);
+      }
+      prev = step;
+    }
+  }
+
+  it('routes around cottages, fountains, and props in Brookside Square without corner clips', () => {
+    const world = createInitialWorldState(1024);
+    const square = ensureZone(world, 'square');
+
+    const minaPath = findNpcPath(square, 5, 13, 10, 7);
+    expect(minaPath.length).toBeGreaterThan(0);
+    expect(minaPath[minaPath.length - 1]).toEqual({ x: 10, y: 7 });
+    assertCornerSafePath(square, 5, 13, minaPath);
+
+    const bramPath = findNpcPath(square, 27, 13, 23, 7);
+    expect(bramPath.length).toBeGreaterThan(0);
+    expect(bramPath[bramPath.length - 1]).toEqual({ x: 23, y: 7 });
+    assertCornerSafePath(square, 27, 13, bramPath);
+
+    // Cross-plaza path across the central fountain (14..17, 12..15)
+    const plazaPath = findNpcPath(square, 11, 14, 20, 14);
+    expect(plazaPath.length).toBeGreaterThan(0);
+    expect(plazaPath[plazaPath.length - 1]).toEqual({ x: 20, y: 14 });
+    assertCornerSafePath(square, 11, 14, plazaPath);
+  });
+
+  it('routes Oren around Farmhouse and up Homestead stone stairs to the Windmill', () => {
+    const world = createInitialWorldState(1024);
+    const homestead = ensureZone(world, 'homestead');
+
+    const path = findNpcPath(homestead, 23, 1, 7, 5);
+    expect(path.length).toBeGreaterThan(0);
+    expect(path[path.length - 1]).toEqual({ x: 7, y: 5 });
+    assertCornerSafePath(homestead, 23, 1, path);
+
+    const climbedViaStairs = path.some((step, idx) => {
+      const prev = idx === 0 ? { x: 23, y: 1 } : path[idx - 1]!;
+      return (
+        (prev.x === 7 || prev.x === 8) &&
+        prev.y === 8 &&
+        step.x === prev.x &&
+        step.y === 7
+      );
+    });
+    expect(climbedViaStairs).toBe(true);
+
+    // Verify incremental stepping with updateNpcsForTime never clips Farmhouse or cliff
+    world.weather = 'sunny';
+    world.calendar = createCalendarState(1, 'spring', 2, 720);
+    world.npcs.oren.zone = 'homestead';
+    world.npcs.oren.x = 23;
+    world.npcs.oren.y = 1;
+    syncNpcsToScheduleImmediate(world);
+    // Reposition Oren after clearing cache to test actual travel to (7, 5)
+    world.npcs.oren.zone = 'homestead';
+    world.npcs.oren.x = 23;
+    world.npcs.oren.y = 1;
+
+    let steppedOntoStair = false;
+    let prevTile = { x: 23, y: 1 };
+    for (let i = 0; i < 160; i += 1) {
+      updateNpcsForTime(world, 0.25);
+      const tx = Math.round(world.npcs.oren.x);
+      const ty = Math.round(world.npcs.oren.y);
+      expect(isStaticTileWalkable(homestead, tx, ty)).toBe(true);
+      expect(isBlockedByProp(homestead, tx, ty)).toBe(false);
+      if (tx !== prevTile.x || ty !== prevTile.y) {
+        expect(isElevationTransitionAllowed(homestead, prevTile.x, prevTile.y, tx, ty)).toBe(true);
+        if ((tx === 7 || tx === 8) && ty === 7 && prevTile.y === 8) {
+          steppedOntoStair = true;
+        }
+        prevTile = { x: tx, y: ty };
+      }
+      if (Math.hypot(world.npcs.oren.x - 7, world.npcs.oren.y - 5) < 1e-3) {
+        break;
+      }
+    }
+    expect(steppedOntoStair).toBe(true);
+    expect(world.npcs.oren.x).toBeCloseTo(7, 2);
+    expect(world.npcs.oren.y).toBeCloseTo(5, 2);
+  });
+
+  it('steps all 4 NPCs across every sunny and rainy schedule transition without clipping or static fallback', () => {
+    const verificationWorld = createInitialWorldState(1024);
+    for (const zoneId of ['square', 'homestead', 'riverbank'] as const) {
+      const zone = ensureZone(verificationWorld, zoneId);
+      for (const portal of zone.portals) {
+        if (portal.gatedByRestorationStage !== undefined) {
+          continue;
+        }
+        let hasWalkablePortalTile = false;
+        for (let py = portal.y; py < portal.y + portal.height; py += 1) {
+          for (let px = portal.x; px < portal.x + portal.width; px += 1) {
+            if (isWalkable(zone, px, py)) {
+              hasWalkablePortalTile = true;
+            }
+          }
+        }
+        expect(hasWalkablePortalTile, `portal ${portal.id} in ${zoneId} has no walkable tile`).toBe(
+          true,
+        );
+        const destZone = ensureZone(verificationWorld, portal.targetZone);
+        expect(
+          isWalkable(destZone, portal.targetX, portal.targetY),
+          `portal ${portal.id} destination (${portal.targetX},${portal.targetY}) in ${portal.targetZone} not walkable`,
+        ).toBe(true);
+      }
+    }
+
+    for (const weather of ['sunny', 'rainy'] as const) {
+      const world = createInitialWorldState(1024);
+      world.weather = weather;
+      // Ensure all zones are instantiated cleanly
+      ensureZone(world, 'square');
+      ensureZone(world, 'homestead');
+      ensureZone(world, 'riverbank');
+
+      for (const npcId of NPC_IDS) {
+        const schedule =
+          weather === 'rainy' ? NPCS[npcId].rainySchedule : NPCS[npcId].sunnySchedule;
+
+        // Place NPC at first schedule slot
+        const firstWp = schedule[0]!;
+        world.calendar = createCalendarState(1, 'spring', 2, firstWp.startMinute + 1);
+        syncNpcsToScheduleImmediate(world);
+
+        for (let idx = 1; idx < schedule.length; idx += 1) {
+          const wp = schedule[idx]!;
+          world.calendar = createCalendarState(1, 'spring', 2, wp.startMinute + 1);
+
+          let prevZone = world.npcs[npcId].zone;
+          let prevTile = {
+            x: Math.round(world.npcs[npcId].x),
+            y: Math.round(world.npcs[npcId].y),
+          };
+          let arrived = false;
+
+          for (let step = 0; step < 320; step += 1) {
+            updateNpcsForTime(world, 0.25);
+            const npc = world.npcs[npcId];
+            const zone = ensureZone(world, npc.zone);
+            const tx = Math.round(npc.x);
+            const ty = Math.round(npc.y);
+
+            expect(
+              isInBounds(zone, tx, ty),
+              `${npcId} (${weather}) out of bounds at (${tx},${ty}) in ${npc.zone}`,
+            ).toBe(true);
+            expect(
+              isWalkable(zone, tx, ty),
+              `${npcId} (${weather}) hit non-walkable tile (${tx},${ty}) in ${npc.zone}`,
+            ).toBe(true);
+            const tile = getTile(zone, tx, ty)!;
+            expect(tile.ground).not.toBe('water');
+            expect(isBlockedByProp(zone, tx, ty)).toBe(false);
+
+            if (npc.zone === prevZone && (tx !== prevTile.x || ty !== prevTile.y)) {
+              expect(
+                isElevationTransitionAllowed(zone, prevTile.x, prevTile.y, tx, ty),
+                `${npcId} (${weather}) invalid elevation step (${prevTile.x},${prevTile.y})->(${tx},${ty}) in ${npc.zone}`,
+              ).toBe(true);
+            }
+
+            prevZone = npc.zone;
+            prevTile = { x: tx, y: ty };
+
+            if (npc.zone === wp.zone && Math.hypot(npc.x - wp.x, npc.y - wp.y) < 1e-3) {
+              arrived = true;
+              break;
+            }
+          }
+
+          expect(
+            arrived,
+            `${npcId} (${weather}) failed to reach (${wp.x},${wp.y}) in ${wp.zone}`,
+          ).toBe(true);
+          expect(world.npcs[npcId].facing).toBe(wp.facing);
+        }
+      }
+    }
+  });
+
+  it('replans around dynamic obstacles and falls back cleanly to static walkability when goal is walled off', () => {
+    const world = createInitialWorldState(1024);
+    world.weather = 'sunny';
+    world.calendar = createCalendarState(1, 'spring', 2, 480); // Mina -> (10, 7)
+    const square = ensureZone(world, 'square');
+
+    // Compute initial path and block the 3rd step with a wooden_chest
+    const initialPath = findNpcPath(square, 5, 13, 10, 7);
+    expect(initialPath.length).toBeGreaterThan(3);
+    const blockedTile = initialPath[2]!;
+
+    world.npcs.mina.zone = 'square';
+    world.npcs.mina.x = 5;
+    world.npcs.mina.y = 13;
+    updateNpcsForTime(world, 0.25);
+
+    const tileToBlock = getTile(square, blockedTile.x, blockedTile.y)!;
+    tileToBlock.placeable = { id: 'wooden_chest' };
+
+    for (let i = 0; i < 120; i += 1) {
+      updateNpcsForTime(world, 0.25);
+      const tx = Math.round(world.npcs.mina.x);
+      const ty = Math.round(world.npcs.mina.y);
+      expect(tx === blockedTile.x && ty === blockedTile.y).toBe(false);
+      expect(isWalkable(square, tx, ty)).toBe(true);
+      if (Math.hypot(world.npcs.mina.x - 10, world.npcs.mina.y - 7) < 1e-3) {
+        break;
+      }
+    }
+    expect(world.npcs.mina.x).toBeCloseTo(10, 2);
+    expect(world.npcs.mina.y).toBeCloseTo(7, 2);
+
+    // Enclose Bram's shop goal (23, 7) completely with fences
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const t = getTile(square, 23 + dx, 7 + dy);
+        if (t && isStaticTileWalkable(square, 23 + dx, 7 + dy)) {
+          t.placeable = { id: 'fence' };
+        }
+      }
+    }
+    const fallbackPath = findNpcPath(square, 27, 13, 23, 7);
+    expect(fallbackPath.length).toBeGreaterThan(0);
+    expect(fallbackPath[fallbackPath.length - 1]).toEqual({ x: 23, y: 7 });
+    assertCornerSafePath(square, 27, 13, fallbackPath, true);
+
+    world.npcs.bram.zone = 'square';
+    world.npcs.bram.x = 27;
+    world.npcs.bram.y = 13;
+    for (let i = 0; i < 120; i += 1) {
+      updateNpcsForTime(world, 0.25);
+      const tx = Math.round(world.npcs.bram.x);
+      const ty = Math.round(world.npcs.bram.y);
+      expect(isStaticTileWalkable(square, tx, ty)).toBe(true);
+      expect(isBlockedByProp(square, tx, ty)).toBe(false);
+    }
+    expect(world.npcs.bram.x).toBeCloseTo(23, 2);
+    expect(world.npcs.bram.y).toBeCloseTo(7, 2);
+
+    // Mutating npc position mid-path & resetting day invalidates cached paths cleanly
+    world.npcs.mina.x = 8;
+    world.npcs.mina.y = 15;
+    updateNpcsForTime(world, 0.25);
+    expect(isWalkable(square, Math.round(world.npcs.mina.x), Math.round(world.npcs.mina.y))).toBe(true);
+    resetNpcsForNewDay(world);
+    expect(world.npcs.mina.x).toBe(10);
+    expect(world.npcs.mina.y).toBe(7);
+  });
+
+  it('preserves exact save round-trip equality after updateNpcsForTime', () => {
+    const world = createInitialWorldState(1024);
+    world.weather = 'sunny';
+    world.calendar = createCalendarState(1, 'spring', 2, 720);
+    world.npcs.oren.zone = 'homestead';
+    world.npcs.oren.x = 23;
+    world.npcs.oren.y = 1;
+
+    for (let i = 0; i < 10; i += 1) {
+      updateNpcsForTime(world, 0.25);
+    }
+
+    const raw = serializeSave(world, 'slot-path', '2026-12-02T12:00:00.000Z');
+    const restored = deserializeSave(raw);
+    expect(restored.world).toEqual(world);
   });
 });

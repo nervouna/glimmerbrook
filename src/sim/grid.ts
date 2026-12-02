@@ -65,32 +65,57 @@ export function setTile(zone: ZoneState, x: number, y: number, tile: TileState):
 
 export const WALKABLE_PLACEABLE_IDS = new Set(['path_stone', 'path_wood']);
 
-export function isWalkable(zone: ZoneState, x: number, y: number): boolean {
-  const tile = getTile(zone, x, y);
-  if (!tile) {
+export interface StairRunSpec {
+  readonly zoneId: ZoneId;
+  readonly xMin: number;
+  readonly xMax: number;
+  readonly stairY: number;
+  readonly landingY: number;
+}
+
+export const ZONE_STAIR_RUNS: readonly StairRunSpec[] = [
+  { zoneId: 'homestead', xMin: 7, xMax: 8, stairY: 8, landingY: 7 },
+  { zoneId: 'quarry', xMin: 8, xMax: 9, stairY: 7, landingY: 6 },
+  { zoneId: 'quarry', xMin: 17, xMax: 18, stairY: 8, landingY: 7 },
+];
+
+export function findStairRunAt(zone: ZoneState, tx: number, ty: number): StairRunSpec | undefined {
+  return ZONE_STAIR_RUNS.find(
+    (s) => s.zoneId === zone.id && ty === s.stairY && tx >= s.xMin && tx <= s.xMax,
+  );
+}
+
+export function isStairTile(zone: ZoneState, tx: number, ty: number): boolean {
+  return findStairRunAt(zone, tx, ty) !== undefined;
+}
+
+export function isElevationTransitionAllowed(
+  zone: ZoneState,
+  fromTx: number,
+  fromTy: number,
+  toTx: number,
+  toTy: number,
+): boolean {
+  const fromTile = getTile(zone, fromTx, fromTy);
+  const toTile = getTile(zone, toTx, toTy);
+  if (!fromTile || !toTile) {
     return false;
   }
-  if (tile.ground === 'water') {
-    return false;
+  if (fromTile.elevation === toTile.elevation) {
+    return true;
   }
-  if (tile.obstacle) {
-    return false;
-  }
-  if (tile.placeable && !WALKABLE_PLACEABLE_IDS.has(tile.placeable.id)) {
-    return false;
-  }
-  for (const prop of zone.props) {
-    if (
-      !prop.walkable &&
-      x >= prop.x &&
-      x < prop.x + prop.width &&
-      y >= prop.y &&
-      y < prop.y + prop.height
-    ) {
-      return false;
+
+  for (const run of ZONE_STAIR_RUNS) {
+    if (run.zoneId !== zone.id) continue;
+    const fromIsStair = fromTy === run.stairY && fromTx >= run.xMin && fromTx <= run.xMax;
+    const toIsStair = toTy === run.stairY && toTx >= run.xMin && toTx <= run.xMax;
+    const fromIsLanding = fromTy === run.landingY && fromTx >= run.xMin && fromTx <= run.xMax;
+    const toIsLanding = toTy === run.landingY && toTx >= run.xMin && toTx <= run.xMax;
+    if ((fromIsStair && toIsLanding) || (toIsStair && fromIsLanding)) {
+      return true;
     }
   }
-  return true;
+  return false;
 }
 
 export function isBlockedByProp(zone: ZoneState, x: number, y: number): boolean {
@@ -106,6 +131,65 @@ export function isBlockedByProp(zone: ZoneState, x: number, y: number): boolean 
     }
   }
   return false;
+}
+
+export function isStaticTileWalkable(zone: ZoneState, x: number, y: number): boolean {
+  const tile = getTile(zone, x, y);
+  if (!tile || tile.ground === 'water') {
+    return false;
+  }
+  return !isBlockedByProp(zone, x, y);
+}
+
+export function isWalkable(zone: ZoneState, x: number, y: number): boolean {
+  const tile = getTile(zone, x, y);
+  if (!tile || !isStaticTileWalkable(zone, x, y)) {
+    return false;
+  }
+  if (tile.obstacle) {
+    return false;
+  }
+  if (tile.placeable && !WALKABLE_PLACEABLE_IDS.has(tile.placeable.id)) {
+    return false;
+  }
+  return true;
+}
+
+function isPassableWithWalkability(
+  zone: ZoneState,
+  fromTx: number,
+  fromTy: number,
+  toTx: number,
+  toTy: number,
+  walkableCheck: (z: ZoneState, x: number, y: number) => boolean,
+): boolean {
+  if (!isInBounds(zone, toTx, toTy)) {
+    return false;
+  }
+  if (!walkableCheck(zone, toTx, toTy)) {
+    return false;
+  }
+  return isElevationTransitionAllowed(zone, fromTx, fromTy, toTx, toTy);
+}
+
+export function isTilePassableFrom(
+  zone: ZoneState,
+  fromTx: number,
+  fromTy: number,
+  toTx: number,
+  toTy: number,
+): boolean {
+  return isPassableWithWalkability(zone, fromTx, fromTy, toTx, toTy, isWalkable);
+}
+
+export function isStaticTilePassableFrom(
+  zone: ZoneState,
+  fromTx: number,
+  fromTy: number,
+  toTx: number,
+  toTy: number,
+): boolean {
+  return isPassableWithWalkability(zone, fromTx, fromTy, toTx, toTy, isStaticTileWalkable);
 }
 
 export function computeAutoTileMask(
