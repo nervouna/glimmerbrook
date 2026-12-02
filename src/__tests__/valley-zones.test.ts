@@ -17,6 +17,7 @@ import { QA_PRESETS, parseQAQueryParams } from '../game/qaConfig';
 import { DICTIONARIES, translateKey } from '../i18n';
 import { LightingController } from '../render/LightingController';
 import { PixelTextures } from '../render/PixelTextures';
+import { PixelToonMaterial } from '../render/PixelToonMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { WeatherFX } from '../render/WeatherFX';
 import { buildQuarryScene, buildRiverbankScene, buildSquareScene } from '../render/ZoneBuilders';
@@ -314,6 +315,76 @@ describe('3D ZoneBuilders, WeatherFX micro-fauna, Valley Map & Phase 3 QA preset
     square.dispose();
     riverbank.dispose();
     quarry.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('renders Quarry pooled clutter_weed and clutter_twig on [LAYER_OPAQUE, LAYER_OUTLINE], syncs clears, swaps seasonal atlas, and keeps meshCount <= 28', () => {
+    const world = createInitialWorldState(1024);
+    const quarryZone = ensureZone(world, 'quarry');
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+    const winter = textures.getSeasonBundle('winter');
+    const built = buildQuarryScene(quarryZone, spring, lighting.sharedUniforms, water);
+
+    const weedTiles = quarryZone.tiles.filter((t) => t.obstacle?.kind === 'weed');
+    const twigTiles = quarryZone.tiles.filter((t) => t.obstacle?.kind === 'twig');
+    expect(weedTiles.length).toBeGreaterThan(0);
+    expect(twigTiles.length).toBeGreaterThan(0);
+
+    const weedMesh = built.group.getObjectByName('clutter_weed') as THREE.InstancedMesh | undefined;
+    const twigMesh = built.group.getObjectByName('clutter_twig') as THREE.InstancedMesh | undefined;
+    expect(weedMesh).toBeDefined();
+    expect(twigMesh).toBeDefined();
+
+    for (const [mesh, expectedCount, expectedOutlineId] of [
+      [weedMesh!, weedTiles.length, 201],
+      [twigMesh!, twigTiles.length, 210],
+    ] as const) {
+      expect(mesh.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+      expect(mesh.layers.isEnabled(LAYER_OUTLINE)).toBe(true);
+      expect(mesh.castShadow).toBe(false);
+      expect(mesh.receiveShadow).toBe(true);
+      expect(mesh.visible).toBe(true);
+      expect(mesh.count).toBe(expectedCount);
+      expect(mesh.material).toBeInstanceOf(PixelToonMaterial);
+      const mat = mesh.material as PixelToonMaterial;
+      expect(mat.outlineObjectId).toBe(expectedOutlineId);
+      expect(mat.instanceIdStride).toBe(1);
+    }
+
+    const weedMat = weedMesh!.material as PixelToonMaterial;
+    expect(weedMat.uniforms['uMap']?.value).toBe(spring.foliageAtlas);
+    built.applySeasonBundle(winter);
+    expect(weedMat.uniforms['uMap']?.value).toBe(winter.foliageAtlas);
+
+    let meshCount = 0;
+    built.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        meshCount += 1;
+      }
+    });
+    expect(meshCount).toBeLessThanOrEqual(28);
+    expect(meshCount).toBe(26);
+
+    delete weedTiles[0]!.obstacle;
+    delete twigTiles[0]!.obstacle;
+    expect(built.syncObstacles(quarryZone)).toBe(true);
+    expect(weedMesh!.count).toBe(weedTiles.length - 1);
+    expect(twigMesh!.count).toBe(twigTiles.length - 1);
+
+    for (const tile of weedTiles) delete tile.obstacle;
+    for (const tile of twigTiles) delete tile.obstacle;
+    expect(built.syncObstacles(quarryZone)).toBe(true);
+    expect(weedMesh!.count).toBe(0);
+    expect(weedMesh!.visible).toBe(false);
+    expect(twigMesh!.count).toBe(0);
+    expect(twigMesh!.visible).toBe(false);
+
+    built.dispose();
     water.dispose();
     lighting.dispose();
     textures.dispose();
