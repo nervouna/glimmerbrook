@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, ZONE_STAIR_RUNS } from '../game/collision';
 import { LightingController } from '../render/LightingController';
 import {
@@ -170,28 +170,90 @@ function findWaterlineCrossings(
   return crossings;
 }
 
+type BuiltScene =
+  | ReturnType<typeof buildHomesteadScene>
+  | ReturnType<typeof buildSquareScene>
+  | ReturnType<typeof buildRiverbankScene>
+  | ReturnType<typeof buildQuarryScene>;
+
+function findTerrainMesh(built: {
+  group: THREE.Group;
+  terrainMaterial: THREE.Material;
+}): THREE.Mesh | null {
+  let terrainMesh: THREE.Mesh | null = null;
+  built.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
+      terrainMesh = obj;
+    }
+  });
+  return terrainMesh;
+}
+
 describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', () => {
-  it('generates valid finite geometry and stays within draw-call (<120) and triangle budgets across all 4 outdoor zones', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+  let world: ReturnType<typeof createInitialWorldState>;
+  let textures: PixelTextures;
+  let lighting: LightingController;
+  let water: WaterRenderer;
+  let homesteadBuilt: ReturnType<typeof buildHomesteadScene>;
+  let squareBuilt: ReturnType<typeof buildSquareScene>;
+  let riverbankBuilt: ReturnType<typeof buildRiverbankScene>;
+  let quarryBuilt: ReturnType<typeof buildQuarryScene>;
+  let scenesByZone: Record<'homestead' | 'square' | 'riverbank' | 'quarry', BuiltScene>;
+
+  beforeAll(() => {
+    world = createInitialWorldState(1024);
+    textures = new PixelTextures();
+    lighting = new LightingController();
+    water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
     const spring = textures.getSeasonBundle('spring');
 
-    const scenes = [
-      ['homestead', buildHomesteadScene(world.zones.homestead, spring, lighting.sharedUniforms, water)],
-      ['square', buildSquareScene(ensureZone(world, 'square'), spring, lighting.sharedUniforms, water)],
-      ['riverbank', buildRiverbankScene(ensureZone(world, 'riverbank'), spring, lighting.sharedUniforms, water)],
-      ['quarry', buildQuarryScene(ensureZone(world, 'quarry'), spring, lighting.sharedUniforms, water)],
-    ] as const;
+    homesteadBuilt = buildHomesteadScene(
+      world.zones.homestead,
+      spring,
+      lighting.sharedUniforms,
+      water,
+    );
+    squareBuilt = buildSquareScene(
+      ensureZone(world, 'square'),
+      spring,
+      lighting.sharedUniforms,
+      water,
+    );
+    riverbankBuilt = buildRiverbankScene(
+      ensureZone(world, 'riverbank'),
+      spring,
+      lighting.sharedUniforms,
+      water,
+    );
+    quarryBuilt = buildQuarryScene(
+      ensureZone(world, 'quarry'),
+      spring,
+      lighting.sharedUniforms,
+      water,
+    );
+    scenesByZone = {
+      homestead: homesteadBuilt,
+      square: squareBuilt,
+      riverbank: riverbankBuilt,
+      quarry: quarryBuilt,
+    };
+  }, 30_000);
 
-    for (const [label, built] of scenes) {
-      let terrainMesh: THREE.Mesh | null = null;
-      built.group.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
-          terrainMesh = obj;
-        }
-      });
+  afterAll(() => {
+    homesteadBuilt?.dispose();
+    squareBuilt?.dispose();
+    riverbankBuilt?.dispose();
+    quarryBuilt?.dispose();
+    water?.dispose();
+    lighting?.dispose();
+    textures?.dispose();
+  });
+
+  it.each(['homestead', 'square', 'riverbank', 'quarry'] as const)(
+    'generates valid finite geometry and stays within draw-call (<120) and triangle budgets for %s',
+    (label) => {
+      const built = scenesByZone[label];
+      const terrainMesh = findTerrainMesh(built);
       expect(terrainMesh, `${label} terrain mesh missing`).not.toBeNull();
       assertValidBufferGeometry(terrainMesh!.geometry, label);
 
@@ -199,35 +261,18 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
       const passTris = measureAllPassTriangles(built.group);
       expect(drawCalls, `${label} draw calls exceeded 120`).toBeLessThan(120);
       expect(passTris, `${label} pass triangles exceeded 150k`).toBeLessThan(150_000);
-
-      built.dispose();
-    }
-
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
-  });
+    },
+  );
 
   it('produces smooth non-vertical shoreline bank normals (0.1 < ny < 0.99), curved waterline crossings, and aTerrainMode=2 on sloped banks', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
-    const spring = textures.getSeasonBundle('spring');
-
     const waterZones = [
-      ['homestead', buildHomesteadScene(world.zones.homestead, spring, lighting.sharedUniforms, water)],
-      ['riverbank', buildRiverbankScene(ensureZone(world, 'riverbank'), spring, lighting.sharedUniforms, water)],
-      ['quarry', buildQuarryScene(ensureZone(world, 'quarry'), spring, lighting.sharedUniforms, water)],
+      ['homestead', homesteadBuilt],
+      ['riverbank', riverbankBuilt],
+      ['quarry', quarryBuilt],
     ] as const;
 
     for (const [label, built] of waterZones) {
-      let terrainMesh: THREE.Mesh | null = null;
-      built.group.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
-          terrainMesh = obj;
-        }
-      });
+      const terrainMesh = findTerrainMesh(built);
       const geom = terrainMesh!.geometry;
       const norm = geom.getAttribute('normal') as THREE.BufferAttribute;
       const mode = geom.getAttribute('aTerrainMode') as THREE.BufferAttribute;
@@ -270,46 +315,16 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
         nonIntegerCrossings.length,
         `${label} waterline crossings should curve off integer grid coordinates`,
       ).toBeGreaterThan(8);
-
-      built.dispose();
     }
-
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
   });
 
   it('produces battered angled cliff faces, diagonal/curved cliff contours, turf overhangs on grass bluffs, and stone cornice on Quarry shrine plinth', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
-    const spring = textures.getSeasonBundle('spring');
-
-    const homesteadBuilt = buildHomesteadScene(
-      world.zones.homestead,
-      spring,
-      lighting.sharedUniforms,
-      water,
-    );
-    const quarryBuilt = buildQuarryScene(
-      ensureZone(world, 'quarry'),
-      spring,
-      lighting.sharedUniforms,
-      water,
-    );
-
     const inspectCliffs = (
       built: { group: THREE.Group; terrainMaterial: THREE.Material },
       bluffBox: { xMin: number; xMax: number; zMin: number; zMax: number; expectGrassTurf: boolean },
       label: string,
     ) => {
-      let terrainMesh: THREE.Mesh | null = null;
-      built.group.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
-          terrainMesh = obj;
-        }
-      });
+      const terrainMesh = findTerrainMesh(built);
       const geom = terrainMesh!.geometry;
       const pos = geom.getAttribute('position') as THREE.BufferAttribute;
       const norm = geom.getAttribute('normal') as THREE.BufferAttribute;
@@ -399,17 +414,9 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
       { xMin: 16.5, xMax: 21.5, zMin: 2.5, zMax: 8.2, expectGrassTurf: false },
       'quarry_shrine_plinth',
     );
-
-    homesteadBuilt.dispose();
-    quarryBuilt.dispose();
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
   });
 
   it('keeps structural pins flush at ZONE_STAIR_RUNS, Homestead bridge abutments, Riverbank pier & stepping stones, and Quarry waterfall spout', () => {
-    const world = createInitialWorldState(1024);
-
     const makeField = (zone: ZoneState) =>
       createNaturalTerrainField(zone, {
         getCell: (tx, ty) => getTile(zone, tx, ty) ?? { ground: 'grass', elevation: 0 },
@@ -482,18 +489,10 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
   });
 
   it('buildExpandedZoneWaterGeometry covers channels plus 1-tile elevation-0 shoreline ring and preserves built.waterMeshes.length === 2 on Homestead', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
-    const spring = textures.getSeasonBundle('spring');
+    expect(homesteadBuilt.waterMeshes).toHaveLength(2);
 
-    const homestead = world.zones.homestead;
-    const hsBuilt = buildHomesteadScene(homestead, spring, lighting.sharedUniforms, water);
-    expect(hsBuilt.waterMeshes).toHaveLength(2);
-
-    const pondMesh = hsBuilt.waterMeshes[0]!;
-    const creekMesh = hsBuilt.waterMeshes[1]!;
+    const pondMesh = homesteadBuilt.waterMeshes[0]!;
+    const creekMesh = homesteadBuilt.waterMeshes[1]!;
     pondMesh.geometry.computeBoundingBox();
     creekMesh.geometry.computeBoundingBox();
 
@@ -506,7 +505,6 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
     // Southern creek is y:26..29; expanded 1-tile ring must cover z:25..31
     expect(creekMesh.geometry.boundingBox!.min.z).toBeLessThanOrEqual(25.01);
     expect(creekMesh.geometry.boundingBox!.max.z).toBeGreaterThanOrEqual(30.99);
-    hsBuilt.dispose();
 
     // Direct test on Quarry expanded water: covers elevated stream at y=1.42 AND pool + 1-tile elev-0 ring at y=-0.10
     const quarry = ensureZone(world, 'quarry');
@@ -543,24 +541,14 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
     expect(hasElevatedStream).toBe(true);
     expect(leakedElevatedDry).toBe(false);
     expandedQuarryWater.dispose();
-
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
   });
 
   it('seals stair cheeks with vertical masonry plugs and keeps tier-1 field continuous across flank cheeks at all ZONE_STAIR_RUNS', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
-    const spring = textures.getSeasonBundle('spring');
-
     const homestead = world.zones.homestead;
     const quarry = ensureZone(world, 'quarry');
     const scenes = [
-      ['homestead', homestead, buildHomesteadScene(homestead, spring, lighting.sharedUniforms, water)],
-      ['quarry', quarry, buildQuarryScene(quarry, spring, lighting.sharedUniforms, water)],
+      ['homestead', homestead, homesteadBuilt],
+      ['quarry', quarry, quarryBuilt],
     ] as const;
 
     for (const [label, zone, built] of scenes) {
@@ -573,12 +561,7 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
         pins: createZoneStructuralPins(zone),
       });
 
-      let terrainMesh: THREE.Mesh | null = null;
-      built.group.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
-          terrainMesh = obj;
-        }
-      });
+      const terrainMesh = findTerrainMesh(built);
       expect(terrainMesh, `${label} terrain mesh missing`).not.toBeNull();
 
       const geom = terrainMesh!.geometry;
@@ -638,31 +621,11 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
           expect(hasInwardSeal, `${label} missing -x seal wall at cheek x=${cheekX}`).toBe(true);
         }
       }
-
-      built.dispose();
     }
-
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
   });
 
   it('keeps Quarry tier-2 waterfall cliff corners continuous without split wall endpoints and seals the waterfall spout', () => {
-    const world = createInitialWorldState(1024);
-    const textures = new PixelTextures();
-    const lighting = new LightingController();
-    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
-    const spring = textures.getSeasonBundle('spring');
-
-    const quarry = ensureZone(world, 'quarry');
-    const built = buildQuarryScene(quarry, spring, lighting.sharedUniforms, water);
-
-    let terrainMesh: THREE.Mesh | null = null;
-    built.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
-        terrainMesh = obj;
-      }
-    });
+    const terrainMesh = findTerrainMesh(quarryBuilt);
     expect(terrainMesh).not.toBeNull();
 
     const geom = terrainMesh!.geometry;
@@ -817,10 +780,5 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
     expect(westWallLowY, 'elevated channel west wall (x=23) should extend down to -0.10').toBeLessThanOrEqual(-0.09);
     expect(eastWallLowY, 'elevated channel east wall (x=25) should extend down to -0.10').toBeLessThanOrEqual(-0.09);
     expect(hasTier1CornerCapInShoreTile, 'missing tier-1 corner cap in shoreline tile (22, 7)').toBe(true);
-
-    built.dispose();
-    water.dispose();
-    lighting.dispose();
-    textures.dispose();
   });
 });
