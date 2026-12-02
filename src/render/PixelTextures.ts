@@ -443,46 +443,55 @@ function buildTerrainAtlas(season: Season): THREE.Texture {
     }
   });
 
-  // Dry tilled soil rows (#8c5d3c ridges with crisp furrow troughs)
+  // Dry tilled soil rows (#8c5d3c continuous plowed ridges with organic loam grain)
   surface.paintSlot(TERRAIN_SLOTS.tilledDry, (set) => {
     const rng = createRng(650);
-    const ridgeHi = mixRgb(C.dryTilled, C.sand, 0.24);
-    const ridgeLo = mixRgb(C.dryTilled, C.cedar, 0.22);
-    const trough = mixRgb(C.dryTilled, C.wetTilled, 0.65);
+    const ridgeHi = mixRgb(C.dryTilled, C.sand, 0.28);
+    const ridgeWarm = mixRgb(ridgeHi, C.sand, 0.22);
+    const ridgeLo = mixRgb(C.dryTilled, C.cedar, 0.24);
+    const slopeShade = mixRgb(C.dryTilled, C.wetTilled, 0.36);
+    const trough = mixRgb(C.dryTilled, C.wetTilled, 0.64);
+    const troughDeep = mixRgb(C.dryTilled, C.wetTilled, 0.78);
     for (let y = 0; y < 32; y += 1) {
-      const furrow = y % 8;
       for (let x = 0; x < 32; x += 1) {
-        if (x === 0 || x === 31 || y === 0 || y === 31) {
-          set(x, y, C.wetTilled);
-        } else if (furrow <= 1) {
-          set(x, y, trough);
+        const wave = Math.round(Math.sin((x / 32) * Math.PI * 4) * 0.55);
+        const furrow = (((y + wave) % 8) + 8) % 8;
+        const r = rng.next();
+        if (furrow === 0 || furrow === 1) {
+          set(x, y, r < 0.26 ? troughDeep : trough);
         } else if (furrow === 2) {
-          set(x, y, ridgeHi);
+          set(x, y, r < 0.22 ? ridgeWarm : ridgeHi);
+        } else if (furrow === 6) {
+          set(x, y, r < 0.35 ? ridgeLo : C.dryTilled);
+        } else if (furrow === 7) {
+          set(x, y, r < 0.5 ? slopeShade : ridgeLo);
         } else {
-          set(x, y, rng.next() < 0.24 ? ridgeLo : C.dryTilled);
+          set(x, y, r < 0.24 ? ridgeLo : r > 0.88 ? ridgeHi : C.dryTilled);
         }
       }
     }
   });
 
-  // Wet watered tilled soil rows (#4f3222 saturated soil with damp furrow sheen)
+  // Wet watered tilled soil rows (#4f3222 continuous damp loam with moisture sheen flecks)
   surface.paintSlot(TERRAIN_SLOTS.tilledWet, (set) => {
     const rng = createRng(651);
-    const wetDeep = mixRgb(C.wetTilled, [26, 15, 11], 0.42);
+    const wetDeep = mixRgb(C.wetTilled, [26, 15, 11], 0.44);
     const wetMid = C.wetTilled;
-    const wetSheen = mixRgb(C.wetTilled, C.dryTilled, 0.34);
+    const wetSheen = mixRgb(C.wetTilled, C.dryTilled, 0.32);
     const moistureGlint = mixRgb(C.wetTilled, C.waterMid, 0.28);
     for (let y = 0; y < 32; y += 1) {
-      const furrow = y % 8;
       for (let x = 0; x < 32; x += 1) {
-        if (x === 0 || x === 31 || y === 0 || y === 31) {
-          set(x, y, wetDeep);
-        } else if (furrow <= 1) {
+        const wave = Math.round(Math.sin((x / 32) * Math.PI * 4 + 0.8) * 0.55);
+        const furrow = (((y + wave) % 8) + 8) % 8;
+        const r = rng.next();
+        if (furrow === 0 || furrow === 1) {
           set(x, y, wetDeep);
         } else if (furrow === 2) {
-          set(x, y, (x + y) % 7 === 0 ? moistureGlint : wetSheen);
+          set(x, y, r < 0.16 ? moistureGlint : wetSheen);
+        } else if (furrow === 7) {
+          set(x, y, r < 0.48 ? wetDeep : wetMid);
         } else {
-          set(x, y, rng.next() < 0.22 ? wetDeep : wetMid);
+          set(x, y, r < 0.26 ? wetDeep : wetMid);
         }
       }
     }

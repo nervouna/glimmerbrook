@@ -7,9 +7,8 @@ import type { SharedLightingUniforms } from './LightingController';
 import {
   type SeasonalTextureBundle,
   TERRAIN_ATLAS_SPEC,
-  TERRAIN_SLOTS,
-  computeAtlasUVRect,
 } from './PixelTextures';
+import { buildTilledSoilGeometries } from './TilledSoilGeometry';
 import { PixelToonMaterial } from './PixelToonMaterial';
 import {
   LAYER_EMISSIVE,
@@ -762,11 +761,9 @@ export class CropBatchRenderer {
   private readonly tilledDryMat: PixelToonMaterial;
   private readonly tilledWetMat: PixelToonMaterial;
   private readonly fertilizedMat: PixelToonMaterial;
-  private tilledDryMesh: THREE.InstancedMesh;
-  private tilledWetMesh: THREE.InstancedMesh;
+  private readonly tilledDryMesh: THREE.Mesh;
+  private readonly tilledWetMesh: THREE.Mesh;
   private fertilizedMesh: THREE.InstancedMesh;
-  private tilledDryCapacity = 128;
-  private tilledWetCapacity = 128;
   private fertilizedCapacity = 128;
 
   private readonly smallCropMesh: THREE.Mesh;
@@ -796,6 +793,7 @@ export class CropBatchRenderer {
       sharedUniforms,
       map: bundle.terrainAtlas,
       texSize: [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height],
+      vertexColors: true,
       receiveShadow: true,
       outlineObjectId: 1,
     });
@@ -803,6 +801,7 @@ export class CropBatchRenderer {
       sharedUniforms,
       map: bundle.terrainAtlas,
       texSize: [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height],
+      vertexColors: true,
       receiveShadow: true,
       outlineObjectId: 1,
     });
@@ -817,23 +816,19 @@ export class CropBatchRenderer {
     });
     this.materials.push(this.tilledDryMat, this.tilledWetMat, this.fertilizedMat);
 
-    const dryGeom = this.buildTilledTileGeometry(TERRAIN_SLOTS.tilledDry);
-    const wetGeom = this.buildTilledTileGeometry(TERRAIN_SLOTS.tilledWet);
     const fertGeom = this.buildFertilizedFlecksGeometry();
-    this.geometries.push(dryGeom, wetGeom, fertGeom);
+    this.geometries.push(fertGeom);
 
-    this.tilledDryMesh = new THREE.InstancedMesh(dryGeom, this.tilledDryMat, this.tilledDryCapacity);
+    this.tilledDryMesh = new THREE.Mesh(createEmptyBufferGeometry(), this.tilledDryMat);
     this.tilledDryMesh.receiveShadow = true;
     this.tilledDryMesh.frustumCulled = false;
     this.tilledDryMesh.visible = false;
-    this.tilledDryMesh.count = 0;
     assignRenderLayers(this.tilledDryMesh, [LAYER_OPAQUE]);
 
-    this.tilledWetMesh = new THREE.InstancedMesh(wetGeom, this.tilledWetMat, this.tilledWetCapacity);
+    this.tilledWetMesh = new THREE.Mesh(createEmptyBufferGeometry(), this.tilledWetMat);
     this.tilledWetMesh.receiveShadow = true;
     this.tilledWetMesh.frustumCulled = false;
     this.tilledWetMesh.visible = false;
-    this.tilledWetMesh.count = 0;
     assignRenderLayers(this.tilledWetMesh, [LAYER_OPAQUE]);
 
     this.fertilizedMesh = new THREE.InstancedMesh(fertGeom, this.fertilizedMat, this.fertilizedCapacity);
@@ -951,10 +946,12 @@ export class CropBatchRenderer {
     this.ripeLocations = [];
 
     if (zone.id === 'farmhouse') {
+      this.tilledDryMesh.geometry.dispose();
+      this.tilledDryMesh.geometry = createEmptyBufferGeometry();
       this.tilledDryMesh.visible = false;
-      this.tilledDryMesh.count = 0;
+      this.tilledWetMesh.geometry.dispose();
+      this.tilledWetMesh.geometry = createEmptyBufferGeometry();
       this.tilledWetMesh.visible = false;
-      this.tilledWetMesh.count = 0;
       this.fertilizedMesh.visible = false;
       this.fertilizedMesh.count = 0;
       this.smallCropMesh.visible = false;
@@ -965,8 +962,6 @@ export class CropBatchRenderer {
       return;
     }
 
-    const dryMatrices: Array<{ x: number; y: number; z: number }> = [];
-    const wetMatrices: Array<{ x: number; y: number; z: number }> = [];
     const fertilizedMatrices: Array<{ x: number; y: number; z: number }> = [];
     const bucketBuffers: Record<MergedCropBucketName, MergedCropBuffers> = {
       small: createEmptyMergedBuffers(),
@@ -985,15 +980,8 @@ export class CropBatchRenderer {
         const groundY = elevY + 0.012;
         const wz = ty + 0.5;
 
-        if (tile.tilled) {
-          if (tile.watered) {
-            wetMatrices.push({ x: wx, y: groundY, z: wz });
-          } else {
-            dryMatrices.push({ x: wx, y: groundY, z: wz });
-          }
-          if (tile.fertilized) {
-            fertilizedMatrices.push({ x: wx, y: groundY + 0.012, z: wz });
-          }
+        if (tile.tilled && tile.fertilized) {
+          fertilizedMatrices.push({ x: wx, y: groundY + 0.015, z: wz });
         }
 
         if (tile.crop) {
@@ -1052,25 +1040,16 @@ export class CropBatchRenderer {
       }
     }
 
-    this.tilledDryMesh = this.syncTilledMesh(
-      this.tilledDryMesh,
-      this.tilledDryMat,
-      dryMatrices,
-      (cap) => {
-        this.tilledDryCapacity = cap;
-      },
-      this.tilledDryCapacity,
-    );
-    this.tilledWetMesh = this.syncTilledMesh(
-      this.tilledWetMesh,
-      this.tilledWetMat,
-      wetMatrices,
-      (cap) => {
-        this.tilledWetCapacity = cap;
-      },
-      this.tilledWetCapacity,
-    );
-    this.fertilizedMesh = this.syncTilledMesh(
+    const tilledGeoms = buildTilledSoilGeometries(zone);
+    this.tilledDryMesh.geometry.dispose();
+    this.tilledDryMesh.geometry = tilledGeoms.dry ?? createEmptyBufferGeometry();
+    this.tilledDryMesh.visible = tilledGeoms.dry !== null;
+
+    this.tilledWetMesh.geometry.dispose();
+    this.tilledWetMesh.geometry = tilledGeoms.wet ?? createEmptyBufferGeometry();
+    this.tilledWetMesh.visible = tilledGeoms.wet !== null;
+
+    this.fertilizedMesh = this.syncInstancedMesh(
       this.fertilizedMesh,
       this.fertilizedMat,
       fertilizedMatrices,
@@ -1119,8 +1098,8 @@ export class CropBatchRenderer {
 
   getActiveDrawBucketCount(): number {
     let active = 0;
-    if (this.tilledDryMesh.visible && this.tilledDryMesh.count > 0) active += 1;
-    if (this.tilledWetMesh.visible && this.tilledWetMesh.count > 0) active += 1;
+    if (this.tilledDryMesh.visible) active += 1;
+    if (this.tilledWetMesh.visible) active += 1;
     if (this.fertilizedMesh.visible && this.fertilizedMesh.count > 0) active += 1;
     if (this.smallCropMesh.visible) active += 1;
     if (this.largeRipeMesh.visible) active += 1;
@@ -1132,8 +1111,8 @@ export class CropBatchRenderer {
   }
 
   dispose(): void {
-    this.tilledDryMesh.dispose();
-    this.tilledWetMesh.dispose();
+    this.tilledDryMesh.geometry.dispose();
+    this.tilledWetMesh.geometry.dispose();
     this.fertilizedMesh.dispose();
     this.smallCropMesh.geometry.dispose();
     this.largeRipeMesh.geometry.dispose();
@@ -1283,7 +1262,7 @@ export class CropBatchRenderer {
     };
   }
 
-  private syncTilledMesh(
+  private syncInstancedMesh(
     mesh: THREE.InstancedMesh,
     mat: PixelToonMaterial,
     items: ReadonlyArray<{ x: number; y: number; z: number }>,
@@ -1325,29 +1304,6 @@ export class CropBatchRenderer {
     targetMesh.visible = true;
     targetMesh.instanceMatrix.needsUpdate = true;
     return targetMesh;
-  }
-
-  private buildTilledTileGeometry(slot: { col: number; row: number }): THREE.BufferGeometry {
-    const half = 0.47;
-    const uv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, slot, 0, 0, 16, 16);
-    const geom = new THREE.BufferGeometry();
-    const positions = new Float32Array([
-      -half, 0, -half,
-      half, 0, -half,
-      half, 0, half,
-      -half, 0, half,
-    ]);
-    const normals = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
-    const uvs = new Float32Array([uv.u0, uv.v0, uv.u1, uv.v0, uv.u1, uv.v1, uv.u0, uv.v1]);
-    const aWindWeight = new Float32Array([0, 0, 0, 0]);
-
-    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    geom.setAttribute('aWindWeight', new THREE.BufferAttribute(aWindWeight, 1));
-    geom.setIndex([0, 2, 1, 0, 3, 2]);
-    geom.computeBoundingSphere();
-    return geom;
   }
 
   private buildFertilizedFlecksGeometry(): THREE.BufferGeometry {
