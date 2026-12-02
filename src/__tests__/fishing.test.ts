@@ -8,6 +8,7 @@ import { FISH, FISH_LIST, type FishId, getEligibleFish } from '../content/fish';
 import { ITEMS, getItemSellPrice } from '../content/items';
 import { QA_PRESETS } from '../game/qaConfig';
 import { DICTIONARIES, translateKey } from '../i18n';
+import { CameraRig } from '../render/CameraRig';
 import { CharacterRig } from '../render/CharacterRig';
 import { FishingFX } from '../render/FishingFX';
 import { LightingController } from '../render/LightingController';
@@ -667,5 +668,97 @@ describe('3D FishingFX draw call discipline, FoleySynth fishing SFX, FishingOver
       expect(caughtHtml).toContain(DICTIONARIES[locale].fish.raindrop_koi);
       expect(caughtHtml).toContain(DICTIONARIES[locale].fishing.perfectCatch);
     }
+  });
+
+  it('projects world positions stably across CameraRig shake and renders enlarged, layout-stable reeling UI', async () => {
+    const rig = new CameraRig({
+      viewportWidth: 1280,
+      viewportHeight: 720,
+      overscanPx: 2,
+    });
+    rig.snapToTarget(16.5, 0.25, 12.5);
+    rig.update(0);
+
+    const focusProj = rig.projectWorldToViewportStable(new THREE.Vector3(16.5, 0.25, 12.5));
+    expect(focusProj.x).toBeCloseTo(0.5, 6);
+    expect(focusProj.y).toBeCloseTo(0.5, 6);
+
+    const playerPos = new THREE.Vector3(16.82, 0.85, 12.37);
+    const beforeShake = rig.projectWorldToViewportStable(playerPos, new THREE.Vector2());
+    const unshakenCameraProj = playerPos.clone().project(rig.camera);
+
+    rig.triggerShake(0.08, 0.08, 0.06, 0.11);
+    rig.update(0.03);
+    expect(rig.isShaking).toBe(true);
+
+    const shakenCameraProj = playerPos.clone().project(rig.camera);
+    expect(
+      Math.hypot(shakenCameraProj.x - unshakenCameraProj.x, shakenCameraProj.y - unshakenCameraProj.y),
+    ).toBeGreaterThan(1e-4);
+
+    const duringShake = rig.projectWorldToViewportStable(playerPos, new THREE.Vector2());
+    expect(duringShake.x).toBeCloseTo(beforeShake.x, 10);
+    expect(duringShake.y).toBeCloseTo(beforeShake.y, 10);
+
+    const reelingState = createFishingState();
+    reelingState.phase = 'reeling';
+    reelingState.hookedFishId = 'raindrop_koi';
+    reelingState.barHeight = 0.24;
+    reelingState.barPos = 0.35;
+    reelingState.fishPos = 0.44;
+    reelingState.progress = 0.56;
+    reelingState.perfectCatch = true;
+
+    const perfectHtml = renderToStaticMarkup(
+      createElement(FishingOverlay, {
+        locale: 'en',
+        fishing: reelingState,
+        playerScreenPos: { x: 0.5, y: 0.5 },
+        onDismissCatch: () => {},
+      }),
+    );
+    expect(perfectHtml).toContain('data-testid="fishing-perfect-badge"');
+    expect(perfectHtml).toMatch(/data-testid="fishing-fish-marker"[^>]*><svg[^>]*width="30"[^>]*height="30"/);
+
+    reelingState.perfectCatch = false;
+    const nonPerfectHtml = renderToStaticMarkup(
+      createElement(FishingOverlay, {
+        locale: 'en',
+        fishing: reelingState,
+        playerScreenPos: { x: 0.5, y: 0.5 },
+        onDismissCatch: () => {},
+      }),
+    );
+    expect(nonPerfectHtml).not.toContain('data-testid="fishing-perfect-badge"');
+
+    const fs = await import(/* @vite-ignore */ `${'node:'}fs`);
+    const css = (fs as { readFileSync: (path: URL, enc: 'utf8') => string }).readFileSync(
+      new URL('../index.css', import.meta.url),
+      'utf8',
+    );
+    const extractBlock = (selector: string): string => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    };
+
+    const ribbonBlock = extractBlock('.glimmer-fishing-perfect-ribbon');
+    expect(ribbonBlock).toMatch(/position:\s*absolute\s*;/);
+    expect(ribbonBlock).toMatch(/bottom:\s*calc\(100%\s*\+\s*8px\)\s*;/);
+
+    const waterTrackBlock = extractBlock('.glimmer-fishing-water-track');
+    const waterWidth = Number(waterTrackBlock.match(/width:\s*(\d+)px\s*;/)?.[1] ?? 0);
+    expect(waterWidth).toBeGreaterThanOrEqual(44);
+    const waterClampMin = Number(
+      waterTrackBlock.match(/height:\s*clamp\(\s*(\d+)px\s*,/)?.[1] ?? 0,
+    );
+    expect(waterClampMin).toBeGreaterThanOrEqual(220);
+
+    const progressTrackBlock = extractBlock('.glimmer-fishing-progress-track');
+    const progressWidth = Number(progressTrackBlock.match(/width:\s*(\d+)px\s*;/)?.[1] ?? 0);
+    expect(progressWidth).toBeGreaterThanOrEqual(16);
+
+    const markerBlock = extractBlock('.glimmer-fishing-fish-marker');
+    const markerWidth = Number(markerBlock.match(/width:\s*(\d+)px\s*;/)?.[1] ?? 0);
+    expect(markerWidth).toBeGreaterThanOrEqual(34);
   });
 });
