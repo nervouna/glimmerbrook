@@ -2520,6 +2520,15 @@ export class GameApp {
     return { x: tx, y: ty };
   }
 
+  private facePlayerTowardTile(tx: number, ty: number): void {
+    const dx = tx + 0.5 - this.playerX;
+    const dz = ty + 0.5 - this.playerZ;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.sceneManager.characterRig.snapFacingYaw(Math.atan2(dx, dz));
+      this.world.player.facing = this.sceneManager.characterRig.getFacingDirection();
+    }
+  }
+
   private selectHotbarSlot(slotIndex: number): void {
     if (this.isGameplayPaused()) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
@@ -3255,18 +3264,21 @@ export class GameApp {
     const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
 
     if (itemDef.id === 'rich_compost') {
+      this.facePlayerTowardTile(target.x, target.y);
       const res = applyRichCompost(this.world, target.x, target.y);
       this.applySimResult(res);
       return;
     }
 
     if (itemDef.category === 'seed') {
+      this.facePlayerTowardTile(target.x, target.y);
       const res = plantSeedOnTile(this.world, target.x, target.y);
       this.applySimResult(res);
       return;
     }
 
     if (itemDef.category === 'placeable') {
+      this.facePlayerTowardTile(target.x, target.y);
       const res = placeCraftableOnTile(this.world, target.x, target.y);
       if (res.changed) {
         this.sceneManager.foleySynth.playPlaceablePlace();
@@ -3322,6 +3334,7 @@ export class GameApp {
           zone.id !== 'farmhouse' &&
           isWithinToolReach(this.world.player, effectiveTarget.x, effectiveTarget.y)
         ) {
+          this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
           this.toolChargeState = {
             active: true,
             elapsed: 0,
@@ -3334,6 +3347,7 @@ export class GameApp {
         }
       }
 
+      this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
       const res = useToolOnFootprint(this.world, effectiveTarget.x, effectiveTarget.y, 0);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
@@ -3364,6 +3378,7 @@ export class GameApp {
           : charge.elapsed >= AOE_CHARGE_COPPER_SEC
             ? 1
             : 0;
+      this.facePlayerTowardTile(charge.targetX, charge.targetY);
       const res = useToolOnFootprint(this.world, charge.targetX, charge.targetY, chargeTier);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
@@ -3475,12 +3490,14 @@ export class GameApp {
     }
 
     if (target.kind === 'harvest') {
+      this.facePlayerTowardTile(target.x, target.y);
       const res = harvestCropOnTile(this.world, target.x, target.y);
       this.applySimResult(res);
       return;
     }
 
     if (target.kind === 'forage') {
+      this.facePlayerTowardTile(target.x, target.y);
       const res = pickupForageOnTile(this.world, target.x, target.y);
       this.applySimResult(res);
       return;
@@ -4713,6 +4730,7 @@ export class GameApp {
       if (hovered && hovered.inRange) {
         this.toolChargeState.targetX = hovered.x;
         this.toolChargeState.targetY = hovered.y;
+        this.facePlayerTowardTile(hovered.x, hovered.y);
       }
     } else if (gameplayPaused && this.toolChargeState?.active) {
       this.toolChargeState = null;
