@@ -52,7 +52,13 @@ vec3 computeWindDisplacement(vec3 localPos) {
 }
 `;
 
-const PIXEL_TOON_VERTEX = /* glsl */ `
+export interface PixelToonVertexShaderPatch {
+  readonly extraDecls?: string;
+  readonly extraBody?: string;
+}
+
+export function buildPixelToonVertexShader(patch: PixelToonVertexShaderPatch = {}): string {
+  return /* glsl */ `
 ${WIND_VERTEX_GLSL}
 
 uniform mat4 uShadowMatrix;
@@ -63,6 +69,7 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 varying vec4 vShadowCoord;
 varying vec4 vColor;
+${patch.extraDecls ?? ''}
 
 void main() {
   vec3 localPos = position + computeWindDisplacement(position);
@@ -80,6 +87,7 @@ void main() {
 
   vWorldPos = worldPosition.xyz;
   vUv = uv;
+${patch.extraBody ?? ''}
 
   vColor = vec4(1.0);
   #if defined(USE_COLOR_ALPHA)
@@ -97,8 +105,33 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }
 `;
+}
 
-const PIXEL_TOON_FRAGMENT = /* glsl */ `
+export const SAMPLE_PIXEL_SHARP_GLSL = /* glsl */ `
+vec4 samplePixelSharp(sampler2D tex, vec2 uv, vec2 texSize) {
+  vec2 p = uv * texSize;
+  vec2 seam = floor(p + 0.5);
+  vec2 fw = max(fwidth(p), vec2(1e-4));
+  vec2 dudv = clamp((p - seam) / fw, -0.5, 0.5);
+  vec2 snappedUv = (seam + dudv) / texSize;
+  return texture2D(tex, snappedUv);
+}
+`;
+
+export const DEFAULT_PIXEL_TOON_ALBEDO_GLSL = /* glsl */ `
+  vec4 sampledTex = samplePixelSharp(uMap, vUv, uTexSize);
+  vec4 texel = mix(vec4(1.0), sampledTex, step(0.5, uHasMap));
+  vec4 albedo = vec4(uBaseColor, 1.0) * texel * vColor;
+`;
+
+export interface PixelToonFragmentShaderPatch {
+  readonly extraDecls?: string;
+  readonly extraHelpers?: string;
+  readonly resolveAlbedoGlsl?: string;
+}
+
+export function buildPixelToonFragmentShader(patch: PixelToonFragmentShaderPatch = {}): string {
+  return /* glsl */ `
 ${BAYER_4X4_GLSL}
 
 uniform sampler2D uMap;
@@ -144,15 +177,11 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 varying vec4 vShadowCoord;
 varying vec4 vColor;
+${patch.extraDecls ?? ''}
 
-vec4 samplePixelSharp(sampler2D tex, vec2 uv, vec2 texSize) {
-  vec2 p = uv * texSize;
-  vec2 seam = floor(p + 0.5);
-  vec2 fw = max(fwidth(p), vec2(1e-4));
-  vec2 dudv = clamp((p - seam) / fw, -0.5, 0.5);
-  vec2 snappedUv = (seam + dudv) / texSize;
-  return texture2D(tex, snappedUv);
-}
+${SAMPLE_PIXEL_SHARP_GLSL}
+
+${patch.extraHelpers ?? ''}
 
 float sampleDirectionalShadow(vec4 shadowCoord, float ndotl) {
   if (uHasShadowMap < 0.5) {
@@ -198,9 +227,7 @@ void main() {
     }
   }
 
-  vec4 sampledTex = samplePixelSharp(uMap, vUv, uTexSize);
-  vec4 texel = mix(vec4(1.0), sampledTex, step(0.5, uHasMap));
-  vec4 albedo = vec4(uBaseColor, 1.0) * texel * vColor;
+${patch.resolveAlbedoGlsl ?? DEFAULT_PIXEL_TOON_ALBEDO_GLSL}
   if (albedo.a < uAlphaTest) {
     discard;
   }
@@ -250,6 +277,10 @@ void main() {
   gl_FragColor = vec4(finalRgb, albedo.a);
 }
 `;
+}
+
+const PIXEL_TOON_VERTEX = buildPixelToonVertexShader();
+const PIXEL_TOON_FRAGMENT = buildPixelToonFragmentShader();
 
 export interface PixelToonMaterialOptions {
   sharedUniforms?: SharedLightingUniforms;

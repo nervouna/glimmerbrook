@@ -21,6 +21,7 @@ import {
   computeAtlasUVRect,
 } from './PixelTextures';
 import { PixelToonMaterial } from './PixelToonMaterial';
+import { createZoneTerrainSplatMaterial } from './TerrainSplatMaterial';
 import type { WaterRenderer } from './WaterRenderer';
 import {
   LAYER_EMISSIVE,
@@ -47,6 +48,7 @@ export class GeometryBuilder {
   private readonly uvs: number[] = [];
   private readonly colors: number[] = [];
   private readonly windWeights: number[] = [];
+  private readonly terrainModes: number[] = [];
   private readonly indices: number[] = [];
   private readonly tmpColor = new THREE.Color();
 
@@ -57,6 +59,7 @@ export class GeometryBuilder {
     v: number,
     colorHex: string | number = 0xffffff,
     windWeight = 0,
+    terrainMode = 0,
   ): number {
     const index = this.positions.length / 3;
     this.positions.push(p.x, p.y, p.z);
@@ -65,6 +68,7 @@ export class GeometryBuilder {
     this.tmpColor.set(colorHex);
     this.colors.push(this.tmpColor.r, this.tmpColor.g, this.tmpColor.b);
     this.windWeights.push(windWeight);
+    this.terrainModes.push(terrainMode);
     return index;
   }
 
@@ -87,6 +91,7 @@ export class GeometryBuilder {
     w1 = 0,
     w2 = 0,
     w3 = 0,
+    terrainMode = 0,
   ): void {
     const e1x = p1.x - p0.x;
     const e1y = p1.y - p0.y;
@@ -100,10 +105,10 @@ export class GeometryBuilder {
     const cz = e1x * e2y - e1y * e2x;
     const dot = cx * normal.x + cy * normal.y + cz * normal.z;
 
-    const i0 = this.addVertex(p0, normal, u0, v0, colorHex, w0);
-    const i1 = this.addVertex(p1, normal, u1, v0, colorHex, w1);
-    const i2 = this.addVertex(p2, normal, u1, v1, colorHex, w2);
-    const i3 = this.addVertex(p3, normal, u0, v1, colorHex, w3);
+    const i0 = this.addVertex(p0, normal, u0, v0, colorHex, w0, terrainMode);
+    const i1 = this.addVertex(p1, normal, u1, v0, colorHex, w1, terrainMode);
+    const i2 = this.addVertex(p2, normal, u1, v1, colorHex, w2, terrainMode);
+    const i3 = this.addVertex(p3, normal, u0, v1, colorHex, w3, terrainMode);
 
     if (dot >= 0) {
       this.indices.push(i0, i1, i2, i0, i2, i3);
@@ -126,6 +131,7 @@ export class GeometryBuilder {
     c1: number,
     c2: number,
     c3: number,
+    terrainMode = 0,
   ): void {
     const e1x = p1.x - p0.x;
     const e1y = p1.y - p0.y;
@@ -139,10 +145,10 @@ export class GeometryBuilder {
     const cz = e1x * e2y - e1y * e2x;
     const dot = cx * normal.x + cy * normal.y + cz * normal.z;
 
-    const i0 = this.addVertex(p0, normal, u0, v0, c0, 0);
-    const i1 = this.addVertex(p1, normal, u1, v0, c1, 0);
-    const i2 = this.addVertex(p2, normal, u1, v1, c2, 0);
-    const i3 = this.addVertex(p3, normal, u0, v1, c3, 0);
+    const i0 = this.addVertex(p0, normal, u0, v0, c0, 0, terrainMode);
+    const i1 = this.addVertex(p1, normal, u1, v0, c1, 0, terrainMode);
+    const i2 = this.addVertex(p2, normal, u1, v1, c2, 0, terrainMode);
+    const i3 = this.addVertex(p3, normal, u0, v1, c3, 0, terrainMode);
 
     if (dot >= 0) {
       this.indices.push(i0, i1, i2, i0, i2, i3);
@@ -579,6 +585,7 @@ export class GeometryBuilder {
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     geom.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     geom.setAttribute('aWindWeight', new THREE.Float32BufferAttribute(this.windWeights, 1));
+    geom.setAttribute('aTerrainMode', new THREE.Float32BufferAttribute(this.terrainModes, 1));
     geom.setIndex(this.indices);
     geom.computeBoundingSphere();
     return geom;
@@ -1763,6 +1770,8 @@ export function buildMergedZoneTerrainGeometry(
             emitted[(ty + 1 - minGridY) * gridW + (tx - minGridX)] = 1;
             emitted[(ty + 1 - minGridY) * gridW + (tx + 1 - minGridX)] = 1;
 
+            const flatMode =
+              cell.ground === 'grass' || cell.ground === 'dirt' || cell.ground === 'stone' ? 1 : 0;
             const uv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, groundSlotFor(cell.ground), 0, 0, 32, 32);
             terrainBuilder.addQuad(
               v3(tx, y00, ty),
@@ -1774,6 +1783,12 @@ export function buildMergedZoneTerrainGeometry(
               uv.v0,
               uv.u1,
               uv.v1,
+              0xffffff,
+              0,
+              0,
+              0,
+              0,
+              flatMode,
             );
 
             emitWallSegment(tx, ty, cell, y00, 0, -1, v3(tx + 1, y00, ty), v3(tx, y00, ty), v3(0, 0, -1));
@@ -1800,6 +1815,8 @@ export function buildMergedZoneTerrainGeometry(
         16,
       );
       const tileTint = cell.ground === 'water' && cell.elevation > 0 ? lerpRgbHex(0.75) : 0xffffff;
+      const flatMode =
+        cell.ground === 'grass' || cell.ground === 'dirt' || cell.ground === 'stone' ? 1 : 0;
       terrainBuilder.addQuad(
         v3(tx, yTop, ty),
         v3(tx + 1, yTop, ty),
@@ -1811,6 +1828,11 @@ export function buildMergedZoneTerrainGeometry(
         uv.u1,
         uv.v1,
         tileTint,
+        0,
+        0,
+        0,
+        0,
+        flatMode,
       );
 
       emitWallSegment(tx, ty, cell, yTop, 0, -1, v3(tx + 1, yTop, ty), v3(tx, yTop, ty), v3(0, 0, -1));
@@ -1840,9 +1862,13 @@ export function buildHomesteadScene(
   const minGridY = -VALLEY_SKIRT_MARGIN;
   const maxGridY = zone.height + VALLEY_SKIRT_MARGIN;
 
+  const getTerrainCell = (tx: number, ty: number) => getTerrainOrSkirtCell(zone, tx, ty);
+  const isTerrainChannel = (_tx: number, _ty: number, cell: ZoneTerrainCell) =>
+    cell.ground === 'water' || cell.ground === 'bridge';
+
   const terrainGeom = buildMergedZoneTerrainGeometry(zone, {
-    getCell: (tx, ty) => getTerrainOrSkirtCell(zone, tx, ty),
-    isChannel: (_tx, _ty, cell) => cell.ground === 'water' || cell.ground === 'bridge',
+    getCell: getTerrainCell,
+    isChannel: isTerrainChannel,
     getSurfaceY: (tx, ty) => cellSurfaceY(zone, tx, ty),
     sampleBasinY: (wx, wz) => (wz <= 25 ? samplePondBasinY(zone, wx, wz) : sampleCreekBasinY(wx, wz)),
     getWallSlot: (tile, neighbor) =>
@@ -1853,9 +1879,16 @@ export function buildHomesteadScene(
           : TERRAIN_SLOTS.cliff,
   });
   geometries.push(terrainGeom);
-  const terrainMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
-    outlineObjectId: 1,
-    receiveShadow: true,
+  const terrainMat = createZoneTerrainSplatMaterial({
+    zone,
+    minGridX,
+    maxGridX,
+    minGridY,
+    maxGridY,
+    getCell: getTerrainCell,
+    isChannel: isTerrainChannel,
+    sharedUniforms,
+    terrainAtlas: bundle.terrainAtlas,
   });
   materials.push(terrainMat);
   const terrainMesh = new THREE.Mesh(terrainGeom, terrainMat);
