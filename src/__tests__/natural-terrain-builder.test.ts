@@ -548,4 +548,279 @@ describe('NaturalTerrainBuilder sculpted shorelines, cliffs & expanded water', (
     lighting.dispose();
     textures.dispose();
   });
+
+  it('seals stair cheeks with vertical masonry plugs and keeps tier-1 field continuous across flank cheeks at all ZONE_STAIR_RUNS', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+
+    const homestead = world.zones.homestead;
+    const quarry = ensureZone(world, 'quarry');
+    const scenes = [
+      ['homestead', homestead, buildHomesteadScene(homestead, spring, lighting.sharedUniforms, water)],
+      ['quarry', quarry, buildQuarryScene(quarry, spring, lighting.sharedUniforms, water)],
+    ] as const;
+
+    for (const [label, zone, built] of scenes) {
+      const field = createNaturalTerrainField(zone, {
+        getCell: (tx, ty) => getTile(zone, tx, ty) ?? { ground: 'grass', elevation: 0 },
+        isChannel: (_tx, _ty, cell) => cell.ground === 'water' || cell.ground === 'bridge',
+        getSurfaceY: (_tx, _ty, cell) =>
+          cell.ground === 'wood' && cell.elevation === 0 ? PORCH_HEIGHT : cell.elevation * ELEVATION_HEIGHT,
+        sampleBasinY: () => BASIN_SHALLOW_Y,
+        pins: createZoneStructuralPins(zone),
+      });
+
+      let terrainMesh: THREE.Mesh | null = null;
+      built.group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
+          terrainMesh = obj;
+        }
+      });
+      expect(terrainMesh, `${label} terrain mesh missing`).not.toBeNull();
+
+      const geom = terrainMesh!.geometry;
+      const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+      const norm = geom.getAttribute('normal') as THREE.BufferAttribute;
+      const uv = geom.getAttribute('uv') as THREE.BufferAttribute;
+      const mode = geom.getAttribute('aTerrainMode') as THREE.BufferAttribute;
+      const index = geom.getIndex()!;
+
+      for (const run of ZONE_STAIR_RUNS.filter((s) => s.zoneId === zone.id)) {
+        for (const x of [run.xMin - 0.05, run.xMin, run.xMax + 1, run.xMax + 1.05]) {
+          expect(
+            field.sampleTierField(1, x, run.stairY),
+            `${label} stair cheek (${x}, ${run.stairY}) pulled back below 0.5`,
+          ).toBeGreaterThanOrEqual(0.5);
+        }
+        if (!(label === 'quarry' && run.xMin === 17)) {
+          expect(field.sampleTierField(1, run.xMin - 0.1, run.stairY)).toBeGreaterThanOrEqual(0.5);
+        }
+        expect(field.sampleTierField(1, run.xMax + 1.1, run.stairY)).toBeGreaterThanOrEqual(0.5);
+
+        for (const cheekX of [run.xMin, run.xMax + 1]) {
+          let hasOutwardSeal = false;
+          let hasInwardSeal = false;
+          for (let t = 0; t < index.count; t += 3) {
+            const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+            if (tri.some((vi) => mode.getX(vi) !== 0)) continue;
+            if (
+              !tri.some(
+                (vi) =>
+                  isUvInAtlasSlot(uv.getX(vi), uv.getY(vi), TERRAIN_SLOTS.stone) ||
+                  isUvInAtlasSlot(uv.getX(vi), uv.getY(vi), TERRAIN_SLOTS.cliff),
+              )
+            ) {
+              continue;
+            }
+            const xs = tri.map((vi) => pos.getX(vi));
+            const ys = tri.map((vi) => pos.getY(vi));
+            const zs = tri.map((vi) => pos.getZ(vi));
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+            if (maxX < cheekX - 0.03 || minX > cheekX + 0.03) continue;
+            if (Math.max(...xs) - Math.min(...xs) > 0.02) continue;
+
+            const minZ = Math.min(...zs);
+            const maxZ = Math.max(...zs);
+            const minY = Math.min(...ys);
+            const maxY = Math.max(...ys);
+            if (minZ > run.stairY - 0.25 || maxZ < run.stairY + 0.04) continue;
+            if (minY > -0.06 || maxY < ELEVATION_HEIGHT - 0.02) continue;
+
+            const nx = norm.getX(tri[0]!);
+            if (nx < -0.9) hasInwardSeal = true;
+            if (nx > 0.9) hasOutwardSeal = true;
+          }
+          expect(hasOutwardSeal, `${label} missing +x seal wall at cheek x=${cheekX}`).toBe(true);
+          expect(hasInwardSeal, `${label} missing -x seal wall at cheek x=${cheekX}`).toBe(true);
+        }
+      }
+
+      built.dispose();
+    }
+
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('keeps Quarry tier-2 waterfall cliff corners continuous without split wall endpoints and seals the waterfall spout', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+
+    const quarry = ensureZone(world, 'quarry');
+    const built = buildQuarryScene(quarry, spring, lighting.sharedUniforms, water);
+
+    let terrainMesh: THREE.Mesh | null = null;
+    built.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material === built.terrainMaterial) {
+        terrainMesh = obj;
+      }
+    });
+    expect(terrainMesh).not.toBeNull();
+
+    const geom = terrainMesh!.geometry;
+    const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+    const norm = geom.getAttribute('normal') as THREE.BufferAttribute;
+    const uv = geom.getAttribute('uv') as THREE.BufferAttribute;
+    const mode = geom.getAttribute('aTerrainMode') as THREE.BufferAttribute;
+    const index = geom.getIndex()!;
+
+    const tier2TopY = 2 * ELEVATION_HEIGHT;
+    const midByTopKey = new Map<string, Array<{ x: number; y: number; z: number }>>();
+    const baseByMidKey = new Map<string, Array<{ x: number; y: number; z: number }>>();
+
+    let maxTroughZ = -Infinity;
+    let hasCliffSpoutBacking = false;
+    let westWallLowY = Infinity;
+    let eastWallLowY = Infinity;
+    let hasTier1CornerCapInShoreTile = false;
+
+    for (let t = 0; t < index.count; t += 3) {
+      const i0 = index.getX(t);
+      const i1 = index.getX(t + 1);
+      const i2 = index.getX(t + 2);
+      const tri = [i0, i1, i2];
+      const u0 = uv.getX(i0);
+      const v0 = uv.getY(i0);
+
+      const xs = tri.map((vi) => pos.getX(vi));
+      const ys = tri.map((vi) => pos.getY(vi));
+      const zs = tri.map((vi) => pos.getZ(vi));
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const minZ = Math.min(...zs);
+      const maxZ = Math.max(...zs);
+
+      if (
+        mode.getX(i0) === 1 &&
+        minX >= 21.99 &&
+        maxX <= 22.51 &&
+        minZ >= 6.99 &&
+        maxZ <= 7.55 &&
+        Math.abs(minY - ELEVATION_HEIGHT) < 0.02 &&
+        Math.abs(maxY - ELEVATION_HEIGHT) < 0.02
+      ) {
+        hasTier1CornerCapInShoreTile = true;
+      }
+
+      if (
+        mode.getX(i0) === 0 &&
+        isUvInAtlasSlot(u0, v0, TERRAIN_SLOTS.basin) &&
+        norm.getY(i0) > 0.9 &&
+        minX >= 22.99 &&
+        maxX <= 25.01 &&
+        minZ >= 5.99 &&
+        maxZ <= 7.01 &&
+        Math.abs(minY - (tier2TopY - 0.56)) < 0.03
+      ) {
+        maxTroughZ = Math.max(maxTroughZ, maxZ);
+      }
+
+      if (
+        mode.getX(i0) === 0 &&
+        isUvInAtlasSlot(u0, v0, TERRAIN_SLOTS.cliff) &&
+        Math.abs(norm.getZ(i0)) > 0.9 &&
+        minX <= 22.9 &&
+        maxX >= 25.1 &&
+        minZ >= 6.96 &&
+        maxZ <= 7.0 &&
+        maxY >= 0.95 &&
+        minY <= -0.44
+      ) {
+        hasCliffSpoutBacking = true;
+      }
+
+      if (
+        mode.getX(i0) === 0 &&
+        Math.abs(norm.getX(i0)) > 0.9 &&
+        minZ >= 5.99 &&
+        maxZ <= 7.01 &&
+        maxY >= 1.45
+      ) {
+        if (Math.abs(minX - 23) < 0.01 && Math.abs(maxX - 23) < 0.01) {
+          westWallLowY = Math.min(westWallLowY, minY);
+        }
+        if (Math.abs(minX - 25) < 0.01 && Math.abs(maxX - 25) < 0.01) {
+          eastWallLowY = Math.min(eastWallLowY, minY);
+        }
+      }
+
+      if (
+        t + 5 < index.count &&
+        mode.getX(i0) === 0 &&
+        isUvInAtlasSlot(u0, v0, TERRAIN_SLOTS.cliff) &&
+        norm.getY(i0) < 0.85 &&
+        minX >= 20.5 &&
+        maxX <= 27.5 &&
+        minZ >= 4.5 &&
+        maxZ <= 8.0
+      ) {
+        const tri0 = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+        const tri1 = [index.getX(t + 3), index.getX(t + 4), index.getX(t + 5)];
+        const shared = tri0.filter((v) => tri1.includes(v));
+        if (shared.length === 2) {
+          const iTopA = tri0[0]!;
+          const iTopB = tri0.find((v) => !shared.includes(v))!;
+          const iBotB = shared.find((v) => v !== iTopA)!;
+          const iBotA = tri1.find((v) => !shared.includes(v))!;
+          for (const [topIdx, botIdx] of [
+            [iTopA, iBotA],
+            [iTopB, iBotB],
+          ] as const) {
+            const ax = pos.getX(topIdx);
+            const ay = pos.getY(topIdx);
+            const az = pos.getZ(topIdx);
+            const bx = pos.getX(botIdx);
+            const by = pos.getY(botIdx);
+            const bz = pos.getZ(botIdx);
+            if (Math.abs(ay - tier2TopY) < 0.02 && by < tier2TopY - 0.1) {
+              const key = `${Math.round(ax * 2048)},${Math.round(az * 2048)}`;
+              const list = midByTopKey.get(key) ?? [];
+              list.push({ x: bx, y: by, z: bz });
+              midByTopKey.set(key, list);
+            } else if (ay > 0.2 && ay < tier2TopY - 0.1 && by < ay - 0.2) {
+              const key = `${Math.round(ax * 2048)},${Math.round(ay * 2048)},${Math.round(az * 2048)}`;
+              const list = baseByMidKey.get(key) ?? [];
+              list.push({ x: bx, y: by, z: bz });
+              baseByMidKey.set(key, list);
+            }
+          }
+        }
+      }
+    }
+
+    expect(midByTopKey.size).toBeGreaterThan(4);
+    for (const [key, mids] of midByTopKey) {
+      const ref = mids[0]!;
+      for (const m of mids) {
+        expect(Math.hypot(m.x - ref.x, m.y - ref.y, m.z - ref.z), `split mid vertex at ${key}`).toBeLessThan(1e-4);
+      }
+    }
+    for (const [key, bases] of baseByMidKey) {
+      const ref = bases[0]!;
+      for (const b of bases) {
+        expect(Math.hypot(b.x - ref.x, b.y - ref.y, b.z - ref.z), `split base vertex at ${key}`).toBeLessThan(1e-4);
+      }
+    }
+
+    expect(maxTroughZ, 'elevated water trough floor should sit flush at z=7.0').toBeGreaterThanOrEqual(6.999);
+    expect(hasCliffSpoutBacking, 'missing solid cliff backing wall behind waterfall spout').toBe(true);
+    expect(westWallLowY, 'elevated channel west wall (x=23) should extend down to -0.10').toBeLessThanOrEqual(-0.09);
+    expect(eastWallLowY, 'elevated channel east wall (x=25) should extend down to -0.10').toBeLessThanOrEqual(-0.09);
+    expect(hasTier1CornerCapInShoreTile, 'missing tier-1 corner cap in shoreline tile (22, 7)').toBe(true);
+
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
 });

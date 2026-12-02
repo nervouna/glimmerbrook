@@ -77,6 +77,7 @@ export interface NaturalTerrainField {
   sampleShorelineY(wx: number, wz: number): number;
   sampleShorelineNormal(wx: number, wz: number): Vec3Tuple;
   sampleTierField(tier: 1 | 2 | 3, wx: number, wz: number): number;
+  sampleTierFields(wx: number, wz: number): [number, number, number];
   sampleTerrainY(wx: number, wz: number): number;
   seatShorelineSpot(
     x: number,
@@ -201,6 +202,20 @@ export function createNaturalTerrainField(
   const stairRuns = ZONE_STAIR_RUNS.filter((r) => r.zoneId === zone.id);
   const shorePins = pins.filter((p) => p.kind === 'shore_flat');
   const spoutPins = pins.filter((p) => p.kind === 'waterfall_spout');
+  const stairLandingPins = pins.filter((p) => p.kind === 'stair_landing');
+
+  const computeStairBiasDamp = (wx: number, wz: number): number => {
+    let damp = 1;
+    for (const pin of stairLandingPins) {
+      const dist = rectDistance(wx, wz, pin);
+      if (dist <= 0) return 0;
+      const margin = Math.max(pin.margin ?? 0.65, 1.0);
+      if (dist < margin) {
+        damp = Math.min(damp, smoothstep(0.5, margin, dist));
+      }
+    }
+    return damp;
+  };
 
   const computeGeneralPinDamp = (wx: number, wz: number): number => {
     let damp = 1;
@@ -366,7 +381,7 @@ export function createNaturalTerrainField(
       }
     }
 
-    const bias = 0.025;
+    const bias = 0.025 * computeStairBiasDamp(wx, wz);
     let f1 = clamp01((wTotal > 1e-6 ? w1 / wTotal : 0) - bias);
     let f2 = clamp01((wTotal > 1e-6 ? w2 / wTotal : 0) - bias);
     let f3 = clamp01((wTotal > 1e-6 ? w3 / wTotal : 0) - bias);
@@ -377,8 +392,14 @@ export function createNaturalTerrainField(
     f3 = Math.min(f3, Math.max(0, f2 - shelfInset));
 
     for (const run of stairRuns) {
-      if (wx >= run.xMin && wx <= run.xMax + 1 && wz >= run.landingY && wz <= run.stairY) {
-        f1 = Math.max(f1, 0.62);
+      if (wz >= run.landingY && wz <= run.stairY) {
+        if (wx >= run.xMin && wx <= run.xMax + 1) {
+          f1 = Math.max(f1, 0.62);
+        } else if (wx >= run.xMin - 0.15 && wx <= run.xMax + 1.15) {
+          const flankDist = wx < run.xMin ? run.xMin - wx : wx - (run.xMax + 1);
+          const flankWeight = 1 - smoothstep(0, 0.15, flankDist);
+          f1 = f1 + Math.max(0, 0.62 - f1) * flankWeight;
+        }
       }
     }
 
@@ -453,6 +474,7 @@ export function createNaturalTerrainField(
     sampleShorelineY,
     sampleShorelineNormal,
     sampleTierField,
+    sampleTierFields,
     sampleTerrainY,
     seatShorelineSpot,
   };
@@ -474,7 +496,21 @@ interface ContourSegment {
   readonly insideGround: TileGround;
   readonly insideElevWater: boolean;
   readonly insideTopY: number;
-  readonly dropToZero: boolean;
+}
+
+function pointInPolys(x: number, z: number, polys: ReadonlyArray<ReadonlyArray<Pt2>>): boolean {
+  for (const poly of polys) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+      const pi = poly[i]!;
+      const pj = poly[j]!;
+      if ((pi.z > z) !== (pj.z > z) && x < ((pj.x - pi.x) * (z - pi.z)) / (pj.z - pi.z) + pi.x) {
+        inside = !inside;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
 }
 
 function quantKey(p: Pt2): string {
@@ -831,10 +867,13 @@ export function buildNaturalZoneTerrainGeometry(
     }
   }
 
-  const stairCheeks: Array<{ x: number; z: number }> = [];
+  const stairCheeks: Array<{ x: number; zMin: number; zMax: number }> = [];
   for (const run of ZONE_STAIR_RUNS) {
     if (run.zoneId !== zone.id) continue;
-    stairCheeks.push({ x: run.xMin, z: run.stairY }, { x: run.xMax + 1, z: run.stairY });
+    stairCheeks.push(
+      { x: run.xMin, zMin: run.stairY - 0.15, zMax: run.stairY + 0.15 },
+      { x: run.xMax + 1, zMin: run.stairY - 0.15, zMax: run.stairY + 0.15 },
+    );
   }
   const spoutPins = pins.filter((p) => p.kind === 'waterfall_spout');
 
@@ -852,7 +891,8 @@ export function buildNaturalZoneTerrainGeometry(
   const getStairCheekDamp = (px: number, pz: number): number => {
     let damp = 1;
     for (const c of stairCheeks) {
-      const d = Math.hypot(px - c.x, pz - c.z);
+      const dz = Math.max(c.zMin - pz, 0, pz - c.zMax);
+      const d = Math.hypot(px - c.x, dz);
       if (d < 0.45) {
         damp = Math.min(damp, smoothstep(0, 0.45, d));
       }
@@ -926,14 +966,16 @@ export function buildNaturalZoneTerrainGeometry(
     p0: Vec3Tuple,
     p1: Vec3Tuple,
     normal: Vec3Tuple,
+    floorYOverride?: number,
   ) => {
     const nx = tx + dx;
     const ny = ty + dy;
     const neighbor = options.getCell(nx, ny);
     if (!neighbor) return;
-    const nY = options.getSurfaceY(nx, ny, neighbor);
-    if (yTop > nY + 0.01) {
-      const drop = yTop - nY;
+    const neighborY = options.getSurfaceY(nx, ny, neighbor);
+    const targetLowY = floorYOverride !== undefined ? Math.min(neighborY, floorYOverride) : neighborY;
+    if (yTop > neighborY + 0.01) {
+      const drop = yTop - targetLowY;
       const wallSlot = options.getWallSlot
         ? options.getWallSlot(cell, neighbor, nx, ny)
         : cell.ground === 'wood' && cell.elevation === 0
@@ -950,8 +992,8 @@ export function buildNaturalZoneTerrainGeometry(
       terrainBuilder.addQuad(
         p0,
         p1,
-        v3(p1.x, nY, p1.z),
-        v3(p0.x, nY, p0.z),
+        v3(p1.x, targetLowY, p1.z),
+        v3(p0.x, targetLowY, p0.z),
         normal,
         wallUv.u0,
         wallUv.v0,
@@ -967,11 +1009,7 @@ export function buildNaturalZoneTerrainGeometry(
     const key = `${Math.round(vx * 4)},${Math.round(vz * 4)}`;
     let cached = tierCache.get(key);
     if (!cached) {
-      cached = [
-        field.sampleTierField(1, vx, vz),
-        field.sampleTierField(2, vx, vz),
-        field.sampleTierField(3, vx, vz),
-      ];
+      cached = field.sampleTierFields(vx, vz);
       tierCache.set(key, cached);
     }
     return cached;
@@ -1079,7 +1117,7 @@ export function buildNaturalZoneTerrainGeometry(
         const yTop = options.getSurfaceY(tx, ty, cell);
         const nS = options.getCell(tx, ty + 1);
         const isSpoutLip = Boolean(nS && nS.elevation === 0 && getSpoutDamp(tx + 0.5, ty + 1) < 0.5);
-        const zEnd = isSpoutLip ? ty + 0.97 : ty + 1;
+        const zEnd = ty + 1;
         const uv = computeAtlasUVRect(
           TERRAIN_ATLAS_SPEC,
           TERRAIN_SLOTS.basin,
@@ -1105,32 +1143,66 @@ export function buildNaturalZoneTerrainGeometry(
           terrainBuilder.addQuad(
             v3(tx, yTop, zEnd),
             v3(tx + 1, yTop, zEnd),
-            v3(tx + 1, 0, zEnd),
-            v3(tx, 0, zEnd),
+            v3(tx + 1, -0.45, zEnd),
+            v3(tx, -0.45, zEnd),
             v3(0, 0, 1),
             dropUv.u0,
             dropUv.v0,
             dropUv.u1,
             dropUv.v1,
           );
-          const lipGrassUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.grass, 0, 0, 16, 4);
-          terrainBuilder.addQuad(
-            v3(tx, 0, zEnd),
-            v3(tx + 1, 0, zEnd),
-            v3(tx + 1, 0, ty + 1),
-            v3(tx, 0, ty + 1),
-            v3(0, 1, 0),
-            lipGrassUv.u0,
-            lipGrassUv.v0,
-            lipGrassUv.u1,
-            lipGrassUv.v1,
-            0xffffff,
-            0,
-            0,
-            0,
-            0,
-            1,
+          const westCell = options.getCell(tx - 1, ty);
+          const westIsSpoutLip = Boolean(
+            westCell &&
+              westCell.ground === 'water' &&
+              westCell.elevation > 0 &&
+              getSpoutDamp(tx - 0.5, ty + 1) < 0.5,
           );
+          if (!westIsSpoutLip) {
+            let endTx = tx;
+            while (endTx + 1 < maxGridX) {
+              const nextCell = options.getCell(endTx + 1, ty);
+              const nextSouth = options.getCell(endTx + 1, ty + 1);
+              if (
+                nextCell &&
+                nextCell.ground === 'water' &&
+                nextCell.elevation > 0 &&
+                nextSouth &&
+                nextSouth.elevation === 0 &&
+                getSpoutDamp(endTx + 1.5, ty + 1) < 0.5
+              ) {
+                endTx += 1;
+              } else {
+                break;
+              }
+            }
+            const backX0 = tx - 0.15;
+            const backX1 = endTx + 1.15;
+            const backZ = ty + 1 - 0.02;
+            const backUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.cliff, 0, 4, 16, 22);
+            terrainBuilder.addQuad(
+              v3(backX0, 0.96, backZ),
+              v3(backX1, 0.96, backZ),
+              v3(backX1, -0.45, backZ),
+              v3(backX0, -0.45, backZ),
+              v3(0, 0, 1),
+              backUv.u0,
+              backUv.v0,
+              backUv.u1,
+              backUv.v1,
+            );
+            terrainBuilder.addQuad(
+              v3(backX1, 0.96, backZ - 0.005),
+              v3(backX0, 0.96, backZ - 0.005),
+              v3(backX0, -0.45, backZ - 0.005),
+              v3(backX1, -0.45, backZ - 0.005),
+              v3(0, 0, -1),
+              backUv.u0,
+              backUv.v0,
+              backUv.u1,
+              backUv.v1,
+            );
+          }
         }
         emitOuterSkirtWalls(tx, ty, yTop);
         emitted[idx] = 1;
@@ -1515,10 +1587,13 @@ export function buildNaturalZoneTerrainGeometry(
         }
         emitOuterSkirtWalls(tx, ty, getCachedShoreY(tx + 0.5, ty + 0.5));
         emitted[idx] = 1;
-        continue;
+        if (!isCliffBoundaryFlag[idx]) {
+          continue;
+        }
       }
 
       if (isCliffBoundaryFlag[idx]) {
+        const isShoreTile = isShorelineFlag[idx] === 1;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
         const distOut = Math.hypot(dxOut, dzOut);
@@ -1546,27 +1621,29 @@ export function buildNaturalZoneTerrainGeometry(
         }
 
         if (uniformTier >= 0) {
-          const g = pickGroundAt(tx + 0.5, ty + 0.5);
-          const uv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, groundSlotFor(g), 0, 0, 16, 16);
-          const mode = g === 'grass' || g === 'dirt' || g === 'stone' ? 1 : 0;
-          const uY = uniformTier * ELEVATION_HEIGHT;
-          terrainBuilder.addQuad(
-            v3(tx, uY, ty),
-            v3(tx + 1, uY, ty),
-            v3(tx + 1, uY, ty + 1),
-            v3(tx, uY, ty + 1),
-            v3(0, 1, 0),
-            uv.u0,
-            uv.v0,
-            uv.u1,
-            uv.v1,
-            0xffffff,
-            0,
-            0,
-            0,
-            0,
-            mode,
-          );
+          if (!isShoreTile) {
+            const g = pickGroundAt(tx + 0.5, ty + 0.5);
+            const uv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, groundSlotFor(g), 0, 0, 16, 16);
+            const mode = g === 'grass' || g === 'dirt' || g === 'stone' ? 1 : 0;
+            const uY = uniformTier * ELEVATION_HEIGHT;
+            terrainBuilder.addQuad(
+              v3(tx, uY, ty),
+              v3(tx + 1, uY, ty),
+              v3(tx + 1, uY, ty + 1),
+              v3(tx, uY, ty + 1),
+              v3(0, 1, 0),
+              uv.u0,
+              uv.v0,
+              uv.u1,
+              uv.v1,
+              0xffffff,
+              0,
+              0,
+              0,
+              0,
+              mode,
+            );
+          }
         } else {
           for (let sz = 0; sz < subCount; sz += 1) {
             for (let sx = 0; sx < subCount; sx += 1) {
@@ -1591,7 +1668,7 @@ export function buildNaturalZoneTerrainGeometry(
               );
 
               if (!m2.fullyCovered) {
-                if (m1.outsidePolys.length > 0) {
+                if (!isShoreTile && m1.outsidePolys.length > 0) {
                   for (const poly of m1.outsidePolys) {
                     emitConvexFan(terrainBuilder, poly, 0, pickGroundAt((x0 + x1) * 0.5, (z0 + z1) * 0.5));
                   }
@@ -1624,7 +1701,11 @@ export function buildNaturalZoneTerrainGeometry(
                 );
               }
 
-              const pushSegments = (tier: 1 | 2 | 3, segs: ReadonlyArray<{ a: Pt2; b: Pt2 }>) => {
+              const pushSegments = (
+                tier: 1 | 2 | 3,
+                segs: ReadonlyArray<{ a: Pt2; b: Pt2 }>,
+                nextInsidePolys?: ReadonlyArray<ReadonlyArray<Pt2>>,
+              ) => {
                 for (const seg of segs) {
                   const dx = seg.b.x - seg.a.x;
                   const dz = seg.b.z - seg.a.z;
@@ -1634,13 +1715,13 @@ export function buildNaturalZoneTerrainGeometry(
                   const mx = (seg.a.x + seg.b.x) * 0.5;
                   const mz = (seg.a.z + seg.b.z) * 0.5;
 
-                  if (tier < 3 && field.sampleTierField((tier + 1) as 2 | 3, mx - 0.04 * nOut.x, mz - 0.04 * nOut.z) >= 0.5) {
+                  if (
+                    nextInsidePolys &&
+                    nextInsidePolys.length > 0 &&
+                    pointInPolys(mx - 0.01 * nOut.x, mz - 0.01 * nOut.z, nextInsidePolys)
+                  ) {
                     continue;
                   }
-
-                  const dropToZero =
-                    tier === 1 ||
-                    field.sampleTierField((tier - 1) as 1 | 2, mx + 0.08 * nOut.x, mz + 0.08 * nOut.z) < 0.5;
 
                   const inCell = options.getCell(Math.floor(mx - 0.22 * nOut.x), Math.floor(mz - 0.22 * nOut.z));
                   const insideElevWater = Boolean(inCell && inCell.ground === 'water' && inCell.elevation > 0);
@@ -1662,31 +1743,44 @@ export function buildNaturalZoneTerrainGeometry(
                     insideGround,
                     insideElevWater,
                     insideTopY,
-                    dropToZero,
                   });
                 }
               };
 
-              pushSegments(1, m1.segments);
-              pushSegments(2, m2.segments);
+              pushSegments(1, m1.segments, m2.insidePolys);
+              pushSegments(2, m2.segments, m3.insidePolys);
               pushSegments(3, m3.segments);
             }
           }
         }
 
-        for (const [dx, dy, p0, p1, n] of [
-          [1, 0, v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty), v3(1, 0, 0)],
-          [-1, 0, v3(tx, cell.elevation * ELEVATION_HEIGHT, ty), v3(tx, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(-1, 0, 0)],
-          [0, -1, v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty), v3(tx, cell.elevation * ELEVATION_HEIGHT, ty), v3(0, 0, -1)],
-          [0, 1, v3(tx, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(0, 0, 1)],
-        ] as const) {
-          const nCell = options.getCell(tx + dx, ty + dy);
-          if (nCell && nCell.ground === 'water' && nCell.elevation > 0 && nCell.elevation === cell.elevation) {
-            emitVerticalEdgeWall(tx, ty, cell, cell.elevation * ELEVATION_HEIGHT, dx, dy, p0, p1, n);
+        if (!isShoreTile) {
+          for (const [dx, dy, p0, p1, n] of [
+            [1, 0, v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty), v3(1, 0, 0)],
+            [-1, 0, v3(tx, cell.elevation * ELEVATION_HEIGHT, ty), v3(tx, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(-1, 0, 0)],
+            [0, -1, v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty), v3(tx, cell.elevation * ELEVATION_HEIGHT, ty), v3(0, 0, -1)],
+            [0, 1, v3(tx, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(tx + 1, cell.elevation * ELEVATION_HEIGHT, ty + 1), v3(0, 0, 1)],
+          ] as const) {
+            const nCell = options.getCell(tx + dx, ty + dy);
+            if (nCell && nCell.ground === 'water' && nCell.elevation > 0 && nCell.elevation === cell.elevation) {
+              const nearSpout = dy === 0 && getSpoutDamp(tx + 0.5, ty + 1) < 0.5;
+              emitVerticalEdgeWall(
+                tx,
+                ty,
+                cell,
+                cell.elevation * ELEVATION_HEIGHT,
+                dx,
+                dy,
+                p0,
+                p1,
+                n,
+                nearSpout ? -0.1 : undefined,
+              );
+            }
           }
-        }
 
-        emitOuterSkirtWalls(tx, ty, options.getSurfaceY(tx, ty, cell));
+          emitOuterSkirtWalls(tx, ty, options.getSurfaceY(tx, ty, cell));
+        }
         emitted[idx] = 1;
         continue;
       }
@@ -1866,27 +1960,53 @@ export function buildNaturalZoneTerrainGeometry(
       }
     }
 
+    const farSkirtVertex = (px: number, pz: number): boolean => {
+      const dxOut = px < 0 ? -px : px >= zone.width ? px - zone.width : 0;
+      const dzOut = pz < 0 ? -pz : pz >= zone.height ? pz - zone.height : 0;
+      return Math.hypot(dxOut, dzOut) > 2.0;
+    };
+
+    const baseFloorAt = (px: number, pz: number): number => {
+      if (tier === 1) return 0;
+      if (farSkirtVertex(px, pz)) return (tier - 1) * ELEVATION_HEIGHT;
+      const tx0 = Math.floor(px - 1.25);
+      const tx1 = Math.floor(px + 1.25);
+      const tz0 = Math.floor(pz - 1.25);
+      const tz1 = Math.floor(pz + 1.25);
+      for (let nz = tz0; nz <= tz1; nz += 1) {
+        for (let nx = tx0; nx <= tx1; nx += 1) {
+          if (tileDistance(px, pz, nx, nz) > 1.25) continue;
+          const c = options.getCell(nx, nz);
+          if (c && c.elevation < tier - 1) {
+            return -0.1;
+          }
+        }
+      }
+      return (tier - 1) * ELEVATION_HEIGHT;
+    };
+
     for (const seg of segs) {
       const nA = vertexNorm.get(seg.keyA) ?? seg.normal;
       const nB = vertexNorm.get(seg.keyB) ?? seg.normal;
 
       const dampA = getStairCheekDamp(seg.a.x, seg.a.z) * getSpoutDamp(seg.a.x, seg.a.z);
       const dampB = getStairCheekDamp(seg.b.x, seg.b.z) * getSpoutDamp(seg.b.x, seg.b.z);
-      const batterA = (seg.dropToZero && tier > 1 ? 0 : 0.15) * dampA;
-      const batterB = (seg.dropToZero && tier > 1 ? 0 : 0.15) * dampB;
+      const batterA = 0.15 * dampA;
+      const batterB = 0.15 * dampB;
 
       const yTop = seg.insideTopY;
-      const baseFloor = seg.dropToZero ? 0 : (tier - 1) * ELEVATION_HEIGHT;
+      const baseFloorA = baseFloorAt(seg.a.x, seg.a.z);
+      const baseFloorB = baseFloorAt(seg.b.x, seg.b.z);
       const yLowA =
-        baseFloor === 0
-          ? Math.min(0, getCachedShoreY(seg.a.x + nA.x * batterA, seg.a.z + nA.z * batterA) - 0.04)
-          : baseFloor;
+        baseFloorA <= 0
+          ? Math.min(baseFloorA, getCachedShoreY(seg.a.x + nA.x * batterA, seg.a.z + nA.z * batterA) - 0.04)
+          : baseFloorA;
       const yLowB =
-        baseFloor === 0
-          ? Math.min(0, getCachedShoreY(seg.b.x + nB.x * batterB, seg.b.z + nB.z * batterB) - 0.04)
-          : baseFloor;
-      const effectiveLowA = yLowA < -0.045 ? yLowA : baseFloor;
-      const effectiveLowB = yLowB < -0.045 ? yLowB : baseFloor;
+        baseFloorB <= 0
+          ? Math.min(baseFloorB, getCachedShoreY(seg.b.x + nB.x * batterB, seg.b.z + nB.z * batterB) - 0.04)
+          : baseFloorB;
+      const effectiveLowA = baseFloorA === 0 ? (yLowA < -0.045 ? yLowA : 0) : yLowA;
+      const effectiveLowB = baseFloorB === 0 ? (yLowB < -0.045 ? yLowB : 0) : yLowB;
 
       const rockNoiseA =
         Math.sin(seg.a.x * 7.3 + seg.a.z * 5.9 + tier * 2.1) * 0.55 +
@@ -2015,13 +2135,13 @@ export function buildNaturalZoneTerrainGeometry(
         );
       }
 
-      if (baseFloor === 0 && !farSkirtSeg) {
+      if (tier === 1 && !farSkirtSeg) {
         const apronUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.grass, 0, 0, 16, 16);
         terrainBuilder.addQuad(
-          v3(seg.a.x - nA.x * 0.24, baseFloor, seg.a.z - nA.z * 0.24),
-          v3(seg.b.x - nB.x * 0.24, baseFloor, seg.b.z - nB.z * 0.24),
-          v3(seg.b.x, baseFloor, seg.b.z),
-          v3(seg.a.x, baseFloor, seg.a.z),
+          v3(seg.a.x - nA.x * 0.24, 0, seg.a.z - nA.z * 0.24),
+          v3(seg.b.x - nB.x * 0.24, 0, seg.b.z - nB.z * 0.24),
+          v3(seg.b.x, 0, seg.b.z),
+          v3(seg.a.x, 0, seg.a.z),
           v3(0, 1, 0),
           apronUv.u0,
           apronUv.v0,
@@ -2120,6 +2240,65 @@ export function buildNaturalZoneTerrainGeometry(
           }
         }
       }
+    }
+  }
+
+  const cheekSealUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.stone, 0, 0, 8, 14);
+  for (const run of ZONE_STAIR_RUNS) {
+    if (run.zoneId !== zone.id) continue;
+    if (run.stairY < minGridY || run.stairY >= maxGridY) continue;
+    const z0 = run.stairY - 0.3;
+    const z1 = run.stairY + 0.1;
+    const yTop = ELEVATION_HEIGHT;
+    const yBot = -0.08;
+    for (const cheekX of [run.xMin, run.xMax + 1]) {
+      if (cheekX < minGridX || cheekX > maxGridX) continue;
+      const x0 = cheekX - 0.015;
+      const x1 = cheekX + 0.015;
+      terrainBuilder.addQuad(
+        v3(x0, yTop, z0),
+        v3(x0, yTop, z1),
+        v3(x0, yBot, z1),
+        v3(x0, yBot, z0),
+        v3(-1, 0, 0),
+        cheekSealUv.u0,
+        cheekSealUv.v0,
+        cheekSealUv.u1,
+        cheekSealUv.v1,
+      );
+      terrainBuilder.addQuad(
+        v3(x1, yTop, z1),
+        v3(x1, yTop, z0),
+        v3(x1, yBot, z0),
+        v3(x1, yBot, z1),
+        v3(1, 0, 0),
+        cheekSealUv.u0,
+        cheekSealUv.v0,
+        cheekSealUv.u1,
+        cheekSealUv.v1,
+      );
+      terrainBuilder.addQuad(
+        v3(x1, yTop, z0),
+        v3(x0, yTop, z0),
+        v3(x0, yBot, z0),
+        v3(x1, yBot, z0),
+        v3(0, 0, -1),
+        cheekSealUv.u0,
+        cheekSealUv.v0,
+        cheekSealUv.u1,
+        cheekSealUv.v1,
+      );
+      terrainBuilder.addQuad(
+        v3(x0, yTop, z1),
+        v3(x1, yTop, z1),
+        v3(x1, yBot, z1),
+        v3(x0, yBot, z1),
+        v3(0, 0, 1),
+        cheekSealUv.u0,
+        cheekSealUv.v0,
+        cheekSealUv.u1,
+        cheekSealUv.v1,
+      );
     }
   }
 
