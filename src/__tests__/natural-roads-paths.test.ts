@@ -482,25 +482,28 @@ describe('GeometryBuilder aTerrainMode & outdoor zone terrain wiring', () => {
       expect(mode.itemSize).toBe(1);
       expect(mode.count).toBe(pos.count);
 
+      let mode2Count = 0;
       let mode1Count = 0;
       let mode0Count = 0;
       for (let i = 0; i < mode.count; i += 1) {
         const m = mode.getX(i);
-        expect(m === 0 || m === 1).toBe(true);
-        if (m === 1) {
+        expect(m === 0 || m === 1 || m === 2).toBe(true);
+        if (m === 2) {
+          mode2Count += 1;
+        } else if (m === 1) {
           mode1Count += 1;
           expect(norm.getY(i)).toBeGreaterThan(0.9);
           expect(pos.getY(i)).toBeGreaterThanOrEqual(-0.01);
         } else {
           mode0Count += 1;
         }
-        // Any vertical wall vertex must be mode 0
+        // Any cliff/turf wall vertex must be mode 0
         if (Math.abs(norm.getY(i)) < 0.5) {
           expect(m, `${label} wall vertex must have aTerrainMode=0`).toBe(0);
         }
-        // Underwater basin vertices (y < -0.1) must be mode 0
-        if (pos.getY(i) < -0.1) {
-          expect(m, `${label} basin vertex must have aTerrainMode=0`).toBe(0);
+        // Deep underwater basin vertices (y < -0.7) must be mode 0
+        if (pos.getY(i) < -0.7) {
+          expect(m, `${label} deep basin vertex must have aTerrainMode=0`).toBe(0);
         }
         // Wood porch vertices on Homestead (y === PORCH_HEIGHT) must be mode 0
         if (label === 'homestead' && Math.abs(pos.getY(i) - PORCH_HEIGHT) < 1e-4 && norm.getY(i) > 0.9) {
@@ -509,6 +512,9 @@ describe('GeometryBuilder aTerrainMode & outdoor zone terrain wiring', () => {
       }
       expect(mode1Count, `${label} needs splatted ground vertices`).toBeGreaterThan(100);
       expect(mode0Count, `${label} needs non-splatted wall/skirt/basin vertices`).toBeGreaterThan(20);
+      if (label !== 'square') {
+        expect(mode2Count, `${label} needs sloped shoreline bank vertices (aTerrainMode=2)`).toBeGreaterThan(20);
+      }
 
       let meshCount = 0;
       built.group.traverse((obj) => {
