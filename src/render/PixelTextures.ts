@@ -572,9 +572,10 @@ function buildArchAtlas(season: Season): THREE.Texture {
   surface.paintSlot(ARCH_SLOTS.roofTerracotta, (set) => {
     const rng = createRng(702);
     const tileMain = C.terracotta;
-    const tileHi = mixRgb(C.terracotta, C.hearth, 0.25);
-    const tileShad = mixRgb(C.terracotta, C.warmBark, 0.45);
-    const tileDeep = mixRgb(C.warmBark, C.slate, 0.4);
+    const tileHi = mixRgb(C.terracotta, C.hearth, 0.3);
+    const tileLip = mixRgb(C.terracotta, C.sand, 0.24);
+    const tileShad = mixRgb(C.terracotta, C.warmBark, 0.48);
+    const tileDeep = mixRgb(C.warmBark, C.slate, 0.45);
     for (let y = 0; y < 32; y += 1) {
       const row = Math.floor(y / 8);
       const ry = y % 8;
@@ -601,10 +602,12 @@ function buildArchAtlas(season: Season): THREE.Texture {
           set(x, y, C.snowShadow);
         } else if (isBottomCurve || rx === 0) {
           set(x, y, tileDeep);
-        } else if (ry <= 1) {
-          set(x, y, tileHi);
-        } else if (ry >= 5) {
+        } else if (ry === 0 || ry >= 6) {
           set(x, y, tileShad);
+        } else if (ry === 1) {
+          set(x, y, tileHi);
+        } else if (ry === 5 && rx >= 2 && rx <= 5) {
+          set(x, y, tileLip);
         } else {
           set(x, y, rng.next() < 0.2 ? tileHi : tileMain);
         }
@@ -838,11 +841,12 @@ function buildFoliageAtlas(season: Season): THREE.Texture {
   surface.paintSlot(
     FOLIAGE_SLOTS.grassTuft,
     (set) => {
+      const grassBase = mixRgb(grassMid, darkLeaf, 0.25);
       for (let y = 0; y < 32; y += 1) {
         const t = 1 - y / 31;
-        const col = mixRgb(darkLeaf, grassLight, t * 0.9);
+        const col = mixRgb(grassBase, grassLight, t * 0.92);
         for (let x = 0; x < 32; x += 1) {
-          const speck = (x + y) % 5 === 0 ? mixRgb(col, particleAccent, 0.22) : col;
+          const speck = (x + y) % 5 === 0 ? mixRgb(col, particleAccent, 0.2) : col;
           set(x, y, speck);
         }
       }

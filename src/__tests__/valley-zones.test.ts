@@ -320,6 +320,145 @@ describe('3D ZoneBuilders, WeatherFX micro-fauna, Valley Map & Phase 3 QA preset
     textures.dispose();
   });
 
+  it('builds Brookside Square thick roofs with soffits, vertical eave fascia & gable bargeboards within <= 28 meshes', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+    const square = buildSquareScene(ensureZone(world, 'square'), spring, lighting.sharedUniforms, water);
+
+    let meshCount = 0;
+    square.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) meshCount += 1;
+    });
+    expect(meshCount).toBeLessThanOrEqual(28);
+
+    const roofsMesh = square.group.getObjectByName('square_roofs') as THREE.Mesh | undefined;
+    expect(roofsMesh).toBeDefined();
+    const pos = roofsMesh!.geometry.getAttribute('position');
+    const norm = roofsMesh!.geometry.getAttribute('normal');
+
+    let hasSlopeUp = false;
+    let hasSoffitDown = false;
+    let hasWestBarge = false;
+    let hasEastBarge = false;
+    let hasNorthFascia = false;
+    let hasSouthFascia = false;
+    let forgeMinY = Infinity;
+    let forgeMaxY = -Infinity;
+
+    for (let i = 0; i < pos.count; i += 1) {
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      if (ny > 0.4) hasSlopeUp = true;
+      if (ny < -0.4) hasSoffitDown = true;
+      if (nx < -0.9 && Math.abs(ny) < 0.1) hasWestBarge = true;
+      if (nx > 0.9 && Math.abs(ny) < 0.1) hasEastBarge = true;
+      if (nz < -0.9 && Math.abs(ny) < 0.1) hasNorthFascia = true;
+      if (nz > 0.9 && Math.abs(ny) < 0.1) hasSouthFascia = true;
+      if (px >= 24.2 && px <= 26.1 && pz >= 6.8 && pz <= 7.25 && py >= 1.6 && py <= 2.4) {
+        forgeMinY = Math.min(forgeMinY, py);
+        forgeMaxY = Math.max(forgeMaxY, py);
+      }
+    }
+
+    expect(hasSlopeUp).toBe(true);
+    expect(hasSoffitDown).toBe(true);
+    expect(hasWestBarge).toBe(true);
+    expect(hasEastBarge).toBe(true);
+    expect(hasNorthFascia).toBe(true);
+    expect(hasSouthFascia).toBe(true);
+    expect(forgeMaxY - forgeMinY).toBeGreaterThanOrEqual(0.24);
+
+    square.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('renders outdoor zone clutter_grass as compact upward-normal sprigs excluded from LAYER_OUTLINE while preserving syncTilledTiles', () => {
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+
+    const squareBuilt = buildSquareScene(ensureZone(world, 'square'), spring, lighting.sharedUniforms, water);
+    const rbZone = ensureZone(world, 'riverbank');
+    const rbBuilt = buildRiverbankScene(rbZone, spring, lighting.sharedUniforms, water);
+    const quarryBuilt = buildQuarryScene(ensureZone(world, 'quarry'), spring, lighting.sharedUniforms, water);
+
+    for (const [label, built] of [
+      ['square', squareBuilt],
+      ['riverbank', rbBuilt],
+      ['quarry', quarryBuilt],
+    ] as const) {
+      const grassMesh = built.group.getObjectByName('clutter_grass') as THREE.InstancedMesh | undefined;
+      expect(grassMesh, `${label} missing clutter_grass`).toBeDefined();
+      expect(grassMesh!.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+      expect(grassMesh!.layers.isEnabled(LAYER_OUTLINE)).toBe(false);
+      expect(grassMesh!.castShadow).toBe(false);
+      expect(grassMesh!.receiveShadow).toBe(true);
+      const mat = grassMesh!.material as PixelToonMaterial;
+      expect(mat.uniforms['uWindAmp']?.value as number).toBeLessThanOrEqual(0.025);
+
+      grassMesh!.geometry.computeBoundingBox();
+      const bb = grassMesh!.geometry.boundingBox!;
+      expect(bb.max.y - bb.min.y).toBeGreaterThanOrEqual(0.14);
+      expect(bb.max.y - bb.min.y).toBeLessThanOrEqual(0.24);
+      const norm = grassMesh!.geometry.getAttribute('normal');
+      for (let i = 0; i < norm.count; i += 1) {
+        expect(norm.getY(i)).toBeGreaterThanOrEqual(0.9);
+      }
+    }
+
+    const rbGrass = rbBuilt.group.getObjectByName('clutter_grass') as THREE.InstancedMesh;
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    let sampleIdx = -1;
+    let sampleTile: { x: number; y: number } | null = null;
+    for (let i = 0; i < rbGrass.count; i += 1) {
+      rbGrass.getMatrixAt(i, m);
+      m.decompose(p, q, s);
+      const tx = Math.floor(p.x);
+      const ty = Math.floor(p.z);
+      const tile = getTile(rbZone, tx, ty);
+      if (tile && tile.ground === 'grass' && !tile.obstacle && !tile.placeable && s.x > 0.1) {
+        sampleIdx = i;
+        sampleTile = { x: tx, y: ty };
+        break;
+      }
+    }
+    expect(sampleTile).not.toBeNull();
+    getTile(rbZone, sampleTile!.x, sampleTile!.y)!.tilled = true;
+    rbBuilt.syncTilledTiles?.(rbZone);
+    rbGrass.getMatrixAt(sampleIdx, m);
+    m.decompose(p, q, s);
+    expect(p.y).toBeLessThan(-50);
+    expect(m.elements[0]).toBe(0);
+
+    getTile(rbZone, sampleTile!.x, sampleTile!.y)!.tilled = false;
+    rbBuilt.syncTilledTiles?.(rbZone);
+    rbGrass.getMatrixAt(sampleIdx, m);
+    m.decompose(p, q, s);
+    expect(p.y).toBeGreaterThan(-1);
+    expect(s.x).toBeGreaterThan(0.5);
+
+    squareBuilt.dispose();
+    rbBuilt.dispose();
+    quarryBuilt.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
   it('renders Quarry pooled clutter_weed and clutter_twig on [LAYER_OPAQUE, LAYER_OUTLINE], syncs clears, swaps seasonal atlas, and keeps meshCount <= 28', () => {
     const world = createInitialWorldState(1024);
     const quarryZone = ensureZone(world, 'quarry');

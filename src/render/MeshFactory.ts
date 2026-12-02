@@ -595,6 +595,7 @@ export function buildLowProfileFlowerGeometry(): THREE.BufferGeometry {
   const b = new GeometryBuilder();
   const grassUv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
   const flowerUv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, 0, 0, 16, 16);
+  const stemNormalLen = Math.hypot(0.18, 0.98);
 
   for (const [ox, oz, yaw] of [
     [-0.08, 0.0, 0.3],
@@ -607,7 +608,7 @@ export function buildLowProfileFlowerGeometry(): THREE.BufferGeometry {
       v3(ox + ca * 0.08, 0.0, oz + sa * 0.08),
       v3(ox + ca * 0.09, 0.11, oz + sa * 0.09),
       v3(ox - ca * 0.09, 0.11, oz - sa * 0.09),
-      v3(-sa, 0.4, ca),
+      v3((-sa * 0.18) / stemNormalLen, 0.98 / stemNormalLen, (ca * 0.18) / stemNormalLen),
       grassUv.u0,
       grassUv.v1,
       grassUv.u1,
@@ -651,6 +652,41 @@ export function buildLowProfileFlowerGeometry(): THREE.BufferGeometry {
     0.8,
     0.8,
   );
+  return b.build();
+}
+
+export function buildMeadowGrassTuftGeometry(): THREE.BufferGeometry {
+  const b = new GeometryBuilder();
+  const uv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
+  const blades: ReadonlyArray<{ angle: number; height: number; spread: number }> = [
+    { angle: 0.28, height: 0.18, spread: 0.075 },
+    { angle: 1.85, height: 0.15, spread: 0.065 },
+    { angle: 3.42, height: 0.2, spread: 0.085 },
+    { angle: 4.99, height: 0.16, spread: 0.07 },
+  ];
+  const hwBase = 0.048;
+  const rootRadius = 0.012;
+  const nLen = Math.hypot(0.18, 0.98);
+  const uMid = (uv.u0 + uv.u1) * 0.5;
+  for (const blade of blades) {
+    const ca = Math.cos(blade.angle);
+    const sa = Math.sin(blade.angle);
+    const sideAngle = blade.angle + 0.35;
+    const sx = -Math.sin(sideAngle);
+    const sz = Math.cos(sideAngle);
+    const rx = ca * rootRadius;
+    const rz = sa * rootRadius;
+    const tx = rx + ca * blade.spread;
+    const tz = rz + sa * blade.spread;
+    const p0 = v3(rx - sx * hwBase, 0, rz - sz * hwBase);
+    const p1 = v3(rx + sx * hwBase, 0, rz + sz * hwBase);
+    const pTip = v3(tx, blade.height, tz);
+    const normal = v3((ca * 0.18) / nLen, 0.98 / nLen, (sa * 0.18) / nLen);
+    const i0 = b.addVertex(p0, normal, uv.u0, uv.v1, 0xffffff, 0);
+    const i1 = b.addVertex(p1, normal, uv.u1, uv.v1, 0xffffff, 0);
+    const i2 = b.addVertex(pTip, normal, uMid, uv.v0, 0xffffff, 1);
+    b.addTriangle(i0, i1, i2);
+  }
   return b.build();
 }
 
@@ -1151,58 +1187,56 @@ export function buildHomesteadScene(
 
   // Farmhouse Pitched Terracotta Roof (with occlusionCutout: true!)
   const fhRoof = new GeometryBuilder();
-  const addSlopedRoofPlane = (
-    x0: number,
-    x1: number,
-    yLow: number,
-    yHigh: number,
-    zLow: number,
-    zHigh: number,
-    slot: AtlasSlot,
-  ) => {
-    const dz = zHigh - zLow;
-    const dy = yHigh - yLow;
-    const slopeLen = Math.hypot(dz, dy);
-    const width = x1 - x0;
-    const nx = 0;
-    const ny = Math.abs(dz) / slopeLen;
-    const nz = Math.sign(zLow - zHigh) * (Math.abs(dy) / slopeLen);
-    const axisV = v3(0, (yLow - yHigh) / slopeLen, (zLow - zHigh) / slopeLen);
-    // Top face of slope
-    fhRoof.addTiledFace(
-      v3(x0, yHigh, zHigh),
-      v3(1, 0, 0),
-      axisV,
-      width,
-      slopeLen,
-      v3(nx, ny, nz),
-      ARCH_ATLAS_SPEC,
-      slot,
-    );
-    // Underside eave thickness
-    fhRoof.addTiledFace(
-      v3(x0, yHigh - 0.125, zHigh),
-      v3(1, 0, 0),
-      axisV,
-      width,
-      slopeLen,
-      v3(-nx, -ny, -nz),
-      ARCH_ATLAS_SPEC,
-      ARCH_SLOTS.cedarPlanks,
-    );
+  const roofTrimOptions = {
+    soffitSlot: ARCH_SLOTS.cedarPlanks,
+    soffitColor: '#dfc6ae',
+    trimSlot: ARCH_SLOTS.cedarPlanks,
+    trimColor: '#a87d60',
+    eaveTrim: true,
+    vergeTrim: true,
   };
-  // North roof slope
-  addSlopedRoofPlane(14.5, 21.5, 1.9375, 4.125, 1.5625, 4.0, ARCH_SLOTS.roofTerracotta);
-  // South sweeping porch-covering roof slope
-  addSlopedRoofPlane(14.5, 21.5, 1.9375, 4.125, 7.0625, 4.0, ARCH_SLOTS.roofTerracotta);
+  // North & South roof slopes
+  for (const zEave of [1.5625, 7.0625]) {
+    fhRoof.addSlopedRoofSlab(
+      14.5,
+      21.5,
+      1.9375,
+      4.125,
+      zEave,
+      4.0,
+      0.28,
+      ARCH_ATLAS_SPEC,
+      ARCH_SLOTS.roofTerracotta,
+      roofTrimOptions,
+    );
+  }
   // Dark slate ridge beam
   fhRoof.addTiledBox(18.0, 4.125, 4.0, 7.125, 0.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
   // Cozy front entry porch gable canopy over center steps
-  fhRoof.addTiledBox(18.0, 2.375, 6.5, 2.5, 0.1875, 1.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+  fhRoof.addSlopedRoofSlab(
+    16.75,
+    19.25,
+    2.28,
+    2.6,
+    7.1875,
+    5.9375,
+    0.25,
+    ARCH_ATLAS_SPEC,
+    ARCH_SLOTS.roofTerracotta,
+    {
+      soffitSlot: ARCH_SLOTS.cedarPlanks,
+      soffitColor: '#dfc6ae',
+      trimSlot: ARCH_SLOTS.cedarPlanks,
+      trimColor: '#a87d60',
+      eaveTrim: true,
+    },
+  );
+  fhRoof.addTiledBox(18.0, 2.11, 6.75, 2.42, 0.11, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#c89e7c');
 
   const fhRoofGeom = fhRoof.build();
   geometries.push(fhRoofGeom);
   const fhRoofMesh = new THREE.Mesh(fhRoofGeom, roofOcclusionMat);
+  fhRoofMesh.name = 'farmhouse_roof';
   fhRoofMesh.castShadow = true;
   fhRoofMesh.receiveShadow = true;
   assignRenderLayers(fhRoofMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -1319,8 +1353,27 @@ export function buildHomesteadScene(
   wellBuilder.addTiledBox(25.875, 1.1875, 16.5, 0.125, 1.0, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   wellBuilder.addTiledBox(25.5, 1.375, 16.5, 0.875, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   wellBuilder.addTiledBox(25.5, 1.0, 16.5, 0.25, 0.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  wellBuilder.addTiledBox(25.5, 1.8125, 16.5, 1.125, 0.1875, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
-  wellBuilder.addTiledBox(25.5, 1.96875, 16.5, 1.125, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+  wellBuilder.addTiledBox(25.5, 1.71, 16.5, 1.02, 0.12, 0.92, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#c89e7c');
+  for (const zEave of [15.95, 17.05]) {
+    wellBuilder.addSlopedRoofSlab(
+      24.9,
+      26.1,
+      1.78,
+      2.08,
+      zEave,
+      16.5,
+      0.24,
+      ARCH_ATLAS_SPEC,
+      ARCH_SLOTS.roofTerracotta,
+      {
+        soffitSlot: ARCH_SLOTS.cedarPlanks,
+        soffitColor: '#dfc6ae',
+        trimSlot: ARCH_SLOTS.cedarPlanks,
+        trimColor: '#a87d60',
+      },
+    );
+  }
+  wellBuilder.addTiledBox(25.5, 2.09, 16.5, 1.24, 0.1, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
   const wellMat = addLandmarkMesh(wellBuilder, 15);
 
   // 7. West Chicken Coop Stone Pad (x: 5..7, y: 11..12)
@@ -1947,35 +2000,13 @@ export function buildHomesteadScene(
     }
   }
 
-  const createGrassTuftGeometry = (height: number, spread: number): THREE.BufferGeometry => {
-    const b = new GeometryBuilder();
-    const uv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
-    const blades = 3;
-    for (let i = 0; i < blades; i += 1) {
-      const angle = (i / blades) * Math.PI + 0.25;
-      const ca = Math.cos(angle);
-      const sa = Math.sin(angle);
-      const nx = -sa;
-      const nz = ca;
-      const hw = 0.075;
-      const tipX = ca * spread;
-      const tipZ = sa * spread;
-      const p0 = v3(-ca * hw, 0, -sa * hw);
-      const p1 = v3(ca * hw, 0, sa * hw);
-      const p2 = v3(tipX + ca * 0.025, height, tipZ + sa * 0.025);
-      const p3 = v3(tipX - ca * 0.025, height, tipZ - sa * 0.025);
-      b.addQuad(p0, p1, p2, p3, v3(nx, 0.35, nz), uv.u0, uv.v1, uv.u1, uv.v0, 0xffffff, 0, 0, 1, 1);
-    }
-    return b.build();
-  };
-
   let grassInst: THREE.InstancedMesh | null = null;
   if (grassPositions.length > 0) {
-    const gGeom = createGrassTuftGeometry(0.32, 0.09);
+    const gGeom = buildMeadowGrassTuftGeometry();
     geometries.push(gGeom);
     const gMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
       side: THREE.DoubleSide,
-      windAmp: 0.055,
+      windAmp: 0.022,
       windFreq: 2.5,
       useWindAttribute: true,
     });
@@ -2332,9 +2363,19 @@ export function buildHomesteadScene(
   // Cozy 3D Winter Snow-Cap Trim along Farmhouse roof ridge, eaves, porch canopy & well roof
   const snowBuilder = new GeometryBuilder();
   addRoofRidgeSnowCap(snowBuilder, 18.0, 4.14, 4.0, 7.05, 1.98, 1.56, 7.06);
-  snowBuilder.addTiledBox(18.0, 2.49, 6.5, 2.58, 0.12, 1.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+  snowBuilder.addSlopedRoofSlab(16.71, 19.29, 2.35, 2.67, 7.21, 5.92, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, {
+    roofColor: PALETTE.snowHighlight,
+    soffitColor: PALETTE.snowShadow,
+    trimColor: PALETTE.snowShadow,
+  });
   snowBuilder.addTiledBox(15.75, 4.66, 3.125, 1.06, 0.1, 1.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-  snowBuilder.addTiledBox(25.5, 2.04, 16.5, 1.18, 0.12, 1.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+  for (const zEave of [15.94, 17.06]) {
+    snowBuilder.addSlopedRoofSlab(24.88, 26.12, 1.84, 2.15, zEave, 16.5, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, {
+      roofColor: PALETTE.snowHighlight,
+      soffitColor: PALETTE.snowShadow,
+      trimColor: PALETTE.snowShadow,
+    });
+  }
 
   // Dynamic Homestead Signpost Props (kind === 'signpost')
   buildZoneSignposts(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);

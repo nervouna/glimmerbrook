@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ELEVATION_HEIGHT, findStairRunAt } from '../game/collision';
 import type { TileGround, ZoneState } from '../sim/state';
 import {
+  ARCH_ATLAS_SPEC,
+  ARCH_SLOTS,
   type AtlasSlot,
   type AtlasSpec,
   TERRAIN_ATLAS_SPEC,
@@ -9,6 +11,16 @@ import {
   TEXELS_PER_TILE,
   computeAtlasUVRect,
 } from './PixelTextures';
+
+export interface SlopedRoofSlabOptions {
+  roofColor?: string | number;
+  soffitSlot?: AtlasSlot;
+  soffitColor?: string | number;
+  trimSlot?: AtlasSlot;
+  trimColor?: string | number;
+  eaveTrim?: boolean;
+  vergeTrim?: boolean;
+}
 
 export interface Vec3Tuple {
   x: number;
@@ -415,6 +427,241 @@ export class GeometryBuilder {
       offY,
       wb,
     );
+  }
+
+  private addSlopedPrism(
+    xMin: number,
+    xMax: number,
+    yLow: number,
+    yHigh: number,
+    zLow: number,
+    zHigh: number,
+    thickness: number,
+    spec: AtlasSpec,
+    roofSlot: AtlasSlot,
+    roofColor: string | number,
+    soffitSlot: AtlasSlot,
+    soffitColor: string | number,
+    trimSlot: AtlasSlot,
+    trimColor: string | number,
+  ): void {
+    const widthX = xMax - xMin;
+    const dz = zHigh - zLow;
+    const dy = yHigh - yLow;
+    const slopeLen = Math.hypot(dz, dy);
+    if (widthX <= 1e-5 || slopeLen <= 1e-5) return;
+
+    const signLowZ = zLow >= zHigh ? 1 : -1;
+    const signHighZ = -signLowZ;
+    const nyTop = Math.abs(dz) / slopeLen;
+    const nzTop = signLowZ * (Math.abs(dy) / slopeLen);
+    const axisV = v3(0, (yLow - yHigh) / slopeLen, (zLow - zHigh) / slopeLen);
+
+    this.addTiledFace(
+      v3(xMin, yHigh, zHigh),
+      v3(1, 0, 0),
+      axisV,
+      widthX,
+      slopeLen,
+      v3(0, nyTop, nzTop),
+      spec,
+      roofSlot,
+      roofColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yHigh - thickness, zHigh),
+      v3(1, 0, 0),
+      axisV,
+      widthX,
+      slopeLen,
+      v3(0, -nyTop, -nzTop),
+      spec,
+      soffitSlot,
+      soffitColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yLow, zLow),
+      v3(1, 0, 0),
+      v3(0, -1, 0),
+      widthX,
+      thickness,
+      v3(0, 0, signLowZ),
+      spec,
+      trimSlot,
+      trimColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yHigh, zHigh),
+      v3(1, 0, 0),
+      v3(0, -1, 0),
+      widthX,
+      thickness,
+      v3(0, 0, signHighZ),
+      spec,
+      soffitSlot,
+      soffitColor,
+    );
+
+    const sideOriginY = yLow <= yHigh ? yHigh - thickness : yHigh;
+    const sideAxisV = yLow <= yHigh ? v3(0, 1, 0) : v3(0, -1, 0);
+
+    this.addTiledFace(
+      v3(xMin, sideOriginY, zHigh),
+      axisV,
+      sideAxisV,
+      slopeLen,
+      thickness,
+      v3(-1, 0, 0),
+      spec,
+      trimSlot,
+      trimColor,
+    );
+
+    this.addTiledFace(
+      v3(xMax, sideOriginY, zHigh),
+      axisV,
+      sideAxisV,
+      slopeLen,
+      thickness,
+      v3(1, 0, 0),
+      spec,
+      trimSlot,
+      trimColor,
+    );
+  }
+
+  addSlopedRoofSlab(
+    x0: number,
+    x1: number,
+    yLow: number,
+    yHigh: number,
+    zLow: number,
+    zHigh: number,
+    thickness = 0.26,
+    spec: AtlasSpec = ARCH_ATLAS_SPEC,
+    roofSlot: AtlasSlot = ARCH_SLOTS.roofTerracotta,
+    options: SlopedRoofSlabOptions = {},
+  ): void {
+    const xMin = Math.min(x0, x1);
+    const xMax = Math.max(x0, x1);
+    const widthX = xMax - xMin;
+    if (widthX <= 1e-5 || Math.hypot(zHigh - zLow, yHigh - yLow) <= 1e-5) return;
+
+    const roofColor = options.roofColor ?? 0xffffff;
+    const soffitSlot = options.soffitSlot ?? ARCH_SLOTS.cedarPlanks;
+    const soffitColor = options.soffitColor ?? '#dfc6ae';
+    const trimSlot = options.trimSlot ?? ARCH_SLOTS.cedarPlanks;
+    const trimColor = options.trimColor ?? '#a87d60';
+
+    this.addSlopedPrism(
+      xMin,
+      xMax,
+      yLow,
+      yHigh,
+      zLow,
+      zHigh,
+      thickness,
+      spec,
+      roofSlot,
+      roofColor,
+      soffitSlot,
+      soffitColor,
+      trimSlot,
+      trimColor,
+    );
+
+    if (options.eaveTrim) {
+      const signLowZ = zLow >= zHigh ? 1 : -1;
+      const eaveDepth = 0.04;
+      const eaveHeight = 0.07;
+      const zOut = zLow + signLowZ * eaveDepth;
+      const yBot = yLow - thickness;
+      const yTop = yBot + eaveHeight;
+
+      this.addTiledFace(
+        v3(xMin, yTop, zOut),
+        v3(1, 0, 0),
+        v3(0, -1, 0),
+        widthX,
+        eaveHeight,
+        v3(0, 0, signLowZ),
+        spec,
+        soffitSlot,
+        soffitColor,
+      );
+      this.addTiledFace(
+        v3(xMin, yTop, zLow),
+        v3(1, 0, 0),
+        v3(0, 0, signLowZ),
+        widthX,
+        eaveDepth,
+        v3(0, 1, 0),
+        spec,
+        soffitSlot,
+        soffitColor,
+      );
+      this.addTiledFace(
+        v3(xMin, yBot, zOut),
+        v3(1, 0, 0),
+        v3(0, 0, -signLowZ),
+        widthX,
+        eaveDepth,
+        v3(0, -1, 0),
+        spec,
+        soffitSlot,
+        soffitColor,
+      );
+      this.addTiledFace(
+        v3(xMin, yTop, zLow),
+        v3(0, 0, signLowZ),
+        v3(0, -1, 0),
+        eaveDepth,
+        eaveHeight,
+        v3(-1, 0, 0),
+        spec,
+        soffitSlot,
+        soffitColor,
+      );
+      this.addTiledFace(
+        v3(xMax, yTop, zOut),
+        v3(0, 0, -signLowZ),
+        v3(0, -1, 0),
+        eaveDepth,
+        eaveHeight,
+        v3(1, 0, 0),
+        spec,
+        soffitSlot,
+        soffitColor,
+      );
+    }
+
+    if (options.vergeTrim) {
+      const vergeH = thickness + 0.05;
+      for (const [vx0, vx1] of [
+        [xMin - 0.035, xMin + 0.03],
+        [xMax - 0.03, xMax + 0.035],
+      ] as const) {
+        this.addSlopedPrism(
+          vx0,
+          vx1,
+          yLow + 0.03,
+          yHigh + 0.03,
+          zLow,
+          zHigh,
+          vergeH,
+          spec,
+          trimSlot,
+          trimColor,
+          soffitSlot,
+          soffitColor,
+          trimSlot,
+          trimColor,
+        );
+      }
+    }
   }
 
   addGableTriangle(

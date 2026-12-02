@@ -20,18 +20,24 @@ import { AnimalRenderer } from '../render/AnimalRenderer';
 import { CropBatchRenderer } from '../render/CropMeshes';
 import { LightingController } from '../render/LightingController';
 import {
+  GeometryBuilder,
   buildFarmhouseScene,
   buildHomesteadScene,
+  buildLowProfileFlowerGeometry,
+  buildMeadowGrassTuftGeometry,
   buildTwigClumpGeometry,
   buildWeedClumpGeometry,
   samplePondBasinY,
 } from '../render/MeshFactory';
+import { PALETTE } from '../content/palette';
 import { NpcRenderer } from '../render/NpcRenderer';
 import { PlaceableRenderer } from '../render/PlaceableRenderer';
 import { buildRiverbankScene, buildSquareScene } from '../render/ZoneBuilders';
 import {
   ARCH_ATLAS_SPEC,
   ARCH_SLOTS,
+  FOLIAGE_ATLAS_SPEC,
+  FOLIAGE_SLOTS,
   PixelTextures,
   SLOT_GUTTER_PX,
   SLOT_INNER_SIZE,
@@ -41,6 +47,7 @@ import { PixelToonMaterial } from '../render/PixelToonMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER } from '../render/layers';
 import { buildCoop, addChickenToCoop } from '../sim/animals';
+import { buildBarn } from '../sim/barn';
 import { createInitialWorldState, ensureZone, getTile } from '../sim/grid';
 import type { Season } from '../sim/state';
 
@@ -999,6 +1006,315 @@ describe('visual craft polish, dynamic props, and GPU triangle budget', () => {
     delete getTile(homestead, weedCoord!.x, weedCoord!.y)!.obstacle;
     expect(built.syncObstacles(homestead)).toBe(true);
     expect(getVisibleInstancedPositionsInTile(built.group, 'clutter_weed', weedCoord!.x, weedCoord!.y)).toHaveLength(0);
+
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('emits closed 6-face thick sloped roof slabs with fascia & gable bargeboards in GeometryBuilder, Farmhouse, Coop & Barn', () => {
+    const isClosedAndOutward = (geom: THREE.BufferGeometry): boolean => {
+      const pos = geom.getAttribute('position');
+      const norm = geom.getAttribute('normal');
+      const idx = geom.getIndex();
+      if (!pos || !norm || !idx) return false;
+      const keyOf = (i: number) =>
+        `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+      const edgeCounts = new Map<string, number>();
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      const c = new THREE.Vector3();
+      const ab = new THREE.Vector3();
+      const ac = new THREE.Vector3();
+      const faceN = new THREE.Vector3();
+      const vN = new THREE.Vector3();
+
+      for (let t = 0; t < idx.count; t += 3) {
+        const i0 = idx.getX(t);
+        const i1 = idx.getX(t + 1);
+        const i2 = idx.getX(t + 2);
+        a.set(pos.getX(i0), pos.getY(i0), pos.getZ(i0));
+        b.set(pos.getX(i1), pos.getY(i1), pos.getZ(i1));
+        c.set(pos.getX(i2), pos.getY(i2), pos.getZ(i2));
+        ab.subVectors(b, a);
+        ac.subVectors(c, a);
+        faceN.crossVectors(ab, ac);
+        if (faceN.lengthSq() > 1e-10) {
+          faceN.normalize();
+          vN.set(norm.getX(i0), norm.getY(i0), norm.getZ(i0)).normalize();
+          if (faceN.dot(vN) < 0.99) return false;
+        }
+        for (const [u, v] of [
+          [i0, i1],
+          [i1, i2],
+          [i2, i0],
+        ] as const) {
+          const k = `${keyOf(u)}->${keyOf(v)}`;
+          edgeCounts.set(k, (edgeCounts.get(k) ?? 0) + 1);
+        }
+      }
+
+      for (const [k, count] of edgeCounts.entries()) {
+        const sep = k.indexOf('->');
+        const rev = `${k.slice(sep + 2)}->${k.slice(0, sep)}`;
+        if (edgeCounts.get(rev) !== count) return false;
+      }
+      return true;
+    };
+
+    const hasNormalMatching = (
+      geom: THREE.BufferGeometry,
+      pred: (nx: number, ny: number, nz: number, px: number, py: number, pz: number) => boolean,
+    ): boolean => {
+      const pos = geom.getAttribute('position');
+      const norm = geom.getAttribute('normal');
+      for (let i = 0; i < pos.count; i += 1) {
+        if (
+          pred(
+            norm.getX(i),
+            norm.getY(i),
+            norm.getZ(i),
+            pos.getX(i),
+            pos.getY(i),
+            pos.getZ(i),
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    for (const [zLow, zHigh, thickness] of [
+      [1.5, 4.0, undefined],
+      [7.0, 4.0, 0.28],
+    ] as const) {
+      const b = new GeometryBuilder();
+      b.addSlopedRoofSlab(14.5, 21.5, 2.0, 4.0, zLow, zHigh, thickness, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+      const g = b.build();
+      const expectedThickness = thickness ?? 0.26;
+      expect(expectedThickness).toBeGreaterThanOrEqual(0.24);
+      expect(isClosedAndOutward(g), `slab zLow=${zLow} not closed/outward`).toBe(true);
+      expect(hasNormalMatching(g, (_nx, ny) => ny > 0.4)).toBe(true);
+      expect(hasNormalMatching(g, (_nx, ny) => ny < -0.4)).toBe(true);
+      const signLow = Math.sign(zLow - zHigh);
+      const signHigh = Math.sign(zHigh - zLow);
+      expect(
+        hasNormalMatching(
+          g,
+          (nx, ny, nz, _px, _py, pz) =>
+            Math.abs(nx) < 0.05 && Math.abs(ny) < 0.05 && nz * signLow > 0.95 && Math.abs(pz - zLow) < 1e-4,
+        ),
+      ).toBe(true);
+      expect(
+        hasNormalMatching(
+          g,
+          (nx, ny, nz, _px, _py, pz) =>
+            Math.abs(nx) < 0.05 && Math.abs(ny) < 0.05 && nz * signHigh > 0.95 && Math.abs(pz - zHigh) < 1e-4,
+        ),
+      ).toBe(true);
+      expect(
+        hasNormalMatching(g, (nx, ny, nz, px) => nx < -0.95 && Math.abs(ny) < 0.05 && Math.abs(nz) < 0.05 && Math.abs(px - 14.5) < 1e-4),
+      ).toBe(true);
+      expect(
+        hasNormalMatching(g, (nx, ny, nz, px) => nx > 0.95 && Math.abs(ny) < 0.05 && Math.abs(nz) < 0.05 && Math.abs(px - 21.5) < 1e-4),
+      ).toBe(true);
+
+      const pos = g.getAttribute('position');
+      let minEaveY = Infinity;
+      let maxEaveY = -Infinity;
+      for (let i = 0; i < pos.count; i += 1) {
+        if (Math.abs(pos.getZ(i) - zLow) < 1e-4) {
+          minEaveY = Math.min(minEaveY, pos.getY(i));
+          maxEaveY = Math.max(maxEaveY, pos.getY(i));
+        }
+      }
+      expect(maxEaveY - minEaveY).toBeCloseTo(expectedThickness, 4);
+      g.dispose();
+    }
+
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const built = buildHomesteadScene(
+      world.zones.homestead,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      water,
+    );
+
+    const fhRoof = built.group.getObjectByName('farmhouse_roof') as THREE.Mesh | undefined;
+    expect(fhRoof).toBeDefined();
+    const fhGeom = fhRoof!.geometry;
+    expect(hasNormalMatching(fhGeom, (_nx, ny) => ny > 0.4)).toBe(true);
+    expect(hasNormalMatching(fhGeom, (_nx, ny) => ny < -0.4)).toBe(true);
+    expect(hasNormalMatching(fhGeom, (nx, ny) => nx < -0.9 && Math.abs(ny) < 0.1)).toBe(true);
+    expect(hasNormalMatching(fhGeom, (nx, ny) => nx > 0.9 && Math.abs(ny) < 0.1)).toBe(true);
+    expect(hasNormalMatching(fhGeom, (_nx, ny, nz) => nz < -0.9 && Math.abs(ny) < 0.1)).toBe(true);
+    expect(hasNormalMatching(fhGeom, (_nx, ny, nz) => nz > 0.9 && Math.abs(ny) < 0.1)).toBe(true);
+
+    const fhPos = fhGeom.getAttribute('position');
+    let southEaveMinY = Infinity;
+    let southEaveMaxY = -Infinity;
+    for (let i = 0; i < fhPos.count; i += 1) {
+      if (Math.abs(fhPos.getZ(i) - 7.0625) < 0.02) {
+        southEaveMinY = Math.min(southEaveMinY, fhPos.getY(i));
+        southEaveMaxY = Math.max(southEaveMaxY, fhPos.getY(i));
+      }
+    }
+    expect(southEaveMaxY - southEaveMinY).toBeGreaterThanOrEqual(0.24);
+
+    buildCoop(world);
+    buildBarn(world);
+    const animalRenderer = new AnimalRenderer(lighting.sharedUniforms);
+    animalRenderer.syncFromWorld(world);
+    const coopMesh = animalRenderer.group.getObjectByName('coop_structure') as THREE.Mesh | undefined;
+    const barnMesh = animalRenderer.group.getObjectByName('barn_structure') as THREE.Mesh | undefined;
+    expect(coopMesh).toBeDefined();
+    expect(barnMesh).toBeDefined();
+
+    const roofColorMatches = (mesh: THREE.Mesh, yMin: number, hexTarget: string): boolean => {
+      const pos = mesh.geometry.getAttribute('position');
+      const col = mesh.geometry.getAttribute('color');
+      const target = new THREE.Color(hexTarget);
+      for (let i = 0; i < pos.count; i += 1) {
+        if (pos.getY(i) >= yMin) {
+          const dr = Math.abs(col.getX(i) - target.r);
+          const dg = Math.abs(col.getY(i) - target.g);
+          const db = Math.abs(col.getZ(i) - target.b);
+          if (dr < 0.03 && dg < 0.03 && db < 0.03) return true;
+        }
+      }
+      return false;
+    };
+    expect(roofColorMatches(coopMesh!, 1.35, PALETTE.warmBark)).toBe(true);
+    expect(roofColorMatches(barnMesh!, 1.8, PALETTE.warmBark)).toBe(true);
+    expect(animalRenderer.getMeshCount()).toBeLessThanOrEqual(11);
+
+    animalRenderer.dispose();
+    built.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('subdivides all sloped roof, eaveTrim, and vergeTrim faces to <= 2.05 units along X and slope for 7-tile roofs', () => {
+    for (const [zLow, zHigh] of [
+      [7.0625, 4.0],
+      [1.5625, 4.0],
+    ] as const) {
+      const yLow = 1.9375;
+      const yHigh = 4.125;
+      const slopeLen = Math.hypot(zHigh - zLow, yHigh - yLow);
+      expect(slopeLen).toBeGreaterThan(2.5);
+
+      const builder = new GeometryBuilder();
+      builder.addSlopedRoofSlab(14.5, 21.5, yLow, yHigh, zLow, zHigh, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, {
+        eaveTrim: true,
+        vergeTrim: true,
+      });
+      const geom = builder.build();
+      const pos = geom.getAttribute('position');
+      const uv = geom.getAttribute('uv');
+      const idx = geom.getIndex();
+      expect(idx).not.toBeNull();
+      expect(idx!.count).toBeGreaterThan(0);
+
+      for (let t = 0; t < idx!.count; t += 3) {
+        const verts = [idx!.getX(t), idx!.getX(t + 1), idx!.getX(t + 2)] as const;
+        for (const [a, b] of [
+          [verts[0], verts[1]],
+          [verts[1], verts[2]],
+          [verts[2], verts[0]],
+        ] as const) {
+          const dx = Math.abs(pos.getX(b) - pos.getX(a));
+          const slopeEdge = Math.hypot(pos.getY(b) - pos.getY(a), pos.getZ(b) - pos.getZ(a));
+          expect(dx).toBeLessThanOrEqual(2.05);
+          expect(slopeEdge).toBeLessThanOrEqual(2.05);
+
+          const texelDu = Math.abs(uv.getX(b) - uv.getX(a)) * ARCH_ATLAS_SPEC.width;
+          const texelDv = Math.abs(uv.getY(b) - uv.getY(a)) * ARCH_ATLAS_SPEC.height;
+          expect(texelDu).toBeLessThanOrEqual(32 + 1e-4);
+          expect(texelDv).toBeLessThanOrEqual(32 + 1e-4);
+        }
+      }
+
+      geom.dispose();
+    }
+  });
+
+  it('builds compact upward-normal meadow grass tufts and flower stems while keeping grassTuft opaque', () => {
+    const tuftGeom = buildMeadowGrassTuftGeometry();
+    tuftGeom.computeBoundingBox();
+    const bb = tuftGeom.boundingBox!;
+    expect(bb.min.y).toBeGreaterThanOrEqual(-1e-4);
+    expect(bb.max.y).toBeGreaterThanOrEqual(0.14);
+    expect(bb.max.y).toBeLessThanOrEqual(0.24);
+    const tuftTriCount = tuftGeom.getIndex()
+      ? tuftGeom.getIndex()!.count / 3
+      : tuftGeom.getAttribute('position').count / 3;
+    expect(tuftTriCount).toBeGreaterThanOrEqual(4);
+
+    const tuftNormals = tuftGeom.getAttribute('normal');
+    for (let i = 0; i < tuftNormals.count; i += 1) {
+      expect(tuftNormals.getY(i)).toBeGreaterThanOrEqual(0.94);
+    }
+    tuftGeom.dispose();
+
+    const flowerGeom = buildLowProfileFlowerGeometry();
+    const flowerNormals = flowerGeom.getAttribute('normal');
+    for (let i = 0; i < flowerNormals.count; i += 1) {
+      expect(flowerNormals.getY(i)).toBeGreaterThanOrEqual(0.94);
+    }
+    flowerGeom.dispose();
+
+    const world = createInitialWorldState(1024);
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const built = buildHomesteadScene(
+      world.zones.homestead,
+      textures.getSeasonBundle('spring'),
+      lighting.sharedUniforms,
+      water,
+    );
+
+    const grassMesh = built.group.getObjectByName('clutter_grass') as THREE.InstancedMesh | undefined;
+    expect(grassMesh).toBeDefined();
+    expect(grassMesh!.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+    expect(grassMesh!.layers.isEnabled(LAYER_OUTLINE)).toBe(false);
+    expect(grassMesh!.castShadow).toBe(false);
+    expect(grassMesh!.receiveShadow).toBe(true);
+    const grassMat = grassMesh!.material as PixelToonMaterial;
+    expect(grassMat.uniforms['uWindAmp']?.value as number).toBeLessThanOrEqual(0.025);
+
+    grassMesh!.geometry.computeBoundingBox();
+    const meshBb = grassMesh!.geometry.boundingBox!;
+    expect(meshBb.max.y - meshBb.min.y).toBeLessThanOrEqual(0.24);
+    const meshNormals = grassMesh!.geometry.getAttribute('normal');
+    for (let i = 0; i < meshNormals.count; i += 1) {
+      expect(meshNormals.getY(i)).toBeGreaterThanOrEqual(0.9);
+    }
+
+    const ox = FOLIAGE_SLOTS.grassTuft.col * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+    const oy = FOLIAGE_SLOTS.grassTuft.row * SLOT_STRIDE_PX + SLOT_GUTTER_PX;
+    for (const season of ['spring', 'summer', 'autumn', 'winter'] as const) {
+      const bundle = textures.getSeasonBundle(season);
+      const data = (bundle.foliageAtlas.image as { data: Uint8Array }).data;
+      for (let ly = 0; ly < SLOT_INNER_SIZE; ly += 1) {
+        for (let lx = 0; lx < SLOT_INNER_SIZE; lx += 1) {
+          const idx = ((oy + ly) * FOLIAGE_ATLAS_SPEC.width + (ox + lx)) * 4;
+          expect(data[idx + 3]).toBe(255);
+        }
+      }
+      if (season === 'spring') {
+        const baseIdx = ((oy + SLOT_INNER_SIZE - 1) * FOLIAGE_ATLAS_SPEC.width + ox + 1) * 4;
+        const darkLeafGreen = Number.parseInt(PALETTE.springLeafDark.slice(3, 5), 16);
+        expect(data[baseIdx + 1]!).toBeGreaterThan(darkLeafGreen + 15);
+      }
+    }
 
     built.dispose();
     water.dispose();

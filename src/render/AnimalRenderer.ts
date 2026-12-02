@@ -99,6 +99,32 @@ function finalizeGeometry(buf: ColoredBuffers): THREE.BufferGeometry {
   return geom;
 }
 
+function appendTrimmedRoofWing(
+  b: ColoredBuffers,
+  cx: number,
+  cy: number,
+  cz: number,
+  spanX: number,
+  thickness: number,
+  slopeDepth: number,
+  rotX: number,
+): void {
+  appendBox(b, cx, cy, cz, spanX, thickness, slopeDepth, PALETTE.roofTerracotta, rotX, 0, 0);
+  const soffitOffset = thickness * 0.5 + 0.01;
+  const soffitY = cy - Math.cos(rotX) * soffitOffset;
+  const soffitZ = cz + Math.sin(rotX) * soffitOffset;
+  appendBox(b, cx, soffitY, soffitZ, spanX - 0.06, 0.06, slopeDepth - 0.04, PALETTE.warmCedar, rotX, 0, 0);
+
+  const eaveDirZ = rotX >= 0 ? 1 : -1;
+  const eaveZ = cz + eaveDirZ * (slopeDepth * 0.5 * Math.cos(rotX) - 0.01);
+  const eaveY = cy - slopeDepth * 0.5 * Math.sin(Math.abs(rotX)) - 0.04;
+  appendBox(b, cx, eaveY, eaveZ, spanX + 0.04, 0.12, 0.09, PALETTE.warmBark);
+
+  const bargeX = spanX * 0.5 + 0.02;
+  appendBox(b, cx - bargeX, cy, cz, 0.1, thickness + 0.04, slopeDepth + 0.04, PALETTE.warmBark, rotX, 0, 0);
+  appendBox(b, cx + bargeX, cy, cz, 0.1, thickness + 0.04, slopeDepth + 0.04, PALETTE.warmBark, rotX, 0, 0);
+}
+
 function buildCoopStructureGeometry(): THREE.BufferGeometry {
   const b = createBuffers();
   appendBox(b, 6.5, 0.125, 12.0, 2.85, 0.25, 1.9, PALETTE.stone);
@@ -107,9 +133,9 @@ function buildCoopStructureGeometry(): THREE.BufferGeometry {
   appendBox(b, 7.72, 0.85, 11.85, 0.18, 1.24, 1.56, PALETTE.warmBark);
   appendBox(b, 6.5, 0.85, 12.6, 2.62, 0.18, 0.12, PALETTE.warmCedar);
   appendBox(b, 6.5, 1.72, 11.85, 2.4, 0.56, 1.0, PALETTE.creamPlaster);
-  appendBox(b, 6.5, 1.65, 11.35, 3.0, 0.16, 1.15, PALETTE.roofTerracotta, -0.45, 0, 0);
-  appendBox(b, 6.5, 1.65, 12.35, 3.0, 0.16, 1.15, PALETTE.roofTerracotta, 0.45, 0, 0);
-  appendBox(b, 6.5, 1.96, 11.85, 3.06, 0.18, 0.28, PALETTE.slate);
+  appendTrimmedRoofWing(b, 6.5, 1.69, 11.35, 3.0, 0.26, 1.15, -0.45);
+  appendTrimmedRoofWing(b, 6.5, 1.69, 12.35, 3.0, 0.26, 1.15, 0.45);
+  appendBox(b, 6.5, 2.02, 11.85, 3.08, 0.18, 0.28, PALETTE.slate);
   appendBox(b, 6.45, 0.46, 12.62, 0.56, 0.5, 0.1, '#261d24');
   appendBox(b, 6.45, 0.26, 12.82, 0.62, 0.08, 0.42, PALETTE.warmCedar, 0.35, 0, 0);
 
@@ -171,12 +197,15 @@ function buildBarnStructureGeometry(): THREE.BufferGeometry {
   appendBox(b, 6.0, 1.2, 20.46, 3.55, 0.16, 0.12, PALETTE.warmBark);
   // Gable peaks & sloped terracotta roof
   appendBox(b, 6.0, 2.26, 19.35, 3.25, 0.72, 1.42, PALETTE.creamPlaster);
-  appendBox(b, 6.0, 2.22, 18.68, 3.96, 0.18, 1.58, PALETTE.roofTerracotta, -0.46, 0, 0);
-  appendBox(b, 6.0, 2.22, 20.02, 3.96, 0.18, 1.58, PALETTE.roofTerracotta, 0.46, 0, 0);
-  appendBox(b, 6.0, 2.66, 19.35, 4.02, 0.2, 0.34, PALETTE.slate);
+  appendTrimmedRoofWing(b, 6.0, 2.27, 18.68, 3.96, 0.28, 1.58, -0.46);
+  appendTrimmedRoofWing(b, 6.0, 2.27, 20.02, 3.96, 0.28, 1.58, 0.46);
+  appendBox(b, 6.0, 2.72, 19.35, 4.06, 0.2, 0.34, PALETTE.slate);
   // Hayloft dormer with golden hay bale peeking out
   appendBox(b, 6.0, 2.12, 20.28, 1.05, 0.68, 0.8, PALETTE.warmCedar);
-  appendBox(b, 6.0, 2.52, 20.32, 1.24, 0.16, 0.96, PALETTE.roofTerracotta);
+  appendBox(b, 6.0, 2.56, 20.32, 1.26, 0.24, 0.98, PALETTE.roofTerracotta);
+  appendBox(b, 6.0, 2.43, 20.32, 1.3, 0.08, 1.02, PALETTE.warmBark);
+  appendBox(b, 5.38, 2.56, 20.32, 0.08, 0.26, 1.02, PALETTE.warmBark);
+  appendBox(b, 6.62, 2.56, 20.32, 0.08, 0.26, 1.02, PALETTE.warmBark);
   appendBox(b, 6.0, 2.08, 20.68, 0.62, 0.46, 0.16, '#261d24');
   appendBox(b, 6.0, 1.98, 20.72, 0.46, 0.32, 0.18, PALETTE.sunflowerGold);
   // Wide double barn doors facing south
@@ -420,6 +449,7 @@ export class AnimalRenderer {
     });
     this.materials.push(structMat);
     this.coopStructMesh = new THREE.Mesh(structGeom, structMat);
+    this.coopStructMesh.name = 'coop_structure';
     this.coopStructMesh.castShadow = true;
     this.coopStructMesh.receiveShadow = true;
     assignRenderLayers(this.coopStructMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -524,6 +554,7 @@ export class AnimalRenderer {
     });
     this.materials.push(barnMat);
     this.barnStructMesh = new THREE.Mesh(barnGeom, barnMat);
+    this.barnStructMesh.name = 'barn_structure';
     this.barnStructMesh.castShadow = true;
     this.barnStructMesh.receiveShadow = true;
     assignRenderLayers(this.barnStructMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
