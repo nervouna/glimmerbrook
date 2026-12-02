@@ -360,11 +360,10 @@ export function HUD() {
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
-  const toggleLocale = useGameStore((s) => s.toggleLocale);
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
-  const [controlsExpanded, setControlsExpanded] = useState(true);
+  const [controlsExpanded, setControlsExpanded] = useState(false);
 
   const showGameplayHud = hudVisible && !titleScreenOpen && !photoModeOpen;
   const showTelemetryBadge = qaTelemetryEnabled && qaTelemetry !== null;
@@ -526,19 +525,6 @@ export function HUD() {
                 {paused && <span className="glimmer-paused-tag">{t(locale, 'hud.paused')}</span>}
                 <button
                   type="button"
-                  className="glimmer-locale-btn"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    actions?.playUiClick();
-                    toggleLocale();
-                  }}
-                  title={t(locale, 'app.languageLabel')}
-                  data-testid="hud-lang-toggle"
-                >
-                  {t(locale, 'hud.langToggle')}
-                </button>
-                <button
-                  type="button"
                   className={`glimmer-hud-icon-btn${audioMuted ? ' is-muted' : ''}`}
                   onClick={(e) => {
                     e.currentTarget.blur();
@@ -549,7 +535,6 @@ export function HUD() {
                   data-testid="hud-mute-btn"
                 >
                   <SpeakerGlyph muted={audioMuted} />
-                  <span>N</span>
                 </button>
                 <button
                   type="button"
@@ -563,7 +548,6 @@ export function HUD() {
                   data-testid="hud-journal-btn"
                 >
                   <JournalGlyph />
-                  <span>Tab</span>
                 </button>
                 <button
                   type="button"
@@ -577,7 +561,6 @@ export function HUD() {
                   data-testid="hud-map-btn"
                 >
                   <MapGlyph />
-                  <span>M</span>
                 </button>
                 <button
                   type="button"
@@ -591,20 +574,19 @@ export function HUD() {
                   data-testid="hud-photo-btn"
                 >
                   <CameraGlyph />
-                  <span>P</span>
                 </button>
                 <button
                   type="button"
-                  className="glimmer-hud-icon-btn"
+                  className="glimmer-hud-icon-btn glimmer-hud-pause-btn"
                   onClick={(e) => {
                     e.currentTarget.blur();
                     actions?.togglePauseModal();
                   }}
                   title={`${t(locale, 'hud.pauseBtn')} (Esc)`}
+                  aria-label={t(locale, 'hud.pauseBtn')}
                   data-testid="hud-pause-btn"
                 >
                   <span>{t(locale, 'hud.pauseBtn')}</span>
-                  <kbd className="glimmer-kbd-mini">Esc</kbd>
                 </button>
               </div>
             </div>
