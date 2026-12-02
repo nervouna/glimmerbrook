@@ -19,6 +19,7 @@ import {
   buildBroadleafCanopyGeometry,
   buildForageClusterRenderer,
   buildLowProfileFlowerGeometry,
+  buildMeadowGrassTuftGeometry,
   buildMergedZoneTerrainGeometry,
   buildPineCanopyGeometry,
   buildTreeTrunkGeometry,
@@ -680,35 +681,12 @@ function buildOutdoorZoneFromShell(
 
   let gInst: THREE.InstancedMesh | null = null;
   if (grassPositions.length > 0) {
-    const gb = new GeometryBuilder();
-    const guv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
-    for (let i = 0; i < 3; i += 1) {
-      const a = (i / 3) * Math.PI + 0.25;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      gb.addQuad(
-        v3(-ca * 0.075, 0, -sa * 0.075),
-        v3(ca * 0.075, 0, sa * 0.075),
-        v3(ca * 0.115, 0.32, sa * 0.115),
-        v3(ca * 0.065, 0.32, sa * 0.065),
-        v3(-sa, 0.35, ca),
-        guv.u0,
-        guv.v1,
-        guv.u1,
-        guv.v0,
-        0xffffff,
-        0,
-        0,
-        1,
-        1,
-      );
-    }
-    const gGeom = gb.build();
+    const gGeom = buildMeadowGrassTuftGeometry();
     geometries.push(gGeom);
     const gMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
       side: THREE.DoubleSide,
-      windAmp: 0.05,
-      windFreq: 2.4,
+      windAmp: 0.022,
+      windFreq: 2.5,
       useWindAttribute: true,
     });
     materials.push(gMat);
@@ -1259,30 +1237,26 @@ function addPitchedBuilding(
   bodyB.addTiledBox(cx, baseH + 1.48, cz + hd + 0.08, 1.04, 0.1, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   bodyB.addTiledBox(cx, 0.1, cz + hd + 0.28, 1.35, 0.2, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
 
-  // Sloped roof planes + ridge beam
+  // Sloped roof slabs + ridge beam
   const overhangX = 0.35;
   const overhangZ = 0.42;
   const x0 = cx - hw - overhangX;
   const x1 = cx + hw + overhangX;
-  const rSlope = Math.hypot(hd + overhangZ, ridgeHeight + 0.12);
-  const addSlope = (zEdge: number, signZ: number) => {
-    const ny = (hd + overhangZ) / rSlope;
-    const nz = signZ * ((ridgeHeight + 0.12) / rSlope);
-    const axisV = v3(0, -(ridgeHeight + 0.12) / rSlope, (zEdge - cz) / rSlope);
-    roofB.addTiledFace(
-      v3(x0, wallTopY + ridgeHeight + 0.06, cz),
-      v3(1, 0, 0),
-      axisV,
-      x1 - x0,
-      rSlope,
-      v3(0, ny, nz),
-      ARCH_ATLAS_SPEC,
-      roofSlot,
-      roofColor,
-    );
+  const yLow = wallTopY - 0.06;
+  const yHigh = wallTopY + ridgeHeight + 0.06;
+  const isCedarRoof = roofSlot === ARCH_SLOTS.cedarPlanks;
+  const slabOptions = {
+    roofColor,
+    soffitSlot: ARCH_SLOTS.cedarPlanks,
+    soffitColor: '#dfc6ae',
+    trimSlot: isCedarRoof ? ARCH_SLOTS.slateTrim : ARCH_SLOTS.cedarPlanks,
+    trimColor: isCedarRoof ? '#a8b2c4' : '#a87d60',
+    eaveTrim: true,
+    vergeTrim: true,
   };
-  addSlope(cz - hd - overhangZ, -1);
-  addSlope(cz + hd + overhangZ, 1);
+  for (const zEave of [cz - hd - overhangZ, cz + hd + overhangZ]) {
+    roofB.addSlopedRoofSlab(x0, x1, yLow, yHigh, zEave, cz, 0.26, ARCH_ATLAS_SPEC, roofSlot, slabOptions);
+  }
   roofB.addTiledBox(cx, wallTopY + ridgeHeight + 0.08, cz, x1 - x0 + 0.12, 0.22, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
 
   addRoofRidgeSnowCap(
@@ -1451,7 +1425,26 @@ export function buildSquareScene(
       propsB.addTiledBox(smForgeX, 2.15, smZ0 + 1.4, 1.15, 4.3, 1.15, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
       propsB.addTiledBox(smForgeX, 4.5, smZ0 + 1.4, 1.28, 0.4, 1.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
       snowBuilder.addTiledBox(smForgeX, 4.76, smZ0 + 1.4, 1.32, 0.1, 1.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      roofB.addTiledBox(smForgeX, 2.02, smForgeZ + 0.22, 1.65, 0.14, 1.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#4d5768');
+      roofB.addSlopedRoofSlab(
+        smForgeX - 0.85,
+        smForgeX + 0.85,
+        2.12,
+        2.4,
+        smForgeZ + 1.1,
+        smForgeZ - 0.68,
+        0.24,
+        ARCH_ATLAS_SPEC,
+        ARCH_SLOTS.slateTrim,
+        {
+          roofColor: '#4d5768',
+          soffitSlot: ARCH_SLOTS.cedarPlanks,
+          soffitColor: '#cfa888',
+          trimSlot: ARCH_SLOTS.cedarPlanks,
+          trimColor: '#9c7254',
+          eaveTrim: true,
+        },
+      );
+      roofB.addTiledBox(smForgeX, 1.9, smForgeZ + 0.9, 1.62, 0.12, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#9a7052');
       propsB.addTiledBox(smForgeX + 0.65, 1.0, smForgeZ + 0.9, 0.14, 1.95, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
       // Forge Hearth Base, Anvil & Water Quench Trough
       propsB.addTiledBox(smForgeX, 0.5, smForgeZ, 1.25, 1.0, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);

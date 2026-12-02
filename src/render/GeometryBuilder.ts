@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ELEVATION_HEIGHT, findStairRunAt } from '../game/collision';
 import type { TileGround, ZoneState } from '../sim/state';
 import {
+  ARCH_ATLAS_SPEC,
+  ARCH_SLOTS,
   type AtlasSlot,
   type AtlasSpec,
   TERRAIN_ATLAS_SPEC,
@@ -9,6 +11,16 @@ import {
   TEXELS_PER_TILE,
   computeAtlasUVRect,
 } from './PixelTextures';
+
+export interface SlopedRoofSlabOptions {
+  roofColor?: string | number;
+  soffitSlot?: AtlasSlot;
+  soffitColor?: string | number;
+  trimSlot?: AtlasSlot;
+  trimColor?: string | number;
+  eaveTrim?: boolean;
+  vergeTrim?: boolean;
+}
 
 export interface Vec3Tuple {
   x: number;
@@ -415,6 +427,227 @@ export class GeometryBuilder {
       offY,
       wb,
     );
+  }
+
+  private addSlopedPrism(
+    xMin: number,
+    xMax: number,
+    yLow: number,
+    yHigh: number,
+    zLow: number,
+    zHigh: number,
+    thickness: number,
+    spec: AtlasSpec,
+    roofSlot: AtlasSlot,
+    roofColor: string | number,
+    soffitSlot: AtlasSlot,
+    soffitColor: string | number,
+    trimSlot: AtlasSlot,
+    trimColor: string | number,
+    chunked = true,
+  ): void {
+    const widthX = xMax - xMin;
+    const dz = zHigh - zLow;
+    const dy = yHigh - yLow;
+    const slopeLen = Math.hypot(dz, dy);
+    if (widthX <= 1e-5 || slopeLen <= 1e-5) return;
+
+    const signLowZ = zLow >= zHigh ? 1 : -1;
+    const signHighZ = -signLowZ;
+    const nyTop = Math.abs(dz) / slopeLen;
+    const nzTop = signLowZ * (Math.abs(dy) / slopeLen);
+    const axisV = v3(0, (yLow - yHigh) / slopeLen, (zLow - zHigh) / slopeLen);
+
+    if (!chunked) {
+      const topUv = computeAtlasUVRect(spec, roofSlot, 0, 0, Math.min(32, widthX * TEXELS_PER_TILE), Math.min(32, slopeLen * TEXELS_PER_TILE));
+      const sofUv = computeAtlasUVRect(spec, soffitSlot, 0, 0, Math.min(32, widthX * TEXELS_PER_TILE), Math.min(32, slopeLen * TEXELS_PER_TILE));
+      const eaveUv = computeAtlasUVRect(spec, trimSlot, 0, 0, Math.min(32, widthX * TEXELS_PER_TILE), Math.max(1, Math.min(32, thickness * TEXELS_PER_TILE)));
+      const sideUv = computeAtlasUVRect(spec, trimSlot, 0, 0, Math.min(32, slopeLen * TEXELS_PER_TILE), Math.max(1, Math.min(32, thickness * TEXELS_PER_TILE)));
+      this.addQuad(v3(xMin, yHigh, zHigh), v3(xMax, yHigh, zHigh), v3(xMax, yLow, zLow), v3(xMin, yLow, zLow), v3(0, nyTop, nzTop), topUv.u0, topUv.v0, topUv.u1, topUv.v1, roofColor);
+      this.addQuad(v3(xMin, yHigh - thickness, zHigh), v3(xMax, yHigh - thickness, zHigh), v3(xMax, yLow - thickness, zLow), v3(xMin, yLow - thickness, zLow), v3(0, -nyTop, -nzTop), sofUv.u0, sofUv.v0, sofUv.u1, sofUv.v1, soffitColor);
+      this.addQuad(v3(xMin, yLow, zLow), v3(xMax, yLow, zLow), v3(xMax, yLow - thickness, zLow), v3(xMin, yLow - thickness, zLow), v3(0, 0, signLowZ), eaveUv.u0, eaveUv.v0, eaveUv.u1, eaveUv.v1, trimColor);
+      this.addQuad(v3(xMin, yHigh, zHigh), v3(xMax, yHigh, zHigh), v3(xMax, yHigh - thickness, zHigh), v3(xMin, yHigh - thickness, zHigh), v3(0, 0, signHighZ), sofUv.u0, sofUv.v0, sofUv.u1, sofUv.v1, soffitColor);
+      this.addQuad(v3(xMin, yHigh, zHigh), v3(xMin, yLow, zLow), v3(xMin, yLow - thickness, zLow), v3(xMin, yHigh - thickness, zHigh), v3(-1, 0, 0), sideUv.u0, sideUv.v0, sideUv.u1, sideUv.v1, trimColor);
+      this.addQuad(v3(xMax, yLow, zLow), v3(xMax, yHigh, zHigh), v3(xMax, yHigh - thickness, zHigh), v3(xMax, yLow - thickness, zLow), v3(1, 0, 0), sideUv.u0, sideUv.v0, sideUv.u1, sideUv.v1, trimColor);
+      return;
+    }
+
+    this.addTiledFace(
+      v3(xMin, yHigh, zHigh),
+      v3(1, 0, 0),
+      axisV,
+      widthX,
+      slopeLen,
+      v3(0, nyTop, nzTop),
+      spec,
+      roofSlot,
+      roofColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yHigh - thickness, zHigh),
+      v3(1, 0, 0),
+      axisV,
+      widthX,
+      slopeLen,
+      v3(0, -nyTop, -nzTop),
+      spec,
+      soffitSlot,
+      soffitColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yLow, zLow),
+      v3(1, 0, 0),
+      v3(0, -1, 0),
+      widthX,
+      thickness,
+      v3(0, 0, signLowZ),
+      spec,
+      trimSlot,
+      trimColor,
+    );
+
+    this.addTiledFace(
+      v3(xMin, yHigh, zHigh),
+      v3(1, 0, 0),
+      v3(0, -1, 0),
+      widthX,
+      thickness,
+      v3(0, 0, signHighZ),
+      spec,
+      soffitSlot,
+      soffitColor,
+    );
+
+    const maxChunk = 2.0;
+    const cols = Math.max(1, Math.ceil(slopeLen / maxChunk - 1e-5));
+    const vTexels = Math.max(1, Math.min(32, thickness * TEXELS_PER_TILE));
+    for (let c = 0; c < cols; c += 1) {
+      const sStart = c * maxChunk;
+      const sEnd = Math.min(slopeLen, (c + 1) * maxChunk);
+      const chunkLen = sEnd - sStart;
+      if (chunkLen <= 1e-5) continue;
+
+      const yTop0 = yHigh + axisV.y * sStart;
+      const z0Chunk = zHigh + axisV.z * sStart;
+      const yTop1 = yHigh + axisV.y * sEnd;
+      const z1Chunk = zHigh + axisV.z * sEnd;
+      const uv = computeAtlasUVRect(
+        spec,
+        trimSlot,
+        0,
+        0,
+        Math.min(32, chunkLen * TEXELS_PER_TILE),
+        vTexels,
+      );
+
+      this.addQuad(
+        v3(xMin, yTop0, z0Chunk),
+        v3(xMin, yTop1, z1Chunk),
+        v3(xMin, yTop1 - thickness, z1Chunk),
+        v3(xMin, yTop0 - thickness, z0Chunk),
+        v3(-1, 0, 0),
+        uv.u0,
+        uv.v0,
+        uv.u1,
+        uv.v1,
+        trimColor,
+      );
+
+      this.addQuad(
+        v3(xMax, yTop1, z1Chunk),
+        v3(xMax, yTop0, z0Chunk),
+        v3(xMax, yTop0 - thickness, z0Chunk),
+        v3(xMax, yTop1 - thickness, z1Chunk),
+        v3(1, 0, 0),
+        uv.u0,
+        uv.v0,
+        uv.u1,
+        uv.v1,
+        trimColor,
+      );
+    }
+  }
+
+  addSlopedRoofSlab(
+    x0: number,
+    x1: number,
+    yLow: number,
+    yHigh: number,
+    zLow: number,
+    zHigh: number,
+    thickness = 0.26,
+    spec: AtlasSpec = ARCH_ATLAS_SPEC,
+    roofSlot: AtlasSlot = ARCH_SLOTS.roofTerracotta,
+    options: SlopedRoofSlabOptions = {},
+  ): void {
+    const xMin = Math.min(x0, x1);
+    const xMax = Math.max(x0, x1);
+    const widthX = xMax - xMin;
+    if (widthX <= 1e-5 || Math.hypot(zHigh - zLow, yHigh - yLow) <= 1e-5) return;
+
+    const roofColor = options.roofColor ?? 0xffffff;
+    const soffitSlot = options.soffitSlot ?? ARCH_SLOTS.cedarPlanks;
+    const soffitColor = options.soffitColor ?? '#dfc6ae';
+    const trimSlot = options.trimSlot ?? ARCH_SLOTS.cedarPlanks;
+    const trimColor = options.trimColor ?? '#a87d60';
+
+    this.addSlopedPrism(
+      xMin,
+      xMax,
+      yLow,
+      yHigh,
+      zLow,
+      zHigh,
+      thickness,
+      spec,
+      roofSlot,
+      roofColor,
+      soffitSlot,
+      soffitColor,
+      trimSlot,
+      trimColor,
+    );
+
+    if (options.eaveTrim) {
+      const signLowZ = zLow >= zHigh ? 1 : -1;
+      const zOut = zLow + signLowZ * 0.04;
+      const yTop = yLow - thickness + 0.07;
+      const yBot = yLow - thickness;
+      const uv = computeAtlasUVRect(spec, soffitSlot, 0, 0, Math.min(32, widthX * TEXELS_PER_TILE), 2);
+      this.addQuad(v3(xMin, yTop, zOut), v3(xMax, yTop, zOut), v3(xMax, yBot, zOut), v3(xMin, yBot, zOut), v3(0, 0, signLowZ), uv.u0, uv.v0, uv.u1, uv.v1, soffitColor);
+      this.addQuad(v3(xMin, yTop, zLow), v3(xMax, yTop, zLow), v3(xMax, yTop, zOut), v3(xMin, yTop, zOut), v3(0, 1, 0), uv.u0, uv.v0, uv.u1, uv.v1, soffitColor);
+      this.addQuad(v3(xMin, yBot, zOut), v3(xMax, yBot, zOut), v3(xMax, yBot, zLow), v3(xMin, yBot, zLow), v3(0, -1, 0), uv.u0, uv.v0, uv.u1, uv.v1, soffitColor);
+      this.addQuad(v3(xMin, yTop, zLow), v3(xMin, yTop, zOut), v3(xMin, yBot, zOut), v3(xMin, yBot, zLow), v3(-1, 0, 0), uv.u0, uv.v0, uv.u1, uv.v1, soffitColor);
+      this.addQuad(v3(xMax, yTop, zOut), v3(xMax, yTop, zLow), v3(xMax, yBot, zLow), v3(xMax, yBot, zOut), v3(1, 0, 0), uv.u0, uv.v0, uv.u1, uv.v1, soffitColor);
+    }
+
+    if (options.vergeTrim) {
+      const vergeH = thickness + 0.05;
+      for (const [vx0, vx1] of [
+        [xMin - 0.035, xMin + 0.03],
+        [xMax - 0.03, xMax + 0.035],
+      ] as const) {
+        this.addSlopedPrism(
+          vx0,
+          vx1,
+          yLow + 0.03,
+          yHigh + 0.03,
+          zLow,
+          zHigh,
+          vergeH,
+          spec,
+          trimSlot,
+          trimColor,
+          soffitSlot,
+          soffitColor,
+          trimSlot,
+          trimColor,
+          false,
+        );
+      }
+    }
   }
 
   addGableTriangle(
