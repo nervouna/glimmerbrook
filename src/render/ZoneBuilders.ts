@@ -22,6 +22,8 @@ import {
   buildMergedZoneTerrainGeometry,
   buildPineCanopyGeometry,
   buildTreeTrunkGeometry,
+  buildTwigClumpGeometry,
+  buildWeedClumpGeometry,
   buildZoneSignposts,
   clamp01,
   createClutterSuppressionSync,
@@ -912,6 +914,41 @@ function buildOutdoorZoneFromShell(
 
     pooledBuckets.push({ kind: 'hardwood', mesh: hwTrunkInst, lastSignature: '' });
     pooledBuckets.push({ kind: 'hardwood', mesh: hwCrownInst, lastSignature: '' });
+
+    const weedGeom = buildWeedClumpGeometry();
+    geometries.push(weedGeom);
+    const weedMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
+      outlineObjectId: 201,
+      instanceIdStride: 1,
+      windAmp: 0.018,
+      windFreq: 2.0,
+      useWindAttribute: true,
+    });
+    materials.push(weedMat);
+    foliageMaterials.push(weedMat);
+    const weedInst = new THREE.InstancedMesh(weedGeom, weedMat, pooledNodeCapacity);
+    weedInst.name = 'clutter_weed';
+    weedInst.castShadow = false;
+    weedInst.receiveShadow = true;
+    assignRenderLayers(weedInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(weedInst);
+    pooledBuckets.push({ kind: 'weed', mesh: weedInst, lastSignature: '' });
+
+    const twigGeom = buildTwigClumpGeometry();
+    geometries.push(twigGeom);
+    const twigMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+      outlineObjectId: 210,
+      instanceIdStride: 1,
+    });
+    materials.push(twigMat);
+    archMaterials.push(twigMat);
+    const twigInst = new THREE.InstancedMesh(twigGeom, twigMat, pooledNodeCapacity);
+    twigInst.name = 'clutter_twig';
+    twigInst.castShadow = false;
+    twigInst.receiveShadow = true;
+    assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(twigInst);
+    pooledBuckets.push({ kind: 'twig', mesh: twigInst, lastSignature: '' });
   }
 
   // Track playable trees for hit/fell sync

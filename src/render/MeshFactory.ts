@@ -1211,6 +1211,55 @@ export function buildLowProfileFlowerGeometry(): THREE.BufferGeometry {
   return b.build();
 }
 
+export function buildWeedClumpGeometry(): THREE.BufferGeometry {
+  const b = new GeometryBuilder();
+
+  b.addHexPrism(0, 0, 0.34, 0, 0.27, 0.22, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xd8ded4, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+
+  b.addHexPrism(-0.19, 0, 0.26, 0.06, 0.19, 0.15, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xd2d8ce, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+  b.addHexPrism(0.19, 0, 0.25, -0.06, 0.19, 0.15, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xdce2d8, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+  b.addHexPrism(-0.06, 0, 0.28, -0.18, 0.19, 0.15, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xd6dcd2, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+  b.addHexPrism(0.07, 0, 0.27, 0.17, 0.19, 0.15, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xe0e6dc, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+
+  b.addHexPrism(0.01, 0.2, 0.46, -0.01, 0.22, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xedf2e8, {
+    capTop: true,
+    windBaseY: 0.14,
+  });
+  b.addTiledBox(-0.07, 0.44, 0.04, 0.14, 0.2, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xf6faf2, {
+    windBaseY: 0.14,
+  });
+  b.addTiledBox(0.14, 0.36, -0.05, 0.16, 0.16, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xeaf0e6, {
+    windBaseY: 0.14,
+  });
+  b.addTiledBox(-0.13, 0.33, 0.11, 0.14, 0.14, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy, 0xe4eae0, {
+    windBaseY: 0.14,
+  });
+
+  return b.build();
+}
+
+export function buildTwigClumpGeometry(): THREE.BufferGeometry {
+  const b = new GeometryBuilder();
+  b.addTiledBox(0, 0.0625, 0, 0.5625, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+  b.addTiledBox(0.0625, 0.125, 0.125, 0.125, 0.125, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+  return b.build();
+}
+
 export interface TrackedClutterEntry {
   x: number;
   y: number;
@@ -2587,7 +2636,7 @@ export function buildHomesteadScene(
       ? buildCanopyGroup(accentTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.accentCanopy), 175)
       : null;
 
-  // 13. Lush Instanced 3D Grass Tufts, Low-Profile Wildflowers & Weeds ([LAYER_OPAQUE] ONLY — NO LAYER_OUTLINE)
+  // 13. Lush Instanced 3D Grass Tufts & Low-Profile Wildflowers ([LAYER_OPAQUE] ONLY) + Outlined Obstacles
   const grassPositions: PlacedInstance[] = [];
   const flowerPositions: PlacedInstance[] = [];
   const weedPositions: PlacedInstance[] = [];
@@ -2618,7 +2667,7 @@ export function buildHomesteadScene(
           x: tx + 0.5,
           y: elevY,
           z: ty + 0.5,
-          scale: 0.95 + scatterRng.next() * 0.2,
+          scale: 0.94 + scatterRng.next() * 0.14,
           rot: scatterRng.next() * Math.PI,
           tx,
           ty,
@@ -2777,12 +2826,13 @@ export function buildHomesteadScene(
 
   let weedInst: THREE.InstancedMesh | null = null;
   if (weedPositions.length > 0) {
-    const wGeom = createGrassTuftGeometry(0.46, 0.14);
+    const wGeom = buildWeedClumpGeometry();
     geometries.push(wGeom);
     const wMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
-      side: THREE.DoubleSide,
-      windAmp: 0.06,
-      windFreq: 2.3,
+      outlineObjectId: 201,
+      instanceIdStride: 1,
+      windAmp: 0.018,
+      windFreq: 2.0,
       useWindAttribute: true,
     });
     materials.push(wMat);
@@ -2791,7 +2841,7 @@ export function buildHomesteadScene(
     weedInst.name = 'clutter_weed';
     weedInst.castShadow = false;
     weedInst.receiveShadow = true;
-    assignRenderLayers(weedInst, [LAYER_OPAQUE]);
+    assignRenderLayers(weedInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
     weedPositions.forEach((p, idx) => {
       dummy.position.set(p.x, p.y, p.z);
       dummy.rotation.set(0, p.rot, 0);
@@ -2841,10 +2891,7 @@ export function buildHomesteadScene(
 
   let twigInst: THREE.InstancedMesh | null = null;
   if (twigPositions.length > 0) {
-    const twBuilder = new GeometryBuilder();
-    twBuilder.addTiledBox(0, 0.0625, 0, 0.5625, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-    twBuilder.addTiledBox(0.0625, 0.125, 0.125, 0.125, 0.125, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-    const twGeom = twBuilder.build();
+    const twGeom = buildTwigClumpGeometry();
     geometries.push(twGeom);
     const twMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
       outlineObjectId: 210,

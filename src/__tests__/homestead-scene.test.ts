@@ -19,7 +19,13 @@ import { CharacterRig } from '../render/CharacterRig';
 import { AnimalRenderer } from '../render/AnimalRenderer';
 import { CropBatchRenderer } from '../render/CropMeshes';
 import { LightingController } from '../render/LightingController';
-import { buildFarmhouseScene, buildHomesteadScene, samplePondBasinY } from '../render/MeshFactory';
+import {
+  buildFarmhouseScene,
+  buildHomesteadScene,
+  buildTwigClumpGeometry,
+  buildWeedClumpGeometry,
+  samplePondBasinY,
+} from '../render/MeshFactory';
 import { NpcRenderer } from '../render/NpcRenderer';
 import { PlaceableRenderer } from '../render/PlaceableRenderer';
 import { buildRiverbankScene, buildSquareScene } from '../render/ZoneBuilders';
@@ -902,6 +908,99 @@ describe('visual craft polish, dynamic props, and GPU triangle budget', () => {
 
     rbBuilt.dispose();
     fh.dispose();
+    water.dispose();
+    lighting.dispose();
+    textures.dispose();
+  });
+
+  it('renders Homestead clutter_weed as thick outlined 3D brambles with seasonal swap and sickle-clear sync while keeping grass/flowers un-outlined', () => {
+    const weedGeom = buildWeedClumpGeometry();
+    weedGeom.computeBoundingBox();
+    const bb = weedGeom.boundingBox!;
+    const width = bb.max.x - bb.min.x;
+    const depth = bb.max.z - bb.min.z;
+    const height = bb.max.y - bb.min.y;
+    const maxHoriz = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x), Math.abs(bb.min.z), Math.abs(bb.max.z));
+    const triCount = weedGeom.getIndex()
+      ? weedGeom.getIndex()!.count / 3
+      : weedGeom.getAttribute('position').count / 3;
+
+    expect(width).toBeGreaterThanOrEqual(0.65);
+    expect(width).toBeCloseTo(0.7091, 3);
+    expect(depth).toBeGreaterThanOrEqual(0.65);
+    expect(depth).toBeCloseTo(0.73, 4);
+    expect(height).toBeGreaterThanOrEqual(0.48);
+    expect(height).toBeCloseTo(0.54, 4);
+    expect(maxHoriz).toBeLessThanOrEqual(0.42);
+    expect(maxHoriz).toBeCloseTo(0.37, 4);
+    expect(triCount).toBeLessThanOrEqual(140);
+    expect(triCount).toBe(126);
+    weedGeom.dispose();
+
+    const twigGeom = buildTwigClumpGeometry();
+    expect(twigGeom.getAttribute('position').count).toBeGreaterThan(0);
+    twigGeom.dispose();
+
+    const world = createInitialWorldState(1024);
+    const homestead = world.zones.homestead;
+    const textures = new PixelTextures();
+    const lighting = new LightingController();
+    const water = new WaterRenderer({ sharedUniforms: lighting.sharedUniforms });
+    const spring = textures.getSeasonBundle('spring');
+    const autumn = textures.getSeasonBundle('autumn');
+    const built = buildHomesteadScene(homestead, spring, lighting.sharedUniforms, water);
+
+    const weedMesh = built.group.getObjectByName('clutter_weed') as THREE.InstancedMesh | undefined;
+    expect(weedMesh).toBeDefined();
+    expect(weedMesh!.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+    expect(weedMesh!.layers.isEnabled(LAYER_OUTLINE)).toBe(true);
+    expect(weedMesh!.castShadow).toBe(false);
+    expect(weedMesh!.receiveShadow).toBe(true);
+    expect(weedMesh!.material).toBeInstanceOf(PixelToonMaterial);
+    const weedMat = weedMesh!.material as PixelToonMaterial;
+    expect(weedMat.outlineObjectId).toBe(201);
+    expect(weedMat.instanceIdStride).toBe(1);
+    expect(weedMat.side).toBe(THREE.FrontSide);
+    expect(weedMat.uniforms['uMap']?.value).toBe(spring.foliageAtlas);
+
+    weedMesh!.geometry.computeBoundingBox();
+    const meshBb = weedMesh!.geometry.boundingBox!;
+    expect(meshBb.max.x - meshBb.min.x).toBeGreaterThanOrEqual(0.65);
+    expect(meshBb.max.z - meshBb.min.z).toBeGreaterThanOrEqual(0.65);
+    expect(meshBb.max.y - meshBb.min.y).toBeGreaterThanOrEqual(0.48);
+    expect(
+      Math.max(Math.abs(meshBb.min.x), Math.abs(meshBb.max.x), Math.abs(meshBb.min.z), Math.abs(meshBb.max.z)),
+    ).toBeLessThanOrEqual(0.42);
+
+    built.applySeasonBundle(autumn);
+    expect(weedMat.uniforms['uMap']?.value).toBe(autumn.foliageAtlas);
+
+    const grassMesh = built.group.getObjectByName('clutter_grass') as THREE.InstancedMesh | undefined;
+    const flowerMesh = built.group.getObjectByName('clutter_flower') as THREE.InstancedMesh | undefined;
+    expect(grassMesh).toBeDefined();
+    expect(flowerMesh).toBeDefined();
+    expect(grassMesh!.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+    expect(grassMesh!.layers.isEnabled(LAYER_OUTLINE)).toBe(false);
+    expect(flowerMesh!.layers.isEnabled(LAYER_OPAQUE)).toBe(true);
+    expect(flowerMesh!.layers.isEnabled(LAYER_OUTLINE)).toBe(false);
+
+    let weedCoord: { x: number; y: number } | null = null;
+    for (let y = 1; y < homestead.height - 1 && !weedCoord; y += 1) {
+      for (let x = 1; x < homestead.width - 1; x += 1) {
+        if (getTile(homestead, x, y)?.obstacle?.kind === 'weed') {
+          weedCoord = { x, y };
+          break;
+        }
+      }
+    }
+    expect(weedCoord).not.toBeNull();
+    expect(getVisibleInstancedPositionsInTile(built.group, 'clutter_weed', weedCoord!.x, weedCoord!.y)).toHaveLength(1);
+
+    delete getTile(homestead, weedCoord!.x, weedCoord!.y)!.obstacle;
+    expect(built.syncObstacles(homestead)).toBe(true);
+    expect(getVisibleInstancedPositionsInTile(built.group, 'clutter_weed', weedCoord!.x, weedCoord!.y)).toHaveLength(0);
+
+    built.dispose();
     water.dispose();
     lighting.dispose();
     textures.dispose();
