@@ -17,6 +17,48 @@ import {
 const PX = 1 / 16;
 const MAX_READY_INDICATORS = 32;
 
+export const PATH_DIR = {
+  N: 1,
+  E: 2,
+  S: 4,
+  W: 8,
+  NE: 16,
+  SE: 32,
+  SW: 64,
+  NW: 128,
+} as const;
+
+const PATH_NEIGHBOR_OFFSETS: ReadonlyArray<readonly [number, number, number]> = [
+  [0, -1, PATH_DIR.N],
+  [1, 0, PATH_DIR.E],
+  [0, 1, PATH_DIR.S],
+  [-1, 0, PATH_DIR.W],
+  [1, -1, PATH_DIR.NE],
+  [1, 1, PATH_DIR.SE],
+  [-1, 1, PATH_DIR.SW],
+  [-1, -1, PATH_DIR.NW],
+];
+
+export function computePathNeighborMask(
+  zone: ZoneState,
+  tx: number,
+  ty: number,
+  pathId: 'path_stone' | 'path_wood',
+): number {
+  const center = getTile(zone, tx, ty);
+  if (!center) return 0;
+  const matchGround = pathId === 'path_stone' ? 'stone' : 'wood';
+  let mask = 0;
+  for (const [dx, dy, bit] of PATH_NEIGHBOR_OFFSETS) {
+    const neighbor = getTile(zone, tx + dx, ty + dy);
+    if (!neighbor || neighbor.elevation !== center.elevation) continue;
+    if (neighbor.placeable?.id === pathId || neighbor.ground === matchGround) {
+      mask |= bit;
+    }
+  }
+  return mask;
+}
+
 class PlaceableGeomBuilder {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
@@ -91,6 +133,139 @@ class PlaceableGeomBuilder {
       }
     }
     box.dispose();
+  }
+
+  private pushVertex(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    u: number,
+    v: number,
+    r: number,
+    g: number,
+    b: number,
+  ): number {
+    const idx = this.positions.length / 3;
+    this.positions.push(x, y, z);
+    this.normals.push(nx, ny, nz);
+    this.uvs.push(u, v);
+    this.colors.push(r, g, b);
+    this.windWeights.push(0);
+    return idx;
+  }
+
+  addPolygonPrism(
+    pointsXZ: ReadonlyArray<readonly [number, number]>,
+    y0: number,
+    y1: number,
+    colorHex: string | number,
+  ): void {
+    const n = pointsXZ.length;
+    if (n < 3) return;
+    this.tmpColor.set(colorHex);
+    const { r, g, b } = this.tmpColor;
+
+    let mx = 0;
+    let mz = 0;
+    for (let i = 0; i < n; i += 1) {
+      mx += pointsXZ[i]![0];
+      mz += pointsXZ[i]![1];
+    }
+    mx /= n;
+    mz /= n;
+
+    const topCenter = this.pushVertex(mx, y1, mz, 0, 1, 0, 0.5, 0.5, r, g, b);
+    const topRing: number[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const pt = pointsXZ[i]!;
+      topRing.push(this.pushVertex(pt[0], y1, pt[1], 0, 1, 0, 0.5, 0.5, r, g, b));
+    }
+    for (let i = 0; i < n; i += 1) {
+      const next = (i + 1) % n;
+      const p0 = pointsXZ[i]!;
+      const p1 = pointsXZ[next]!;
+      const crossY = (p0[1] - mz) * (p1[0] - mx) - (p0[0] - mx) * (p1[1] - mz);
+      if (crossY >= 0) {
+        this.indices.push(topCenter, topRing[i]!, topRing[next]!);
+      } else {
+        this.indices.push(topCenter, topRing[next]!, topRing[i]!);
+      }
+    }
+
+    for (let i = 0; i < n; i += 1) {
+      const next = (i + 1) % n;
+      const p0 = pointsXZ[i]!;
+      const p1 = pointsXZ[next]!;
+      const ex = p1[0] - p0[0];
+      const ez = p1[1] - p0[1];
+      const len = Math.hypot(ex, ez);
+      if (len < 1e-6) continue;
+      let nx = ez / len;
+      let nz = -ex / len;
+      const midX = (p0[0] + p1[0]) * 0.5 - mx;
+      const midZ = (p0[1] + p1[1]) * 0.5 - mz;
+      if (nx * midX + nz * midZ < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+
+      const i0 = this.pushVertex(p0[0], y1, p0[1], nx, 0, nz, 0, 1, r, g, b);
+      const i1 = this.pushVertex(p1[0], y1, p1[1], nx, 0, nz, 1, 1, r, g, b);
+      const i2 = this.pushVertex(p1[0], y0, p1[1], nx, 0, nz, 1, 0, r, g, b);
+      const i3 = this.pushVertex(p0[0], y0, p0[1], nx, 0, nz, 0, 0, r, g, b);
+
+      const e1x = p1[0] - p0[0];
+      const e1z = p1[1] - p0[1];
+      const e2y = y0 - y1;
+      const cx = -e1z * e2y;
+      const cz = e1x * e2y;
+      const dot = cx * nx + cz * nz;
+      if (dot >= 0) {
+        this.indices.push(i0, i1, i2, i0, i2, i3);
+      } else {
+        this.indices.push(i0, i2, i1, i0, i3, i2);
+      }
+    }
+  }
+
+  addChamferedRect(
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    y0: number,
+    y1: number,
+    cNW: number,
+    cNE: number,
+    cSE: number,
+    cSW: number,
+    colorHex: string | number,
+  ): void {
+    const pts: Array<readonly [number, number]> = [];
+    if (cNW > 1e-5) {
+      pts.push([x0, z0 + cNW], [x0 + cNW, z0]);
+    } else {
+      pts.push([x0, z0]);
+    }
+    if (cNE > 1e-5) {
+      pts.push([x1 - cNE, z0], [x1, z0 + cNE]);
+    } else {
+      pts.push([x1, z0]);
+    }
+    if (cSE > 1e-5) {
+      pts.push([x1, z1 - cSE], [x1 - cSE, z1]);
+    } else {
+      pts.push([x1, z1]);
+    }
+    if (cSW > 1e-5) {
+      pts.push([x0 + cSW, z1], [x0, z1 - cSW]);
+    } else {
+      pts.push([x0, z1]);
+    }
+    this.addPolygonPrism(pts, y0, y1, colorHex);
   }
 
   build(): THREE.BufferGeometry {
@@ -423,6 +598,407 @@ function appendFenceGeometry(
   }
 }
 
+interface PathCornerConfig {
+  readonly sx: -1 | 1;
+  readonly sz: -1 | 1;
+  readonly hasA: boolean;
+  readonly hasB: boolean;
+  readonly hasDiag: boolean;
+}
+
+function appendStonePathGeometry(
+  foliagePath: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+  mask: number,
+): void {
+  const hasN = (mask & PATH_DIR.N) !== 0;
+  const hasE = (mask & PATH_DIR.E) !== 0;
+  const hasS = (mask & PATH_DIR.S) !== 0;
+  const hasW = (mask & PATH_DIR.W) !== 0;
+  const hasNE = (mask & PATH_DIR.NE) !== 0;
+  const hasSE = (mask & PATH_DIR.SE) !== 0;
+  const hasSW = (mask & PATH_DIR.SW) !== 0;
+  const hasNW = (mask & PATH_DIR.NW) !== 0;
+
+  const tx = Math.floor(cx);
+  const tz = Math.floor(cz);
+  const seed = ((tx * 73856093) ^ (tz * 19349663)) >>> 0;
+  const jitter = (shift: number): number => (((seed >> shift) & 7) - 3.5) * (PX * 0.12);
+
+  const bedX0 = cx - PX * (hasW ? 8.0 : 6.8);
+  const bedX1 = cx + PX * (hasE ? 8.0 : 6.8);
+  const bedZ0 = cz - PX * (hasN ? 8.0 : 6.8);
+  const bedZ1 = cz + PX * (hasS ? 8.0 : 6.8);
+
+  const cNW = !hasN && !hasW ? PX * 2.8 : 0;
+  const cNE = !hasN && !hasE ? PX * 2.8 : 0;
+  const cSE = !hasS && !hasE ? PX * 2.8 : 0;
+  const cSW = !hasS && !hasW ? PX * 2.8 : 0;
+
+  foliagePath.addChamferedRect(
+    bedX0,
+    bedX1,
+    bedZ0,
+    bedZ1,
+    by,
+    by + PX * 0.44,
+    cNW,
+    cNE,
+    cSE,
+    cSW,
+    '#4c505b',
+  );
+
+  const corners: readonly PathCornerConfig[] = [
+    { sx: 1, sz: -1, hasA: hasN, hasB: hasE, hasDiag: hasNE },
+    { sx: 1, sz: 1, hasA: hasS, hasB: hasE, hasDiag: hasSE },
+    { sx: -1, sz: 1, hasA: hasS, hasB: hasW, hasDiag: hasSW },
+    { sx: -1, sz: -1, hasA: hasN, hasB: hasW, hasDiag: hasNW },
+  ];
+
+  for (const c of corners) {
+    if (!c.hasA || !c.hasB) continue;
+    if (c.hasDiag) {
+      const fx0 = c.sx > 0 ? cx + PX * 5.2 : cx - PX * 8.0;
+      const fx1 = c.sx > 0 ? cx + PX * 8.0 : cx - PX * 5.2;
+      const fz0 = c.sz > 0 ? cz + PX * 5.2 : cz - PX * 8.0;
+      const fz1 = c.sz > 0 ? cz + PX * 8.0 : cz - PX * 5.2;
+      foliagePath.addChamferedRect(fx0, fx1, fz0, fz1, by, by + PX * 0.46, 0, 0, 0, 0, '#4c505b');
+      foliagePath.addChamferedRect(
+        cx + c.sx * PX * 6.4 - PX * 1.5,
+        cx + c.sx * PX * 6.4 + PX * 1.5,
+        cz + c.sz * PX * 6.4 - PX * 1.5,
+        cz + c.sz * PX * 6.4 + PX * 1.5,
+        by + PX * 0.4,
+        by + PX * 0.94,
+        PX * 0.7,
+        PX * 0.7,
+        PX * 0.7,
+        PX * 0.7,
+        '#9598a0',
+      );
+    } else {
+      foliagePath.addPolygonPrism(
+        [
+          [cx + c.sx * PX * 4.8, cz + c.sz * PX * 4.8],
+          [cx + c.sx * PX * 8.0, cz + c.sz * PX * 5.2],
+          [cx + c.sx * PX * 7.4, cz + c.sz * PX * 7.4],
+          [cx + c.sx * PX * 5.2, cz + c.sz * PX * 8.0],
+        ],
+        by,
+        by + PX * 0.45,
+        '#4c505b',
+      );
+      foliagePath.addChamferedRect(
+        cx + c.sx * PX * 5.6 - PX * 1.65,
+        cx + c.sx * PX * 5.6 + PX * 1.65,
+        cz + c.sz * PX * 5.6 - PX * 1.65,
+        cz + c.sz * PX * 5.6 + PX * 1.65,
+        by + PX * 0.4,
+        by + PX * 0.92,
+        PX * 0.85,
+        PX * 0.85,
+        PX * 0.85,
+        PX * 0.85,
+        '#9b9ea4',
+      );
+    }
+  }
+
+  const addCobble = (
+    ox: number,
+    oz: number,
+    hw: number,
+    hd: number,
+    hPx: number,
+    color: string,
+    chamferScale = 0.9,
+  ) => {
+    const ch = PX * chamferScale;
+    foliagePath.addChamferedRect(
+      cx + ox - hw,
+      cx + ox + hw,
+      cz + oz - hd,
+      cz + oz + hd,
+      by + PX * 0.4,
+      by + PX * hPx,
+      ch,
+      ch,
+      ch,
+      ch,
+      color,
+    );
+  };
+
+  const nwInset = !hasN && !hasW ? PX * 0.9 : 0;
+  const neInset = !hasN && !hasE ? PX * 0.9 : 0;
+  const seInset = !hasS && !hasE ? PX * 0.9 : 0;
+  const swInset = !hasS && !hasW ? PX * 0.9 : 0;
+
+  addCobble(
+    -PX * 2.5 + nwInset * 0.5 + jitter(0),
+    -PX * 2.4 + nwInset * 0.5 + jitter(3),
+    PX * 2.6 - nwInset * 0.35,
+    PX * 2.4 - nwInset * 0.35,
+    0.98,
+    '#b2aca0',
+  );
+  addCobble(
+    PX * 2.6 - neInset * 0.5 + jitter(6),
+    -PX * 2.2 + neInset * 0.5 + jitter(9),
+    PX * 2.4 - neInset * 0.35,
+    PX * 2.5 - neInset * 0.35,
+    0.94,
+    PALETTE.stone,
+  );
+  addCobble(
+    -PX * 2.8 + swInset * 0.5 + jitter(12),
+    PX * 2.4 - swInset * 0.5 + jitter(15),
+    PX * 2.3 - swInset * 0.35,
+    PX * 2.3 - swInset * 0.35,
+    0.92,
+    '#7d808a',
+  );
+  addCobble(
+    PX * 2.4 - seInset * 0.5 + jitter(18),
+    PX * 2.6 - seInset * 0.5 + jitter(21),
+    PX * 2.5 - seInset * 0.35,
+    PX * 2.3 - seInset * 0.35,
+    0.97,
+    '#9d9fa4',
+  );
+  addCobble(jitter(24) * 0.6, jitter(27) * 0.6, PX * 1.9, PX * 1.7, 1.0, '#c2bcb0', 0.8);
+
+  if (hasN) {
+    addCobble(-PX * 2.5, -PX * 6.4, PX * 2.1, PX * 1.6, 0.94, '#989a9e', 0.75);
+    addCobble(PX * 2.4, -PX * 6.3, PX * 2.0, PX * 1.7, 0.92, PALETTE.stone, 0.75);
+  } else {
+    addCobble(-PX * 3.1, -PX * 6.5, PX * 0.85, PX * 0.75, 0.78, PALETTE.darkStone, 0.35);
+    addCobble(PX * 2.8, -PX * 6.6, PX * 0.75, PX * 0.65, 0.76, '#7a8078', 0.35);
+  }
+  if (hasS) {
+    addCobble(-PX * 2.3, PX * 6.4, PX * 2.1, PX * 1.6, 0.94, PALETTE.stone, 0.75);
+    addCobble(PX * 2.6, PX * 6.3, PX * 2.0, PX * 1.7, 0.92, '#a7a298', 0.75);
+  } else {
+    addCobble(-PX * 2.7, PX * 6.6, PX * 0.8, PX * 0.7, 0.78, '#7a8078', 0.35);
+    addCobble(PX * 3.2, PX * 6.4, PX * 0.85, PX * 0.75, 0.76, PALETTE.darkStone, 0.35);
+  }
+  if (hasW) {
+    addCobble(-PX * 6.4, -PX * 2.2, PX * 1.6, PX * 2.0, 0.94, '#9c9ea4', 0.75);
+    addCobble(-PX * 6.3, PX * 2.4, PX * 1.7, PX * 2.0, 0.92, PALETTE.stone, 0.75);
+  } else {
+    addCobble(-PX * 6.6, -PX * 2.4, PX * 0.7, PX * 0.8, 0.78, PALETTE.darkStone, 0.35);
+    addCobble(-PX * 6.5, PX * 2.6, PX * 0.75, PX * 0.85, 0.76, '#7a8078', 0.35);
+  }
+  if (hasE) {
+    addCobble(PX * 6.4, -PX * 2.4, PX * 1.6, PX * 2.0, 0.94, PALETTE.stone, 0.75);
+    addCobble(PX * 6.3, PX * 2.3, PX * 1.7, PX * 2.0, 0.92, '#a8a49b', 0.75);
+  } else {
+    addCobble(PX * 6.5, -PX * 2.1, PX * 0.75, PX * 0.8, 0.78, '#7a8078', 0.35);
+    addCobble(PX * 6.6, PX * 2.7, PX * 0.7, PX * 0.75, 0.76, PALETTE.darkStone, 0.35);
+  }
+}
+
+function appendBeveledPlank(
+  foliagePath: PlaceableGeomBuilder,
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  by: number,
+  cNW: number,
+  cNE: number,
+  cSE: number,
+  cSW: number,
+  topColor: string,
+): void {
+  foliagePath.addChamferedRect(
+    x0,
+    x1,
+    z0,
+    z1,
+    by + PX * 0.4,
+    by + PX * 0.76,
+    cNW,
+    cNE,
+    cSE,
+    cSW,
+    PALETTE.warmBark,
+  );
+  const inset = PX * 0.25;
+  foliagePath.addChamferedRect(
+    x0 + inset,
+    x1 - inset,
+    z0 + inset,
+    z1 - inset,
+    by + PX * 0.74,
+    by + PX * 0.98,
+    Math.max(0, cNW - inset),
+    Math.max(0, cNE - inset),
+    Math.max(0, cSE - inset),
+    Math.max(0, cSW - inset),
+    topColor,
+  );
+}
+
+function appendWoodPathGeometry(
+  foliagePath: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+  mask: number,
+): void {
+  const hasN = (mask & PATH_DIR.N) !== 0;
+  const hasE = (mask & PATH_DIR.E) !== 0;
+  const hasS = (mask & PATH_DIR.S) !== 0;
+  const hasW = (mask & PATH_DIR.W) !== 0;
+  const hasNE = (mask & PATH_DIR.NE) !== 0;
+  const hasSE = (mask & PATH_DIR.SE) !== 0;
+  const hasSW = (mask & PATH_DIR.SW) !== 0;
+  const hasNW = (mask & PATH_DIR.NW) !== 0;
+
+  const hasHoriz = hasE || hasW;
+  const hasVert = hasN || hasS;
+  const horizontalOnly = hasHoriz && !hasVert;
+
+  if (horizontalOnly) {
+    const sx0 = cx - PX * (hasW ? 8.0 : 6.6);
+    const sx1 = cx + PX * (hasE ? 8.0 : 6.6);
+    foliagePath.addChamferedRect(sx0, sx1, cz - PX * 5.1, cz - PX * 3.4, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+    foliagePath.addChamferedRect(sx0, sx1, cz + PX * 3.4, cz + PX * 5.1, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+  } else {
+    const sz0 = cz - PX * (hasN ? 8.0 : 6.6);
+    const sz1 = cz + PX * (hasS ? 8.0 : 6.6);
+    foliagePath.addChamferedRect(cx - PX * 5.1, cx - PX * 3.4, sz0, sz1, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+    foliagePath.addChamferedRect(cx + PX * 3.4, cx + PX * 5.1, sz0, sz1, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+    if (hasW) {
+      foliagePath.addChamferedRect(cx - PX * 8.0, cx - PX * 4.5, cz - PX * 5.1, cz - PX * 3.4, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+      foliagePath.addChamferedRect(cx - PX * 8.0, cx - PX * 4.5, cz + PX * 3.4, cz + PX * 5.1, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+    }
+    if (hasE) {
+      foliagePath.addChamferedRect(cx + PX * 4.5, cx + PX * 8.0, cz - PX * 5.1, cz - PX * 3.4, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+      foliagePath.addChamferedRect(cx + PX * 4.5, cx + PX * 8.0, cz + PX * 3.4, cz + PX * 5.1, by, by + PX * 0.42, 0, 0, 0, 0, PALETTE.warmBark);
+    }
+  }
+
+  const outerChamfer = PX * 2.2;
+
+  if (horizontalOnly) {
+    for (let i = -2; i <= 2; i += 1) {
+      const x0 = cx + i * PX * 2.8 - PX * 1.15;
+      const x1 = cx + i * PX * 2.8 + PX * 1.15;
+      const shade = i % 2 === 0 ? PALETTE.warmCedar : '#bf8450';
+      const nw = i === -2 && !hasW ? outerChamfer : 0;
+      const sw = i === -2 && !hasW ? outerChamfer : 0;
+      const ne = i === 2 && !hasE ? outerChamfer : 0;
+      const se = i === 2 && !hasE ? outerChamfer : 0;
+      appendBeveledPlank(foliagePath, x0, x1, cz - PX * 6.8, cz + PX * 6.8, by, nw, ne, se, sw, shade);
+    }
+    if (hasW) {
+      appendBeveledPlank(foliagePath, cx - PX * 8.0, cx - PX * 6.5, cz - PX * 6.6, cz + PX * 6.6, by, 0, 0, 0, 0, PALETTE.warmCedar);
+    }
+    if (hasE) {
+      appendBeveledPlank(foliagePath, cx + PX * 6.5, cx + PX * 8.0, cz - PX * 6.6, cz + PX * 6.6, by, 0, 0, 0, 0, PALETTE.warmCedar);
+    }
+    return;
+  }
+
+  if (!hasHoriz) {
+    for (let i = -2; i <= 2; i += 1) {
+      const z0 = cz + i * PX * 2.8 - PX * 1.15;
+      const z1 = cz + i * PX * 2.8 + PX * 1.15;
+      const shade = i % 2 === 0 ? PALETTE.warmCedar : '#bf8450';
+      const nw = i === -2 && !hasN ? outerChamfer : 0;
+      const ne = i === -2 && !hasN ? outerChamfer : 0;
+      const sw = i === 2 && !hasS ? outerChamfer : 0;
+      const se = i === 2 && !hasS ? outerChamfer : 0;
+      appendBeveledPlank(foliagePath, cx - PX * 6.8, cx + PX * 6.8, z0, z1, by, nw, ne, se, sw, shade);
+    }
+    if (hasN) {
+      appendBeveledPlank(foliagePath, cx - PX * 6.6, cx + PX * 6.6, cz - PX * 8.0, cz - PX * 6.5, by, 0, 0, 0, 0, PALETTE.warmCedar);
+    }
+    if (hasS) {
+      appendBeveledPlank(foliagePath, cx - PX * 6.6, cx + PX * 6.6, cz + PX * 6.5, cz + PX * 8.0, by, 0, 0, 0, 0, PALETTE.warmCedar);
+    }
+    return;
+  }
+
+  const cNW = !hasN && !hasW ? outerChamfer : 0;
+  const cNE = !hasN && !hasE ? outerChamfer : 0;
+  const cSE = !hasS && !hasE ? outerChamfer : 0;
+  const cSW = !hasS && !hasW ? outerChamfer : 0;
+  appendBeveledPlank(
+    foliagePath,
+    cx - PX * 6.8,
+    cx + PX * 6.8,
+    cz - PX * 6.8,
+    cz + PX * 6.8,
+    by,
+    cNW,
+    cNE,
+    cSE,
+    cSW,
+    '#bf8450',
+  );
+  appendBeveledPlank(
+    foliagePath,
+    cx - PX * 4.4,
+    cx + PX * 4.4,
+    cz - PX * 4.4,
+    cz + PX * 4.4,
+    by + PX * 0.04,
+    PX * 1.2,
+    PX * 1.2,
+    PX * 1.2,
+    PX * 1.2,
+    PALETTE.warmCedar,
+  );
+
+  if (hasN) {
+    appendBeveledPlank(foliagePath, cx - PX * 6.6, cx + PX * 6.6, cz - PX * 8.0, cz - PX * 5.8, by, 0, 0, 0, 0, PALETTE.warmCedar);
+  }
+  if (hasS) {
+    appendBeveledPlank(foliagePath, cx - PX * 6.6, cx + PX * 6.6, cz + PX * 5.8, cz + PX * 8.0, by, 0, 0, 0, 0, PALETTE.warmCedar);
+  }
+  if (hasW) {
+    appendBeveledPlank(foliagePath, cx - PX * 8.0, cx - PX * 5.8, cz - PX * 6.6, cz + PX * 6.6, by, 0, 0, 0, 0, PALETTE.warmCedar);
+  }
+  if (hasE) {
+    appendBeveledPlank(foliagePath, cx + PX * 5.8, cx + PX * 8.0, cz - PX * 6.6, cz + PX * 6.6, by, 0, 0, 0, 0, PALETTE.warmCedar);
+  }
+
+  const corners: readonly PathCornerConfig[] = [
+    { sx: 1, sz: -1, hasA: hasN, hasB: hasE, hasDiag: hasNE },
+    { sx: 1, sz: 1, hasA: hasS, hasB: hasE, hasDiag: hasSE },
+    { sx: -1, sz: 1, hasA: hasS, hasB: hasW, hasDiag: hasSW },
+    { sx: -1, sz: -1, hasA: hasN, hasB: hasW, hasDiag: hasNW },
+  ];
+  for (const c of corners) {
+    if (!c.hasA || !c.hasB) continue;
+    if (c.hasDiag) {
+      const fx0 = c.sx > 0 ? cx + PX * 5.6 : cx - PX * 8.0;
+      const fx1 = c.sx > 0 ? cx + PX * 8.0 : cx - PX * 5.6;
+      const fz0 = c.sz > 0 ? cz + PX * 5.6 : cz - PX * 8.0;
+      const fz1 = c.sz > 0 ? cz + PX * 8.0 : cz - PX * 5.6;
+      appendBeveledPlank(foliagePath, fx0, fx1, fz0, fz1, by, 0, 0, 0, 0, '#bf8450');
+    } else {
+      foliagePath.addPolygonPrism(
+        [
+          [cx + c.sx * PX * 5.2, cz + c.sz * PX * 5.2],
+          [cx + c.sx * PX * 8.0, cz + c.sz * PX * 5.4],
+          [cx + c.sx * PX * 7.6, cz + c.sz * PX * 7.6],
+          [cx + c.sx * PX * 5.4, cz + c.sz * PX * 8.0],
+        ],
+        by + PX * 0.4,
+        by + PX * 0.94,
+        '#c48a56',
+      );
+    }
+  }
+}
+
 function appendPathGeometry(
   foliagePath: PlaceableGeomBuilder,
   cx: number,
@@ -432,57 +1008,10 @@ function appendPathGeometry(
   mask: number,
 ): void {
   if (id === 'path_stone') {
-    foliagePath.addBox(cx, by + PX * 0.35, cz, PX * 14, PX * 0.7, PX * 14, PALETTE.stone);
-    foliagePath.addBox(
-      cx - PX * 2.5,
-      by + PX * 0.65,
-      cz - PX * 2.5,
-      PX * 5.5,
-      PX * 0.5,
-      PX * 5,
-      PALETTE.creamPlaster,
-    );
-    foliagePath.addBox(
-      cx + PX * 2.5,
-      by + PX * 0.65,
-      cz + PX * 2.5,
-      PX * 5.5,
-      PX * 0.5,
-      PX * 5.2,
-      PALETTE.darkStone,
-    );
-    if ((mask & 1) !== 0) {
-      foliagePath.addBox(cx, by + PX * 0.4, cz - PX * 7, PX * 12, PX * 0.7, PX * 4, PALETTE.stone);
-    }
-    if ((mask & 2) !== 0) {
-      foliagePath.addBox(cx + PX * 7, by + PX * 0.4, cz, PX * 4, PX * 0.7, PX * 12, PALETTE.stone);
-    }
-    if ((mask & 4) !== 0) {
-      foliagePath.addBox(cx, by + PX * 0.4, cz + PX * 7, PX * 12, PX * 0.7, PX * 4, PALETTE.stone);
-    }
-    if ((mask & 8) !== 0) {
-      foliagePath.addBox(cx - PX * 7, by + PX * 0.4, cz, PX * 4, PX * 0.7, PX * 12, PALETTE.stone);
-    }
+    appendStonePathGeometry(foliagePath, cx, by, cz, mask);
     return;
   }
-
-  foliagePath.addBox(cx, by + PX * 0.35, cz, PX * 14.5, PX * 0.7, PX * 14.5, PALETTE.warmBark);
-  for (let i = -2; i <= 2; i += 1) {
-    const shade = i % 2 === 0 ? PALETTE.warmCedar : PALETTE.sand;
-    foliagePath.addBox(cx, by + PX * 0.68, cz + i * PX * 2.8, PX * 13.5, PX * 0.45, PX * 2.1, shade);
-  }
-  if ((mask & 1) !== 0) {
-    foliagePath.addBox(cx, by + PX * 0.45, cz - PX * 7, PX * 13, PX * 0.7, PX * 4, PALETTE.warmCedar);
-  }
-  if ((mask & 2) !== 0) {
-    foliagePath.addBox(cx + PX * 7, by + PX * 0.45, cz, PX * 4, PX * 0.7, PX * 13, PALETTE.warmCedar);
-  }
-  if ((mask & 4) !== 0) {
-    foliagePath.addBox(cx, by + PX * 0.45, cz + PX * 7, PX * 13, PX * 0.7, PX * 4, PALETTE.warmCedar);
-  }
-  if ((mask & 8) !== 0) {
-    foliagePath.addBox(cx - PX * 7, by + PX * 0.45, cz, PX * 4, PX * 0.7, PX * 13, PALETTE.warmCedar);
-  }
+  appendWoodPathGeometry(foliagePath, cx, by, cz, mask);
 }
 
 function appendChestGeometry(
@@ -647,8 +1176,6 @@ export class PlaceableRenderer {
     const emissiveBuilder = new PlaceableGeomBuilder();
 
     const isFence = (t: TileState) => t.placeable?.id === 'fence';
-    const isStonePath = (t: TileState) => t.placeable?.id === 'path_stone';
-    const isWoodPath = (t: TileState) => t.placeable?.id === 'path_wood';
 
     for (let ty = 0; ty < zone.height; ty += 1) {
       for (let tx = 0; tx < zone.width; tx += 1) {
@@ -756,7 +1283,7 @@ export class PlaceableRenderer {
               by,
               cz,
               'path_stone',
-              computeAutoTileMask(zone, tx, ty, isStonePath),
+              computePathNeighborMask(zone, tx, ty, 'path_stone'),
             );
             break;
           case 'path_wood':
@@ -766,7 +1293,7 @@ export class PlaceableRenderer {
               by,
               cz,
               'path_wood',
-              computeAutoTileMask(zone, tx, ty, isWoodPath),
+              computePathNeighborMask(zone, tx, ty, 'path_wood'),
             );
             break;
           case 'chest':

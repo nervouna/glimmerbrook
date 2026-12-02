@@ -46,6 +46,7 @@ import {
   computeAtlasUVRect,
 } from './PixelTextures';
 import { PixelToonMaterial } from './PixelToonMaterial';
+import { createZoneTerrainSplatMaterial } from './TerrainSplatMaterial';
 import type { WaterRenderer } from './WaterRenderer';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, LAYER_OUTLINE, LAYER_WATER, assignRenderLayers } from './layers';
 
@@ -284,9 +285,12 @@ function buildOutdoorZoneFromShell(
   };
 
   // 1. Merged 2x2 Coalesced Terrain + Valley Skirt + Cliffs + Stairs + Basins (1 draw call)
+  const isTerrainChannel = (tx: number, _ty: number, cell: TerrainSkirtCell) =>
+    isWaterTileInChannel(tx, cell);
+
   const terrainGeom = buildMergedZoneTerrainGeometry(zone, {
     getCell,
-    isChannel: (tx, _ty, cell) => isWaterTileInChannel(tx, cell),
+    isChannel: isTerrainChannel,
     getSurfaceY: (tx, ty, cell) =>
       cell.ground === 'water' && cell.elevation > 0
         ? cell.elevation * ELEVATION_HEIGHT - 0.56
@@ -298,9 +302,16 @@ function buildOutdoorZoneFromShell(
         : TERRAIN_SLOTS.cliff,
   });
   geometries.push(terrainGeom);
-  const terrainMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
-    outlineObjectId: 1,
-    receiveShadow: true,
+  const terrainMat = createZoneTerrainSplatMaterial({
+    zone,
+    minGridX,
+    maxGridX,
+    minGridY,
+    maxGridY,
+    getCell,
+    isChannel: isTerrainChannel,
+    sharedUniforms,
+    terrainAtlas: bundle.terrainAtlas,
   });
   materials.push(terrainMat);
   const terrainMesh = new THREE.Mesh(terrainGeom, terrainMat);
