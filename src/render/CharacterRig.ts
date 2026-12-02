@@ -128,6 +128,7 @@ export class CharacterRig {
 
   private facingYaw = 0;
   private targetYaw = 0;
+  private baseBodyPitch = 0;
   private walkPhase = 0;
   private lastStepHalfCycle = 0;
   private idlePhase = 0;
@@ -150,6 +151,7 @@ export class CharacterRig {
       outlineObjectId: 200,
     });
 
+    this.bodyPivot.rotation.order = 'YXZ';
     this.root.add(this.bodyPivot);
 
     // Torso, vest trim, collar, belt, buckle, backpack, scarf
@@ -253,7 +255,7 @@ export class CharacterRig {
     const speed = Math.hypot(vx, vz);
     this.targetSpeed = speed;
     this.strolling = strolling;
-    if (speed > 0.05) {
+    if (speed > 0.05 && !this.isSwinging()) {
       this.targetYaw = Math.atan2(vx, vz);
     }
   }
@@ -262,6 +264,14 @@ export class CharacterRig {
     this.facingYaw = yawRad;
     this.targetYaw = yawRad;
     this.bodyPivot.rotation.y = yawRad;
+  }
+
+  faceWorldPoint(targetX: number, targetZ: number): void {
+    const dx = targetX - this.root.position.x;
+    const dz = targetZ - this.root.position.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.snapFacingYaw(Math.atan2(dx, dz));
+    }
   }
 
   getFacingDirection(): Direction {
@@ -292,13 +302,7 @@ export class CharacterRig {
     const active = phase !== 'idle' && phase !== 'escaped';
     if (active) {
       if (targetX !== undefined && targetZ !== undefined) {
-        const dx = targetX - this.root.position.x;
-        const dz = targetZ - this.root.position.z;
-        if (Math.hypot(dx, dz) > 0.05) {
-          this.targetYaw = Math.atan2(dx, dz);
-          this.facingYaw = this.targetYaw;
-          this.bodyPivot.rotation.y = this.facingYaw;
-        }
+        this.faceWorldPoint(targetX, targetZ);
       }
       const cacheKey = `tool_fishing_rod:${toolTier}`;
       let geom = this.toolGeometries.get(cacheKey);
@@ -315,6 +319,7 @@ export class CharacterRig {
       this.rightArmPivot.rotation.set(0, 0, 0);
       this.leftArmPivot.rotation.set(0, 0, 0);
       this.handAnchor.rotation.set(0, 0, 0);
+      this.baseBodyPitch = 0;
       this.bodyPivot.rotation.x = 0;
     }
   }
@@ -331,12 +336,7 @@ export class CharacterRig {
     tier: ToolTier = 0,
   ): void {
     if (targetX !== undefined && targetZ !== undefined) {
-      const dx = targetX - this.root.position.x;
-      const dz = targetZ - this.root.position.z;
-      if (Math.hypot(dx, dz) > 0.05) {
-        this.targetYaw = Math.atan2(dx, dz);
-        this.facingYaw = this.targetYaw;
-      }
+      this.faceWorldPoint(targetX, targetZ);
     }
 
     const cacheKey = `${toolId}:${tier}`;
@@ -388,7 +388,7 @@ export class CharacterRig {
       this.leftArmPivot.rotation.x = -swing * 0.85;
       this.rightArmPivot.rotation.x = swing * 0.85;
       this.bodyPivot.position.y = bob;
-      this.bodyPivot.rotation.x = lean;
+      this.baseBodyPitch = lean;
       this.headPivot.position.y = 0.76 + bob * 0.15;
     } else {
       this.idlePhase += safeDt * 2.4;
@@ -397,7 +397,7 @@ export class CharacterRig {
       this.rightLegPivot.rotation.x *= 1 - relax;
       this.leftArmPivot.rotation.x *= 1 - relax;
       this.rightArmPivot.rotation.x *= 1 - relax;
-      this.bodyPivot.rotation.x *= 1 - relax;
+      this.baseBodyPitch *= 1 - relax;
       const breath = Math.sin(this.idlePhase) * 0.015;
       this.bodyPivot.position.y = breath * 0.5;
       this.headPivot.position.y = 0.76 + breath;
@@ -423,6 +423,7 @@ export class CharacterRig {
         this.rightArmPivot.rotation.set(-0.84 + Math.sin(this.fishingPhaseElapsed * 1.8) * 0.025, 0, 0);
         this.leftArmPivot.rotation.set(-0.18, 0, 0);
         this.handAnchor.rotation.set(-0.18, 0, 0);
+        this.bodyPivot.rotation.x = this.baseBodyPitch;
       } else if (this.fishingPhase === 'bite_alert') {
         this.rightArmPivot.rotation.set(-1.12 + Math.sin(this.fishingPhaseElapsed * 28) * 0.09, 0, 0);
         this.leftArmPivot.rotation.set(-0.48, 0, 0);
@@ -437,10 +438,12 @@ export class CharacterRig {
         this.rightArmPivot.rotation.set(-1.5, 0, 0);
         this.leftArmPivot.rotation.set(-0.4, 0, 0);
         this.handAnchor.rotation.set(-0.1, 0, 0);
+        this.bodyPivot.rotation.x = this.baseBodyPitch;
       }
     } else if (this.swingDuration > 0) {
       this.swingElapsed += safeDt;
       const t = Math.min(1, this.swingElapsed / this.swingDuration);
+      let swingPitch = 0;
       if (t >= 1) {
         this.swingDuration = 0;
         this.swingElapsed = 0;
@@ -453,16 +456,21 @@ export class CharacterRig {
         const arc = Math.sin(t * Math.PI);
         this.rightArmPivot.rotation.set(-0.95 * arc, 0, 0);
         this.handAnchor.rotation.set(0.65 * arc, 0, 0);
+        swingPitch = arc * 0.16;
       } else if (this.swingToolId === 'tool_sickle') {
         const sweep = (t - 0.5) * 2.1;
         this.rightArmPivot.rotation.set(-0.85, sweep * 0.85, -0.45);
         this.handAnchor.rotation.set(0, -sweep * 0.35, 0);
+        swingPitch = Math.sin(t * Math.PI) * 0.14;
       } else {
         const windUp = t < 0.32 ? -2.05 * (t / 0.32) : THREE.MathUtils.lerp(-2.05, 0.38, (t - 0.32) / 0.68);
         this.rightArmPivot.rotation.set(windUp, 0, 0);
         this.handAnchor.rotation.set(0.18, 0, 0);
-        this.bodyPivot.rotation.x += Math.sin(t * Math.PI) * 0.14;
+        swingPitch = Math.sin(t * Math.PI) * 0.24;
       }
+      this.bodyPivot.rotation.x = this.baseBodyPitch + swingPitch;
+    } else {
+      this.bodyPivot.rotation.x = this.baseBodyPitch;
     }
 
     return stepped;
