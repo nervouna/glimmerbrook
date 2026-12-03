@@ -20,6 +20,7 @@ import {
   createInitialBarnState,
   createInitialCavernState,
   createInitialCoopState,
+  createInitialCurioDisplayState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from './state';
@@ -227,6 +228,7 @@ export function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
       ...(tile.crop ? { crop: { ...tile.crop } } : {}),
       ...(tile.obstacle ? { obstacle: { ...tile.obstacle } } : {}),
       ...(tile.forage ? { forage: { ...tile.forage } } : {}),
+      ...(tile.digSpot ? { digSpot: { ...tile.digSpot } } : {}),
       ...(tile.placeable
         ? {
             placeable: {
@@ -374,6 +376,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     totalFishCaught: 0,
     totalCrittersCaught: 0,
     totalGoldEarned: 0,
+    curioDisplay: createInitialCurioDisplayState(),
   };
 
   regenerateZoneForage(world, world.zones.homestead);

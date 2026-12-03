@@ -160,6 +160,26 @@ function resolveDropColor(itemId: string): string {
       return PALETTE.warmLantern;
     case 'raindrop_snail':
       return PALETTE.iceBlue;
+    case 'mooncap_mushroom':
+      return PALETTE.iceBlue;
+    case 'star_dew_herb':
+      return PALETTE.fireflyGlow;
+    case 'old_brass_coin':
+      return PALETTE.sunflowerGold;
+    case 'painted_glaze_shard':
+      return PALETTE.roofTerracotta;
+    case 'sea_tumbled_glass':
+      return PALETTE.waterShallow;
+    case 'pine_resin_amber':
+      return PALETTE.autumnOchre;
+    case 'fossilized_fern':
+      return PALETTE.springGrassMid;
+    case 'sun_bleached_shell':
+      return PALETTE.creamPlaster;
+    case 'millstone_fragment':
+      return PALETTE.stone;
+    case 'starlight_prism':
+      return PALETTE.fireflyGlow;
     case 'dusk_firefly':
       return PALETTE.fireflyGlow;
     case 'moonlit_moth':
@@ -446,6 +466,40 @@ export class JuiceFX {
           7.0,
           0.55,
           1.1,
+        );
+      } else if (ev.type === 'DIG_SPOT_FOUND') {
+        const wx = ev.x + 0.5;
+        const wz = ev.y + 0.5;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.particles,
+          MAX_PARTICLES,
+          wx,
+          wy + 0.14,
+          wz,
+          9,
+          ev.kind === 'driftwood'
+            ? [PALETTE.warmCedar, PALETTE.sand, PALETTE.waterShallow]
+            : [PALETTE.dryTilled, PALETTE.wetTilled, PALETTE.sand],
+          2.0,
+          3.1,
+          13.0,
+          0.42,
+          0.9,
+        );
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 0.28,
+          wz,
+          10,
+          [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.creamPlaster],
+          2.1,
+          3.2,
+          5.5,
+          0.52,
+          0.95,
         );
       } else if (ev.type === 'WEED_CLEARED') {
         const wx = ev.x + 0.5;

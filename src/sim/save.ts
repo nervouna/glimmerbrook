@@ -16,6 +16,7 @@ import {
   type ChickenState,
   type ChickenVariant,
   type CoopState,
+  type CurioDisplayState,
   type ItemStack,
   type MasteryPillarId,
   type NpcId,
@@ -26,6 +27,7 @@ import {
   type SaveData,
   type Season,
   type ShrineOfferingsState,
+  type TileDigSpotKind,
   type TileGround,
   type TileState,
   type ToolTier,
@@ -38,6 +40,7 @@ import {
   createInitialBarnState,
   createInitialCavernState,
   createInitialCoopState,
+  createInitialCurioDisplayState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from './state';
@@ -265,6 +268,22 @@ function validateTileState(raw: unknown, label: string): TileState {
     tile.forage = {
       itemId: assertNonEmptyString(raw.forage.itemId, `${label}.forage.itemId`),
       quality: validateQuality(raw.forage.quality, `${label}.forage.quality`),
+    };
+  }
+
+  if (raw.digSpot !== undefined) {
+    if (
+      !isPlainObject(raw.digSpot) ||
+      (raw.digSpot.kind !== 'sparkle_soil' && raw.digSpot.kind !== 'driftwood')
+    ) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid digSpot at ${label}`);
+    }
+    tile.digSpot = {
+      kind: raw.digSpot.kind as TileDigSpotKind,
+      itemId: assertNonEmptyString(raw.digSpot.itemId, `${label}.digSpot.itemId`),
+      ...(raw.digSpot.noteId !== undefined
+        ? { noteId: assertNonEmptyString(raw.digSpot.noteId, `${label}.digSpot.noteId`) }
+        : {}),
     };
   }
 
@@ -668,6 +687,33 @@ function validateNonNegativeIntCounter(rawValue: unknown, label: string): number
   return assertIntInRange(rawValue, 0, 1000000000, label);
 }
 
+function validateCurioDisplayState(rawValue: unknown): CurioDisplayState {
+  if (rawValue === undefined) {
+    return createInitialCurioDisplayState();
+  }
+  if (!isPlainObject(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.curioDisplay');
+  }
+  const donatedCurios = validateStringArray(rawValue.donatedCurios, 'curioDisplay.donatedCurios');
+  const discoveredNotes = validateStringArray(
+    rawValue.discoveredNotes,
+    'curioDisplay.discoveredNotes',
+  );
+  if (rawValue.claimedMilestones !== undefined && !Array.isArray(rawValue.claimedMilestones)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.curioDisplay.claimedMilestones');
+  }
+  const claimedMilestones = Array.isArray(rawValue.claimedMilestones)
+    ? rawValue.claimedMilestones.map((entry, idx) =>
+        assertIntInRange(entry, 1, 100, `curioDisplay.claimedMilestones[${idx}]`),
+      )
+    : [];
+  return {
+    donatedCurios,
+    claimedMilestones,
+    discoveredNotes,
+  };
+}
+
 function validateBulletinRequests(
   rawRequests: unknown,
   seed: number,
@@ -934,6 +980,15 @@ function validateWorldState(raw: unknown): WorldState {
     'world.totalGoldEarned',
   );
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
+  const curioDisplay = validateCurioDisplayState(raw.curioDisplay);
+  const afternoonSpotsSpawnedDay =
+    raw.afternoonSpotsSpawnedDay === undefined
+      ? undefined
+      : assertIntInRange(raw.afternoonSpotsSpawnedDay, 1, 1000000, 'world.afternoonSpotsSpawnedDay');
+  const nightForageSpawnedDay =
+    raw.nightForageSpawnedDay === undefined
+      ? undefined
+      : assertIntInRange(raw.nightForageSpawnedDay, 1, 1000000, 'world.nightForageSpawnedDay');
 
   const world: WorldState = {
     seed,
@@ -991,6 +1046,9 @@ function validateWorldState(raw: unknown): WorldState {
     totalCrittersCaught,
     totalGoldEarned,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
+    curioDisplay,
+    ...(afternoonSpotsSpawnedDay !== undefined ? { afternoonSpotsSpawnedDay } : {}),
+    ...(nightForageSpawnedDay !== undefined ? { nightForageSpawnedDay } : {}),
   };
 
   if (raw.morningNoteKey !== undefined) {
@@ -1030,6 +1088,7 @@ function validateWorldState(raw: unknown): WorldState {
   }
 
   reconcileMissingRestBenches(world.zones);
+  reconcileMissingCurioDisplay(world.zones);
   reconcileMissingBugNet(world);
 
   return world;
@@ -1080,6 +1139,28 @@ function reconcileMissingRestBenches(zones: WorldState['zones']): void {
           delete tile.obstacle;
           delete tile.forage;
         }
+      }
+    }
+  }
+}
+
+function reconcileMissingCurioDisplay(zones: WorldState['zones']): void {
+  const square = zones.square;
+  if (!square) return;
+  const canonical = SQUARE_ZONE.props.filter((p) => p.kind === 'curio_display');
+  for (const prop of canonical) {
+    if (square.props.some((p) => p.id === prop.id || p.kind === 'curio_display')) {
+      continue;
+    }
+    square.props.push({ ...prop });
+    for (let py = prop.y; py < prop.y + prop.height; py += 1) {
+      for (let px = prop.x; px < prop.x + prop.width; px += 1) {
+        if (px < 0 || px >= square.width || py < 0 || py >= square.height) continue;
+        const tile = square.tiles[py * square.width + px];
+        if (!tile) continue;
+        delete tile.obstacle;
+        delete tile.forage;
+        delete tile.digSpot;
       }
     }
   }

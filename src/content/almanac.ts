@@ -1,6 +1,7 @@
 import type { Season, Weather, ZoneId } from '../sim/state';
 import { getCritterDef } from './critters';
 import { getCropDef } from './crops';
+import { CURIO_LIST } from './curios';
 import { getFishDef } from './fish';
 import { ITEM_LIST, type ItemDefinition } from './items';
 
@@ -52,9 +53,24 @@ const FORAGE_SEASONS: Record<string, readonly Season[]> = {
   wild_chestnut: ['autumn'],
   frost_truffle: ['winter'],
   winter_holly: ['winter'],
+  mooncap_mushroom: ['spring', 'summer', 'autumn', 'winter'],
+  star_dew_herb: ['spring', 'summer', 'autumn', 'winter'],
+};
+
+const FORAGE_TIME_WINDOWS: Record<string, { minMinute: number; maxMinute: number }> = {
+  mooncap_mushroom: { minMinute: 1140, maxMinute: 1440 },
+  star_dew_herb: { minMinute: 1140, maxMinute: 1440 },
 };
 
 const FORAGE_ZONES: readonly ZoneId[] = ['homestead', 'riverbank', 'quarry'];
+
+const CURIO_SOURCE_KEYS: Record<string, string> = Object.fromEntries(
+  CURIO_LIST.map((curio) => [curio.id, curio.sourceKey]),
+);
+
+const CURIO_ZONES: Record<string, readonly ZoneId[]> = Object.fromEntries(
+  CURIO_LIST.map((curio) => [curio.id, curio.zones]),
+);
 
 const SOURCE_KEYS: Record<string, string> = {
   wild_daffodil: 'almanac.sources.forageSpring',
@@ -65,6 +81,9 @@ const SOURCE_KEYS: Record<string, string> = {
   wild_chestnut: 'almanac.sources.forageAutumn',
   frost_truffle: 'almanac.sources.forageWinter',
   winter_holly: 'almanac.sources.forageWinter',
+  mooncap_mushroom: 'almanac.sources.forageNight',
+  star_dew_herb: 'almanac.sources.forageNight',
+  ...CURIO_SOURCE_KEYS,
   wood: 'almanac.sources.wood',
   hardwood: 'almanac.sources.hardwood',
   stone: 'almanac.sources.stone',
@@ -133,6 +152,7 @@ const RESOURCE_ZONES: Record<string, readonly ZoneId[]> = {
   moonstone_gem: ['cavern', 'square'],
   glimmer_shard: ['cavern', 'square'],
   rich_compost: ['homestead'],
+  ...CURIO_ZONES,
 };
 
 const STAR_CAPABLE_ARTISAN_OR_ANIMAL = new Set<string>([
@@ -230,12 +250,14 @@ function buildAlmanacEntry(item: ItemDefinition, category: AlmanacCategoryId): A
     const isForage = item.category === 'forage';
     const seasons = isForage ? FORAGE_SEASONS[item.id] : undefined;
     const zones = isForage ? FORAGE_ZONES : RESOURCE_ZONES[item.id];
+    const window = isForage ? FORAGE_TIME_WINDOWS[item.id] : undefined;
     return {
       id: item.id,
       item,
       category,
       ...(seasons ? { seasons } : {}),
       ...(zones ? { zones } : {}),
+      ...(window ? { minMinute: window.minMinute, maxMinute: window.maxMinute } : {}),
       sourceKey: SOURCE_KEYS[item.id] ?? 'almanac.sources.forageGeneric',
       canHaveStar: isForage,
     };

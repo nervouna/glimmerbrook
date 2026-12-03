@@ -71,6 +71,11 @@ import {
   withdrawFromChest,
 } from '../sim/crafting';
 import {
+  donateCurioToDisplay,
+  excavateDigSpot,
+  refreshTimedWorldDiscoveries,
+} from '../sim/curios';
+import {
   addToShippingBin,
   computeShippingSummary,
   sleepAndAdvanceDay,
@@ -227,6 +232,7 @@ type ContextualTarget =
   | { kind: 'barn_trough' }
   | { kind: 'harvest'; x: number; y: number; cropId: string }
   | { kind: 'forage'; x: number; y: number; itemId: string }
+  | { kind: 'dig_spot'; x: number; y: number; spotKind: 'sparkle_soil' | 'driftwood' }
   | { kind: 'placeable'; x: number; y: number; placeableId: string }
   | { kind: 'portal'; portal: ZonePortal }
   | { kind: 'prop'; prop: ZoneLayoutProp }
@@ -304,7 +310,8 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'cavern_ladder_down' ||
     kind === 'cavern_elevator' ||
     kind === 'rest_bench' ||
-    kind === 'signpost'
+    kind === 'signpost' ||
+    kind === 'curio_display'
   );
 }
 
@@ -349,6 +356,7 @@ export class GameApp {
   private lastCrackedGeodeSeq = 0;
   private windmillModalOpen = false;
   private kitchenModalOpen = false;
+  private curioDisplayModalOpen = false;
   private celebrationOpen = false;
   private festivalModalOpen = false;
   private activeHeartEvent: ActiveHeartEventState | null = null;
@@ -536,6 +544,7 @@ export class GameApp {
       this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -560,6 +569,11 @@ export class GameApp {
     );
     this.resetLateNightWarnState();
     syncNpcsToScheduleImmediate(this.world);
+    const discoveryEvents = refreshTimedWorldDiscoveries(this.world);
+    if (discoveryEvents.length > 0) {
+      this.sceneManager.handleSimEvents(discoveryEvents, this.world);
+    }
+    this.sceneManager.syncZoneState(this.world);
     this.refreshZoneCritters(true);
     this.renderSingleFrame(0);
   }
@@ -636,6 +650,7 @@ export class GameApp {
     } else {
       ensureZone(this.world, zoneId);
       this.world.activeZone = zoneId;
+      refreshTimedWorldDiscoveries(this.world);
     }
     if (prevZone !== zoneId) {
       delete this.world.morningNoteKey;
@@ -1133,6 +1148,7 @@ export class GameApp {
       this.windmillModalOpen ||
       this.cavernElevatorOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.restorationModalStage !== null ||
       this.activeHeartEvent !== null ||
       this.activeDialogue !== null ||
@@ -1371,6 +1387,37 @@ export class GameApp {
             });
           }
         }
+      },
+      openCurioDisplay: () => this.openCurioDisplayModal(),
+      openCurioDisplayFromDialogue: () => {
+        this.closeDialogue(false);
+        this.openCurioDisplayModal();
+      },
+      closeCurioDisplay: () => this.closeCurioDisplayModal(),
+      donateCurio: (curioId) => {
+        this.sceneManager.foleySynth.playUiClick();
+        const res = donateCurioToDisplay(this.world, curioId);
+        if (res.changed) {
+          const locale = gameStore.getState().locale;
+          const def = getItemDef(curioId);
+          const donatedEv = res.events.find((ev) => ev.type === 'CURIO_DONATED');
+          const threshold =
+            donatedEv && donatedEv.type === 'CURIO_DONATED'
+              ? (donatedEv.milestoneThreshold ?? donatedEv.donatedCount)
+              : (this.world.curioDisplay?.donatedCurios.length ?? 0);
+          this.showToast(
+            donatedEv && donatedEv.type === 'CURIO_DONATED' && donatedEv.milestoneThreshold
+              ? 'toasts.curioMilestoneReached'
+              : 'toasts.curioDonated',
+            {
+              item: def ? translateKey(locale, def.nameKey) : curioId,
+              threshold,
+            },
+          );
+          this.applySimResult({ ...res, toastKey: undefined });
+          return;
+        }
+        this.applySimResult(res);
       },
       openCelebration: () => {
         this.closeRestorationModal(false);
@@ -1706,6 +1753,7 @@ export class GameApp {
       this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -2562,6 +2610,7 @@ export class GameApp {
     this.cavernElevatorOpen = false;
     this.windmillModalOpen = false;
     this.kitchenModalOpen = false;
+    this.curioDisplayModalOpen = false;
     this.celebrationOpen = false;
     this.festivalModalOpen = false;
     this.sleepConfirmOpen = false;
@@ -2576,6 +2625,7 @@ export class GameApp {
     gameStore.getState().setCavernElevatorOpen(false);
     gameStore.getState().setWindmillModalOpen(false);
     gameStore.getState().setKitchenModalOpen(false);
+    gameStore.getState().setCurioDisplayModalOpen(false);
     gameStore.getState().setCelebrationOpen(false);
     gameStore.getState().setFestivalModal(false, null);
     gameStore.getState().setSleepConfirmOpen(false);
@@ -2711,6 +2761,10 @@ export class GameApp {
       this.closeKitchenModal();
       return;
     }
+    if (this.curioDisplayModalOpen) {
+      this.closeCurioDisplayModal();
+      return;
+    }
     if (this.restorationModalStage !== null) {
       this.closeRestorationModal();
       return;
@@ -2778,6 +2832,7 @@ export class GameApp {
       this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
@@ -2974,6 +3029,7 @@ export class GameApp {
       this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.sleepConfirmOpen ||
@@ -3197,6 +3253,29 @@ export class GameApp {
     this.inputController.clearHeldKeys();
     gameStore.getState().setCelebrationOpen(true);
     this.renderSingleFrame(0);
+  }
+
+  openCurioDisplayModal(): void {
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.clearOverlayModals();
+    this.curioDisplayModalOpen = true;
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setCurioDisplayModalOpen(true);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private closeCurioDisplayModal(playClick = true): void {
+    if (!this.curioDisplayModalOpen) return;
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.curioDisplayModalOpen = false;
+    gameStore.getState().setCurioDisplayModalOpen(false);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
   }
 
   private closeCelebration(playClick = true): void {
@@ -3815,6 +3894,13 @@ export class GameApp {
       return;
     }
 
+    if (target.kind === 'dig_spot') {
+      this.facePlayerTowardTile(target.x, target.y);
+      const res = excavateDigSpot(this.world, target.x, target.y, 'interact');
+      this.applySimResult(res);
+      return;
+    }
+
     if (target.kind === 'water') {
       const res = refillWateringCan(this.world, target.x, target.y);
       this.applySimResult(res);
@@ -3936,6 +4022,9 @@ export class GameApp {
       case 'rest_bench':
         this.enterRestBench(prop);
         break;
+      case 'curio_display':
+        this.openCurioDisplayModal();
+        break;
       case 'signpost':
         this.sceneManager.foleySynth.playUiClick();
         if (prop.id === 'homestead_signpost_north') {
@@ -3984,6 +4073,10 @@ export class GameApp {
     this.sceneManager.startZoneTransition(() => {
       const res = usePortal(this.world, portal);
       if (res.changed) {
+        const discoveryEvents = refreshTimedWorldDiscoveries(this.world);
+        if (discoveryEvents.length > 0) {
+          res.events.push(...discoveryEvents);
+        }
         this.fishingState = createFishingState();
         this.sceneManager.fishingFX.clear();
         delete this.world.morningNoteKey;
@@ -4043,6 +4136,9 @@ export class GameApp {
       }
       if (tile?.forage) {
         return { kind: 'forage', x: pos.x, y: pos.y, itemId: tile.forage.itemId };
+      }
+      if (tile?.digSpot) {
+        return { kind: 'dig_spot', x: pos.x, y: pos.y, spotKind: tile.digSpot.kind };
       }
     }
 
@@ -4381,6 +4477,7 @@ export class GameApp {
       this.cavernElevatorOpen ||
       this.windmillModalOpen ||
       this.kitchenModalOpen ||
+      this.curioDisplayModalOpen ||
       this.celebrationOpen ||
       this.festivalModalOpen ||
       this.activeHeartEvent !== null ||
@@ -4491,6 +4588,13 @@ export class GameApp {
       };
     }
 
+    if (target.kind === 'dig_spot') {
+      return {
+        actionKey:
+          target.spotKind === 'driftwood' ? 'prompts.gatherDriftwood' : 'prompts.unearthDigSpot',
+      };
+    }
+
     if (target.kind === 'water') {
       return { actionKey: 'prompts.refillWater' };
     }
@@ -4567,6 +4671,8 @@ export class GameApp {
         return { actionKey: 'prompts.useElevator' };
       case 'rest_bench':
         return { actionKey: 'prompts.sitRestBench' };
+      case 'curio_display':
+        return { actionKey: 'prompts.inspectCurioDisplay' };
       case 'signpost':
         return { actionKey: target.prop.labelKey ?? 'landmarks.signpost' };
       default:
@@ -4872,7 +4978,13 @@ export class GameApp {
       return;
     }
 
-    if (!res.toastKey && res.events.some((ev) => ev.type === 'CAVERN_LADDER_FOUND')) {
+    if (!res.toastKey && res.events.some((ev) => ev.type === 'DRIFT_NOTE_FOUND')) {
+      this.showToast('toasts.driftNoteFound');
+    } else if (!res.toastKey && res.events.some((ev) => ev.type === 'NIGHT_FORAGE_BLOOMED')) {
+      this.showToast('toasts.nightForageBloomed');
+    } else if (!res.toastKey && res.events.some((ev) => ev.type === 'AFTERNOON_SPOTS_APPEARED')) {
+      this.showToast('toasts.afternoonSpotsAppeared');
+    } else if (!res.toastKey && res.events.some((ev) => ev.type === 'CAVERN_LADDER_FOUND')) {
       this.showToast('toasts.cavernLadderFound');
     }
 
@@ -5007,6 +5119,15 @@ export class GameApp {
         }
       } else {
         this.checkLateNightWarning(prevMinute, clockStep.calendar.minuteOfDay);
+        const discoveryEvents = refreshTimedWorldDiscoveries(this.world);
+        if (discoveryEvents.length > 0) {
+          this.sceneManager.handleSimEvents(discoveryEvents, this.world);
+          if (discoveryEvents.some((ev) => ev.type === 'NIGHT_FORAGE_BLOOMED')) {
+            this.showToast('toasts.nightForageBloomed');
+          } else if (discoveryEvents.some((ev) => ev.type === 'AFTERNOON_SPOTS_APPEARED')) {
+            this.showToast('toasts.afternoonSpotsAppeared');
+          }
+        }
       }
     }
 

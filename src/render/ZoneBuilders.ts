@@ -1692,6 +1692,27 @@ export function buildSquareScene(
         fbB.addTiledBox(px, 0.52, pz, 0.66, 0.24, 0.66, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
       }
 
+      // 7. Elder Oren's Valley Curio Display Cabinet
+      const curioProp = zone.props.find((p) => p.kind === 'curio_display');
+      if (curioProp) {
+        const cdx = curioProp.x + curioProp.width * 0.5;
+        const cdz = curioProp.y + curioProp.height * 0.5;
+        propsB.addTiledBox(cdx, 0.12, cdz, 0.88, 0.24, 0.68, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
+        propsB.addTiledBox(cdx, 0.72, cdz - 0.16, 0.78, 0.98, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
+        propsB.addTiledBox(cdx - 0.35, 0.72, cdz + 0.02, 0.1, 0.98, 0.46, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
+        propsB.addTiledBox(cdx + 0.35, 0.72, cdz + 0.02, 0.1, 0.98, 0.46, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
+        propsB.addTiledBox(cdx, 0.45, cdz + 0.02, 0.68, 0.07, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
+        propsB.addTiledBox(cdx, 0.82, cdz + 0.02, 0.68, 0.07, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
+        propsB.addTiledBox(cdx - 0.16, 0.56, cdz + 0.04, 0.13, 0.15, 0.13, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
+        propsB.addTiledBox(cdx + 0.14, 0.56, cdz + 0.04, 0.13, 0.14, 0.13, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.waterShallow);
+        propsB.addTiledBox(cdx - 0.14, 0.93, cdz + 0.04, 0.13, 0.14, 0.13, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.autumnOchre);
+        propsB.addTiledBox(cdx + 0.16, 0.93, cdz + 0.04, 0.12, 0.16, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.iceBlue);
+        propsB.addTiledBox(cdx, 1.32, cdz, 0.96, 0.18, 0.74, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+        propsB.addTiledBox(cdx, 1.24, cdz + 0.28, 0.3, 0.11, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
+        snowBuilder.addTiledBox(cdx, 1.44, cdz, 0.98, 0.08, 0.76, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+        winB.addTiledBox(cdx + 0.3, 1.22, cdz + 0.27, 0.12, 0.14, 0.12, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+      }
+
       const bodyGeom = bodyB.build();
       const roofGeom = roofB.build();
       const winGeom = winB.build();

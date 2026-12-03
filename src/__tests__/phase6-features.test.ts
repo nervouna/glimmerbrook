@@ -229,7 +229,7 @@ describe('Phase 6: Persistence JSON export/import backup', () => {
 });
 
 describe('Phase 6: 5-Category Almanac completeness, CameraRig swoop, and QA presets', () => {
-  it('partitions all 86 collectible items cleanly across 5 categories with zero duplicates and valid i18n hints', () => {
+  it('partitions all 96 collectible items cleanly across 5 categories with zero duplicates and valid i18n hints', () => {
     expect(ALMANAC_CATEGORY_IDS).toEqual([
       'crops',
       'fish',
@@ -240,9 +240,9 @@ describe('Phase 6: 5-Category Almanac completeness, CameraRig swoop, and QA pres
     expect(ALMANAC_BY_CATEGORY.crops).toHaveLength(14);
     expect(ALMANAC_BY_CATEGORY.fish).toHaveLength(8);
     expect(ALMANAC_BY_CATEGORY.critters).toHaveLength(8);
-    expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(25);
+    expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(35);
     expect(ALMANAC_BY_CATEGORY.artisan_farm).toHaveLength(31);
-    expect(ALMANAC_ENTRIES).toHaveLength(86);
+    expect(ALMANAC_ENTRIES).toHaveLength(96);
 
     const uniqueIds = new Set(ALMANAC_ENTRIES.map((e) => e.id));
     expect(uniqueIds.size).toBe(ALMANAC_ENTRIES.length);
@@ -278,10 +278,10 @@ describe('Phase 6: 5-Category Almanac completeness, CameraRig swoop, and QA pres
       ['turnip', 'rainbow_trout', 'dusk_firefly', 'wood', 'egg', 'tool_hoe'],
       ['turnip', 'egg'],
     );
-    expect(summary.total).toBe(86);
+    expect(summary.total).toBe(96);
     expect(summary.discovered).toBe(5);
     expect(summary.starCount).toBe(2);
-    expect(summary.percent).toBe(Math.round((5 / 86) * 100));
+    expect(summary.percent).toBe(Math.round((5 / 96) * 100));
     expect(summary.byCategory.crops.discovered).toBe(1);
     expect(summary.byCategory.fish.discovered).toBe(1);
     expect(summary.byCategory.critters.discovered).toBe(1);

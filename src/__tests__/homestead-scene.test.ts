@@ -458,8 +458,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('lowRes: 569x320');
   });
 
-  it('provides dedicated 16x16 pixel icons for all 125 items and syncs DayEndLedger & PauseModal store state', () => {
-    expect(ITEM_LIST.length).toBe(125);
+  it('provides dedicated 16x16 pixel icons for all 135 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(135);
     for (const item of ITEM_LIST) {
       expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
       const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));

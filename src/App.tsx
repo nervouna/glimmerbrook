@@ -7,6 +7,7 @@ import { ConnectedBulletinModal } from './ui/BulletinModal';
 import { ConnectedCavernElevatorModal } from './ui/CavernElevatorModal';
 import { ConnectedCelebrationOverlay } from './ui/CelebrationOverlay';
 import { ConnectedChestModal } from './ui/ChestModal';
+import { ConnectedCurioDisplayModal } from './ui/CurioDisplayModal';
 import { DayEndLedger } from './ui/DayEndLedger';
 import { ConnectedDialogueBox } from './ui/DialogueBox';
 import { ConnectedFestivalModal } from './ui/FestivalModal';
@@ -62,6 +63,7 @@ export function App() {
       <ConnectedShopModal />
       <ConnectedJournalModal />
       <ConnectedChestModal />
+      <ConnectedCurioDisplayModal />
       <ConnectedRestorationModal />
       <ConnectedCavernElevatorModal />
       <ConnectedWindmillModal />

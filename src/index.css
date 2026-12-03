@@ -6131,3 +6131,179 @@ body,
   font-weight: 600;
   color: #6e442c;
 }
+
+.glimmer-curio-card {
+  width: min(860px, 95vw);
+  max-height: min(88vh, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.glimmer-curio-header-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.glimmer-curio-portrait-frame {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  border: 2px solid #6e442c;
+  background-color: #fffaf0;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.glimmer-curio-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.glimmer-curio-scroll {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+}
+
+.glimmer-curio-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glimmer-curio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.glimmer-curio-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(110, 68, 44, 0.35);
+  background-color: rgba(255, 250, 240, 0.78);
+}
+
+.glimmer-curio-slot.is-donated {
+  border-color: #c99334;
+  background-color: #fffaf0;
+  box-shadow: inset 0 0 0 1px rgba(242, 193, 68, 0.35);
+}
+
+.glimmer-curio-slot-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.glimmer-curio-slot-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  color: #3d2416;
+}
+
+.glimmer-curio-silhouette svg {
+  filter: brightness(0) opacity(0.28);
+}
+
+.glimmer-curio-lore {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #5a3c29;
+}
+
+.glimmer-curio-slot-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.glimmer-curio-milestone-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.glimmer-curio-milestone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(110, 68, 44, 0.3);
+  background-color: rgba(239, 228, 207, 0.7);
+}
+
+.glimmer-curio-milestone-card.is-claimed {
+  border-color: #c99334;
+  background-color: rgba(255, 246, 214, 0.92);
+}
+
+.glimmer-curio-milestone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #3d2416;
+}
+
+.glimmer-curio-notes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.glimmer-curio-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1.5px dashed rgba(110, 68, 44, 0.35);
+  background-color: rgba(239, 228, 207, 0.55);
+}
+
+.glimmer-curio-note-card.is-discovered {
+  border-style: solid;
+  border-color: #a86a3d;
+  background-color: #fff8e7;
+}
+
+.glimmer-curio-note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #3d2416;
+}
+
+.glimmer-curio-note-author {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7a5136;
+}
+
+.glimmer-curio-note-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4f3222;
+}
+

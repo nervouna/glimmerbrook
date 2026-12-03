@@ -1,8 +1,11 @@
+import { NIGHT_FORAGE_ITEMS, NIGHT_FORAGE_MINUTE } from '../content/curios';
 import type { SimActionResult } from './events';
 import { getActiveZone, getTile, isBlockedByProp, isWithinTileReach } from './grid';
 import { deliverDropToPlayer } from './inventory';
 import { createRng, hashSeed } from './rng';
 import type { ObstacleKind, Quality, Season, WorldState, ZoneId, ZoneState } from './state';
+
+const NIGHT_FORAGE_ITEM_SET = new Set<string>(NIGHT_FORAGE_ITEMS);
 
 export const SEASONAL_FORAGEABLES: Record<Season, readonly [string, string]> = {
   spring: ['wild_daffodil', 'spring_berry'],
@@ -48,7 +51,7 @@ function isNearPortal(zone: ZoneState, x: number, y: number, pad = 1): boolean {
 function isValidForageCandidate(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
   if (!tile) return false;
-  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) {
+  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage || tile.digSpot) {
     return false;
   }
   if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 1)) {
@@ -92,10 +95,14 @@ export function regenerateZoneForage(world: WorldState, zone: ZoneState): void {
 
   const seasonItems = SEASONAL_FORAGEABLES[world.calendar.season];
   const allowedSet = new Set<string>(seasonItems);
+  const preserveNight = world.calendar.minuteOfDay >= NIGHT_FORAGE_MINUTE;
 
   let existingCount = 0;
   for (const tile of zone.tiles) {
     if (!tile.forage) continue;
+    if (preserveNight && NIGHT_FORAGE_ITEM_SET.has(tile.forage.itemId)) {
+      continue;
+    }
     if (!allowedSet.has(tile.forage.itemId)) {
       delete tile.forage;
     } else {
@@ -106,7 +113,8 @@ export function regenerateZoneForage(world: WorldState, zone: ZoneState): void {
   if (existingCount > range.max) {
     let toTrim = existingCount - range.max;
     for (let i = zone.tiles.length - 1; i >= 0 && toTrim > 0; i -= 1) {
-      if (zone.tiles[i]?.forage) {
+      const f = zone.tiles[i]?.forage;
+      if (f && !(preserveNight && NIGHT_FORAGE_ITEM_SET.has(f.itemId))) {
         delete zone.tiles[i]!.forage;
         toTrim -= 1;
         existingCount -= 1;
@@ -159,7 +167,7 @@ function isValidQuarryOreCandidate(zone: ZoneState, x: number, y: number): boole
   const tile = getTile(zone, x, y);
   if (!tile || tile.elevation !== 0) return false;
   if (tile.ground !== 'stone' && tile.ground !== 'dirt') return false;
-  if (tile.obstacle || tile.placeable || tile.forage || tile.tilled || tile.crop) return false;
+  if (tile.obstacle || tile.placeable || tile.forage || tile.digSpot || tile.tilled || tile.crop) return false;
   if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 2)) return false;
   return x >= 15 && x <= 26 && y >= 15 && y <= 23;
 }
@@ -167,7 +175,7 @@ function isValidQuarryOreCandidate(zone: ZoneState, x: number, y: number): boole
 function isValidQuarryHardwoodCandidate(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
   if (!tile || tile.ground !== 'grass') return false;
-  if (tile.obstacle || tile.placeable || tile.forage || tile.tilled || tile.crop) return false;
+  if (tile.obstacle || tile.placeable || tile.forage || tile.digSpot || tile.tilled || tile.crop) return false;
   if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 2)) return false;
   if (x >= 7 && x <= 10 && y >= 6 && y <= 10) return false;
   return x >= 2 && x <= 11 && y >= 3 && y <= 22;
@@ -251,7 +259,7 @@ export function replenishQuarryResources(world: WorldState, quarry: ZoneState): 
 function isValidHomesteadBasicCandidate(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
   if (!tile || tile.ground !== 'grass' || tile.elevation !== 0) return false;
-  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) return false;
+  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage || tile.digSpot) return false;
   if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 1)) return false;
 
   if (x <= 1 || x >= zone.width - 2 || y <= 1 || y >= 25) return false;
@@ -271,7 +279,7 @@ function isValidHomesteadBasicCandidate(zone: ZoneState, x: number, y: number): 
 function isValidRiverbankBasicCandidate(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
   if (!tile || tile.ground !== 'grass' || tile.elevation !== 0) return false;
-  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) return false;
+  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage || tile.digSpot) return false;
   if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 1)) return false;
   if ((x === 10 || x === 21) && y === 18) return false;
   return x >= 2 && x <= zone.width - 3 && y >= 2 && y <= zone.height - 3;

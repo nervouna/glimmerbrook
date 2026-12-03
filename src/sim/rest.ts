@@ -1,4 +1,9 @@
 import { pruneExpiredBuffs } from './buffs';
+import {
+  AFTERNOON_DIG_SPOT_MINUTE,
+  NIGHT_FORAGE_MINUTE,
+  refreshTimedWorldDiscoveries,
+} from './curios';
 import type { SimActionResult } from './events';
 import { syncNpcsToScheduleImmediate } from './npc';
 import type { WorldState } from './state';
@@ -30,6 +35,10 @@ export function restOnBench(
   world.calendar = createCalendarState(year, season, day, targetMinute);
   pruneExpiredBuffs(world);
   syncNpcsToScheduleImmediate(world);
+  const crossedSpawnThreshold =
+    (minuteOfDay < AFTERNOON_DIG_SPOT_MINUTE && targetMinute >= AFTERNOON_DIG_SPOT_MINUTE) ||
+    (minuteOfDay < NIGHT_FORAGE_MINUTE && targetMinute >= NIGHT_FORAGE_MINUTE);
+  const discoveryEvents = crossedSpawnThreshold ? refreshTimedWorldDiscoveries(world) : [];
 
   const desiredGain = Math.round(
     REST_BENCH_STAMINA_RECOVERY * (actualDeltaMinutes / REST_BENCH_ADVANCE_MINUTES),
@@ -48,6 +57,7 @@ export function restOnBench(
         minutesAdvanced: actualDeltaMinutes,
         staminaRestored: actualStaminaGain,
       },
+      ...discoveryEvents,
     ],
     toastKey: 'toasts.restedOnBench',
   };

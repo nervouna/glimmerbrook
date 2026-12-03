@@ -390,6 +390,10 @@ function resolveForageTintHex(itemId: string): string {
       return PALETTE.snowHighlight;
     case 'winter_holly':
       return PALETTE.mapleCrimson;
+    case 'mooncap_mushroom':
+      return PALETTE.iceBlue;
+    case 'star_dew_herb':
+      return PALETTE.fireflyGlow;
     default:
       return PALETTE.blossomLight;
   }

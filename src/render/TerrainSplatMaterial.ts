@@ -38,6 +38,7 @@ const NON_BUILDING_PROP_KINDS = new Set<ZoneLayoutPropKind>([
   'flower_planter',
   'sora_easel',
   'rest_bench',
+  'curio_display',
 ]);
 
 export interface TerrainGridCellInput {

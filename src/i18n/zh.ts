@@ -101,6 +101,9 @@ export interface Dictionary {
     festivalHarvest: string;
     festivalLantern: string;
     sitRestBench: string;
+    unearthDigSpot: string;
+    gatherDriftwood: string;
+    inspectCurioDisplay: string;
   };
   landmarks: {
     farmhouse: string;
@@ -134,6 +137,7 @@ export interface Dictionary {
     signpostNorth: string;
     signpostEast: string;
     restBench: string;
+    curioDisplay: string;
   };
   farmhouse: {
     bed: string;
@@ -217,6 +221,18 @@ export interface Dictionary {
     wild_chestnut: string;
     frost_truffle: string;
     winter_holly: string;
+    mooncap_mushroom: string;
+    star_dew_herb: string;
+  };
+  curios: {
+    old_brass_coin: string;
+    painted_glaze_shard: string;
+    sea_tumbled_glass: string;
+    pine_resin_amber: string;
+    fossilized_fern: string;
+    sun_bleached_shell: string;
+    millstone_fragment: string;
+    starlight_prism: string;
   };
   fish: {
     brook_minnow: string;
@@ -781,6 +797,13 @@ export interface Dictionary {
     restedOnBench: string;
     critterCaught: string;
     critterCaughtStar: string;
+    curioAlreadyDonated: string;
+    curioMissingItem: string;
+    curioDonated: string;
+    curioMilestoneReached: string;
+    driftNoteFound: string;
+    afternoonSpotsAppeared: string;
+    nightForageBloomed: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -791,6 +814,7 @@ export interface Dictionary {
     closeHint: string;
     giftGained: string;
     heartEventBtn: string;
+    openCurioDisplayBtn: string;
   };
   bulletin: {
     title: string;
@@ -1111,6 +1135,7 @@ export interface Dictionary {
       forageSummer: string;
       forageAutumn: string;
       forageWinter: string;
+      forageNight: string;
       forageGeneric: string;
       wood: string;
       hardwood: string;
@@ -1127,6 +1152,14 @@ export interface Dictionary {
       amber_relic: string;
       moonstone_gem: string;
       glimmer_shard: string;
+      curio_old_brass_coin: string;
+      curio_painted_glaze_shard: string;
+      curio_sea_tumbled_glass: string;
+      curio_pine_resin_amber: string;
+      curio_fossilized_fern: string;
+      curio_sun_bleached_shell: string;
+      curio_millstone_fragment: string;
+      curio_starlight_prism: string;
       rich_compost: string;
       fiber: string;
       egg: string;
@@ -1291,6 +1324,46 @@ export interface Dictionary {
       ranching: { title: string; desc: string; criteria: string };
     };
   };
+  curioDisplay: {
+    title: string;
+    subtitle: string;
+    archivistBadge: string;
+    shelvesHeading: string;
+    milestonesHeading: string;
+    notesHeading: string;
+    unknownName: string;
+    unknownHint: string;
+    donatedBadge: string;
+    donateBtn: string;
+    needSpecimen: string;
+    milestoneClaimed: string;
+    unknownNoteTitle: string;
+    unknownNoteHint: string;
+    lore: {
+      old_brass_coin: string;
+      painted_glaze_shard: string;
+      sea_tumbled_glass: string;
+      pine_resin_amber: string;
+      fossilized_fern: string;
+      sun_bleached_shell: string;
+      millstone_fragment: string;
+      starlight_prism: string;
+    };
+    milestones: {
+      m2: { title: string; reward: string };
+      m4: { title: string; reward: string };
+      m6: { title: string; reward: string };
+      m8: { title: string; reward: string };
+    };
+    notes: {
+      bram_bridge_blueprint: { title: string; body: string; author: string };
+      oren_windmill_sails: { title: string; body: string; author: string };
+      sora_dusk_arrival: { title: string; body: string; author: string };
+      mina_plaza_flowerbeds: { title: string; body: string; author: string };
+      first_lantern_night: { title: string; body: string; author: string };
+      river_glass_story: { title: string; body: string; author: string };
+    };
+  };
 }
 
 export const zh: Dictionary = {
@@ -1396,6 +1469,9 @@ export const zh: Dictionary = {
     festivalHarvest: '参加秋收品鉴会展台',
     festivalLantern: '放飞微光祈愿天灯',
     sitRestBench: '坐下歇息',
+    unearthDigSpot: '用锄头或空手挖掘奇物',
+    gatherDriftwood: '翻找浮木奇物',
+    inspectCurioDisplay: '参观奥伦的奇物陈列架',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -1429,6 +1505,7 @@ export const zh: Dictionary = {
     signpostNorth: '北行路牌：溪畔广场',
     signpostEast: '东行路牌：微风河岸',
     restBench: '林荫木长椅',
+    curioDisplay: '奥伦的奇物陈列架',
   },
   farmhouse: {
     bed: '木床',
@@ -1512,6 +1589,18 @@ export const zh: Dictionary = {
     wild_chestnut: '野山栗',
     frost_truffle: '冬霜松露',
     winter_holly: '冬青浆果',
+    mooncap_mushroom: '月帽蘑菇',
+    star_dew_herb: '星露草',
+  },
+  curios: {
+    old_brass_coin: '古老铜币',
+    painted_glaze_shard: '彩绘陶片',
+    sea_tumbled_glass: '溪流磨砂玻璃',
+    pine_resin_amber: '松脂琥珀',
+    fossilized_fern: '蕨叶化石',
+    sun_bleached_shell: '日晒贝壳',
+    millstone_fragment: '风车石磨残片',
+    starlight_prism: '星辉棱镜',
   },
   fish: {
     brook_minnow: '溪流鲦鱼',
@@ -2088,6 +2177,13 @@ export const zh: Dictionary = {
     restedOnBench: '在长椅上舒心小憩片刻，山风拂面，神清气爽',
     critterCaught: '挥网捕到了 {item}！',
     critterCaughtStar: '潜行巧手！捕到了星级 {item} ★',
+    curioAlreadyDonated: '这件溪谷奇物已经陈列在展柜里了',
+    curioMissingItem: '背包里还没有对应的奇物藏品',
+    curioDonated: '已将 {item} 陈列进奥伦爷爷的奇物架！',
+    curioMilestoneReached: '奇物藏品达到 {threshold} 件里程碑！',
+    driftNoteFound: '翻找奇物点时发现了一页飘散在溪谷里的旧信笺！',
+    afternoonSpotsAppeared: '午后土坡与河岸边浮现出了几处闪烁奇物点！',
+    nightForageBloomed: '夜色降临，溪谷角落悄然绽放出荧荧发亮的夜采珍品！',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2098,6 +2194,7 @@ export const zh: Dictionary = {
     closeHint: '关闭',
     giftGained: '+{points} 好感',
     heartEventBtn: '心之事件：{title}',
+    openCurioDisplayBtn: '奇物陈列架',
   },
   bulletin: {
     title: '溪谷社区公告栏',
@@ -2490,6 +2587,7 @@ export const zh: Dictionary = {
       forageSummer: '夏季漫步农庄林缘、微风河岸或幽林小径时可拾取。',
       forageAutumn: '秋季漫步微光农庄、微风河岸或幽林小径时可拾取。',
       forageWinter: '冬季漫步覆雪的农庄边缘、河岸或幽林小径时可拾取。',
+      forageNight: '19:00 后漫步农庄、微风河岸或幽林采石场草木边缘即可采撷。',
       forageGeneric: '在溪谷野外探索时可随机拾取。',
       wood: '使用斧头清理枝桠或砍伐树木获得。',
       hardwood: '使用铜斧头或金斧头在幽林采石场砍伐硬木树桩获得。',
@@ -2506,6 +2604,14 @@ export const zh: Dictionary = {
       amber_relic: '砸开微光洞窟晶洞原石时偶有发现的古代琥珀藏品。',
       moonstone_gem: '砸开微光洞窟晶洞原石时可开出的清冽月光宝石。',
       glimmer_shard: '砸开微光洞窟晶洞原石时罕见现世的星辉棱镜碎晶。',
+      curio_old_brass_coin: '11:00 后在农庄、广场或河岸的闪烁土堆与浮木堆中挖掘发现。',
+      curio_painted_glaze_shard: '11:00 后在农庄与微风河岸的闪烁奇物点中挖掘发现。',
+      curio_sea_tumbled_glass: '11:00 后在微风河岸水畔浮木堆或泥土点中搜寻发现。',
+      curio_pine_resin_amber: '11:00 后在农庄林缘或幽林采石场松林土坡挖掘发现。',
+      curio_fossilized_fern: '11:00 后在微风河岸或幽林采石场泥土与河卵石间掘出。',
+      curio_sun_bleached_shell: '11:00 后在微风河岸浅滩浮木与沙砾间拾得。',
+      curio_millstone_fragment: '11:00 后在农庄风车坡地或幽林采石场挖掘发现。',
+      curio_starlight_prism: '11:00 后在幽林采石场与微风河岸挖掘获得，雨天出现几率更高。',
       rich_compost: '使用野草纤维、煤炭与石英晶在手作制作栏调配而成的农庄秘制肥料。',
       fiber: '使用镰刀割除杂草丛获得。',
       egg: '建成鸡舍并照料小鸡后，每日清晨在鸡舍蛋窝拾取。',
@@ -2793,6 +2899,70 @@ export const zh: Dictionary = {
         title: '牧野大师',
         desc: '建成鸡舍与畜棚并产齐四大牧场珍品',
         criteria: '农舍畜舍 {c0}/{t0} · 四大牧场珍品 {c1}/{t1}',
+      },
+    },
+  },
+  curioDisplay: {
+    title: '奥伦的奇物陈列架',
+    subtitle: '收录 11:00 后浮现的 8 件溪谷奇物与 6 页飘落旧信笺',
+    archivistBadge: '溪谷博物学家',
+    shelvesHeading: '溪谷奇物展柜',
+    milestonesHeading: '里程碑嘉奖',
+    notesHeading: '溪谷旧信笺',
+    unknownName: '???',
+    unknownHint: '11:00 后使用锄头或靠近奇物点发掘即可解锁记录',
+    donatedBadge: '已陈列',
+    donateBtn: '陈列奇物',
+    needSpecimen: '尚未持有',
+    milestoneClaimed: '已达成',
+    unknownNoteTitle: '遗落的字迹 · ???',
+    unknownNoteHint: '多留意 11:00 后出现在各区域的奇物点与河岸浮木，说不定就夹在其中',
+    lore: {
+      old_brass_coin: '一枚边缘磨出温润包浆的旧溪谷铜币，背面铸着老水车的齿轮纹样。',
+      painted_glaze_shard: '白瓷底上勾着靛蓝藤纹的旧罐残片，釉色在日照下依然清亮。',
+      sea_tumbled_glass: '被溪水日复一日冲刷成哑光碧绿色的玻璃片，捏在手里凉丝丝的。',
+      pine_resin_amber: '琥珀色的古松脂凝块，透光看去里面封着半片细小针叶。',
+      fossilized_fern: '青灰岩页里拓印着清晰的古老蕨叶脉络，是采石场未开凿前的见证。',
+      sun_bleached_shell: '晒得雪白光滑的小河贝，纹理细密，听起来像还留着水声。',
+      millstone_fragment: '刻着放射状磨槽的花岗岩残块，正是当年山顶风车第一代石磨的旧料。',
+      starlight_prism: '遇雨水洗净泥土后格外璀璨的多面晶棱，举在灯下会折出淡金虹光。',
+    },
+    milestones: {
+      m2: { title: '2/8 初立展柜', reward: '+150g · 郁金香球茎 ×3' },
+      m4: { title: '4/8 渐成体系', reward: '+300g · 永久 +10 体力上限' },
+      m6: { title: '6/8 谷史初明', reward: '+500g · 萤火灯瓶 ×2' },
+      m8: { title: '8/8 溪谷博物', reward: '+1000g · 永久 +15 体力上限 · 溪谷博物学家徽章' },
+    },
+    notes: {
+      bram_bridge_blueprint: {
+        title: '折角石桥测绘图',
+        body: '「南桥主拱石得选用采石场最结实的花岗岩，等哪天有年轻人愿意帮手，一天就能把跨河石拱砌回来。」',
+        author: '布拉姆的旧笔记',
+      },
+      oren_windmill_sails: {
+        title: '山顶风车帆布账单',
+        body: '「四面亚麻帆布缝好了两道双线，风吹起来正好带起山腰的金麦香味。哪天转不动了，记得先看木轴插销。」',
+        author: '奥伦爷爷的账页',
+      },
+      sora_dusk_arrival: {
+        title: '沾颜料的写生便签',
+        body: '「刚踏进溪谷那晚天蓝得像没干透的水粉，水面上点起火光的那一刻，我就知道画架该留在这里了。」',
+        author: '索拉的速写夹',
+      },
+      mina_plaza_flowerbeds: {
+        title: '广场花坛育苗便条',
+        body: '「郁金香球茎怕积水，得混进两铲河沙再埋土里；等春天第一场暖风一吹，整座喷泉边都会亮起来。」',
+        author: '米娜的园艺本',
+      },
+      first_lantern_night: {
+        title: '第一盏天灯的回执',
+        body: '「当年全村人凑在一起糊纸架、点松油，只盼着明年收成好、风车转得稳，每个晚归的人都看得见灯火。」',
+        author: '泛黄节庆记录',
+      },
+      river_glass_story: {
+        title: '溪畔玻璃瓶简信',
+        body: '「听老人讲，把碎瓷与玻璃丢进下游石滩，过上十年溪水就会替它磨平棱角，连遗憾也会变温柔。」',
+        author: '无名溪畔字条',
       },
     },
   },

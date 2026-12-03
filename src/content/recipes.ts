@@ -377,6 +377,8 @@ const PICKLE_PRESERVE_INPUTS = new Set<string>([
   'chanterelle',
   'wild_chestnut',
   'frost_truffle',
+  'mooncap_mushroom',
+  'star_dew_herb',
 ]);
 
 export function resolvePreserveJarRecipe(itemId: string): PreserveRecipeResult | null {

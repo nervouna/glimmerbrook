@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CROP_LIST, STAR_PRICE_MULTIPLIER } from '../content/crops';
 import { CRITTER_LIST } from '../content/critters';
 import { COOKING_RECIPES } from '../content/cooking';
+import { CURIO_IDS, NIGHT_FORAGE_ITEMS } from '../content/curios';
 import { FISH_LIST } from '../content/fish';
 import { ITEMS, getItemDef, getItemSellPrice } from '../content/items';
 import { NPC_LIST } from '../content/npcs';
@@ -78,6 +79,12 @@ function buildObtainableItemSet(): Set<string> {
   for (const pair of Object.values(SEASONAL_FORAGEABLES)) {
     obtained.add(pair[0]);
     obtained.add(pair[1]);
+  }
+  for (const curioId of CURIO_IDS) {
+    obtained.add(curioId);
+  }
+  for (const nightItemId of NIGHT_FORAGE_ITEMS) {
+    obtained.add(nightItemId);
   }
 
   let changed = true;

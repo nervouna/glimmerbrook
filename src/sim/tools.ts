@@ -3,6 +3,7 @@ import { getItemDef, type ToolKind } from '../content/items';
 import { getBuffStaminaReduction } from './buffs';
 import { tryRevealCavernLadder } from './cavern';
 import { pickupEmptyPlaceable } from './crafting';
+import { excavateDigSpot } from './curios';
 import { triggerPassOutIfNeeded } from './economy';
 import type { RockKind, SimActionResult, SimEvent } from './events';
 import { harvestCropOnTile } from './farming';
@@ -191,6 +192,21 @@ export function useToolOnFootprint(
     if (zone.id === 'farmhouse') {
       return { changed: false, events: [], toastKey: 'toasts.cannotUseIndoors' };
     }
+    if (targetTile?.digSpot) {
+      const digRes = excavateDigSpot(world, targetX, targetY, 'hoe');
+      if (!digRes.changed) {
+        return digRes;
+      }
+      const events: SimEvent[] = [
+        { type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier },
+        ...digRes.events,
+      ];
+      if (world.player.stamina <= 0) {
+        const passOut = triggerPassOutIfNeeded(world, 'stamina');
+        events.push(...passOut.events);
+      }
+      return { changed: true, events };
+    }
     const footprint = getToolFootprint(
       targetX,
       targetY,
@@ -212,6 +228,7 @@ export function useToolOnFootprint(
         !tile.obstacle &&
         !tile.placeable &&
         !tile.forage &&
+        !tile.digSpot &&
         !isBlockedByProp(zone, pos.x, pos.y) &&
         (tile.ground === 'grass' || tile.ground === 'dirt')
       ) {

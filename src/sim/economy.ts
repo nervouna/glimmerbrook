@@ -5,6 +5,7 @@ import { advanceCoopForNewDay } from './animals';
 import { tickBarnDaily } from './barn';
 import { pruneExpiredBuffs } from './buffs';
 import { applyMorningSprinklers, runAutoCollectorsDaily } from './crafting';
+import { clearUncollectedTimedDiscoveries } from './curios';
 import type { SimActionResult, SimEvent } from './events';
 import { advanceCropsForNewDay } from './farming';
 import { isFestivalDay } from './festivals';
@@ -144,6 +145,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   const autoCollectEvents = runAutoCollectorsDaily(world);
   advanceWindmillForNewDay(world);
   const upgradeEvent = applyMorningToolUpgrade(world);
+  clearUncollectedTimedDiscoveries(world);
   regenerateDailyWorldResources(world, true);
   resetNpcsForNewDay(world);
   refreshDailyBulletinRequests(world);

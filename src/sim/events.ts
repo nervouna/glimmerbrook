@@ -121,6 +121,23 @@ export type SimEvent =
       isGrandMaster: boolean;
       newMaxStamina: number;
     }
+  | { type: 'AFTERNOON_SPOTS_APPEARED'; zone: ZoneId; count: number; rainyBonus: boolean }
+  | { type: 'NIGHT_FORAGE_BLOOMED'; zone: ZoneId; count: number }
+  | {
+      type: 'DIG_SPOT_FOUND';
+      zone: ZoneId;
+      x: number;
+      y: number;
+      kind: 'sparkle_soil' | 'driftwood';
+      itemId: string;
+    }
+  | { type: 'DRIFT_NOTE_FOUND'; noteId: string; totalDiscovered: number }
+  | {
+      type: 'CURIO_DONATED';
+      curioId: string;
+      donatedCount: number;
+      milestoneThreshold?: number;
+    }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };
 
 export interface SimActionResult {

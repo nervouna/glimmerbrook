@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
+import type { CurioId } from '../content/curios';
 import type { FishId } from '../content/fish';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
@@ -19,6 +20,7 @@ import {
   type BarnAnimalState,
   type BulletinRequest,
   type ChickenState,
+  type CurioDisplayState,
   type ItemStack,
   type MasteryPillarId,
   type NpcExpression,
@@ -34,6 +36,7 @@ import {
   type WindmillState,
   type WorldState,
   type ZoneId,
+  createInitialCurioDisplayState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from '../sim/state';
@@ -184,6 +187,10 @@ export interface GameUIActions {
   openKitchenModal: () => void;
   closeKitchenModal: () => void;
   cookRecipe: (recipeId: string) => void;
+  openCurioDisplay: () => void;
+  openCurioDisplayFromDialogue: () => void;
+  closeCurioDisplay: () => void;
+  donateCurio: (curioId: CurioId) => void;
   openCelebration: () => void;
   closeCelebration: () => void;
   openFestivalModal: () => void;
@@ -300,6 +307,8 @@ export interface GameUIState {
   restorationModalStage: 1 | 2 | 3 | 4 | null;
   windmillModalOpen: boolean;
   kitchenModalOpen: boolean;
+  curioDisplayModalOpen: boolean;
+  curioDisplay: CurioDisplayState;
   celebrationOpen: boolean;
   participatedFestivals: string[];
   festivalBestScores: Record<string, number>;
@@ -376,6 +385,7 @@ export interface GameUIState {
   setRestorationModalStage: (stage: 1 | 2 | 3 | 4 | null) => void;
   setWindmillModalOpen: (open: boolean) => void;
   setKitchenModalOpen: (open: boolean) => void;
+  setCurioDisplayModalOpen: (open: boolean) => void;
   setCelebrationOpen: (open: boolean) => void;
   setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
   setActiveHeartEvent: (activeHeartEvent: ActiveHeartEventState | null) => void;
@@ -520,6 +530,14 @@ function areNpcFriendshipsEqual(
 }
 
 function areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function areNumberArraysEqual(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] !== b[i]) return false;
@@ -696,6 +714,8 @@ export function createGameStore() {
     restorationModalStage: null,
     windmillModalOpen: false,
     kitchenModalOpen: false,
+    curioDisplayModalOpen: false,
+    curioDisplay: createInitialCurioDisplayState(),
     celebrationOpen: false,
     participatedFestivals: [],
     festivalBestScores: {},
@@ -793,6 +813,7 @@ export function createGameStore() {
     setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
     setWindmillModalOpen: (windmillModalOpen) => set({ windmillModalOpen }),
     setKitchenModalOpen: (kitchenModalOpen) => set({ kitchenModalOpen }),
+    setCurioDisplayModalOpen: (curioDisplayModalOpen) => set({ curioDisplayModalOpen }),
     setCelebrationOpen: (celebrationOpen) => set({ celebrationOpen }),
     setFestivalModal: (festivalModalOpen, result) =>
       set((state) => ({
@@ -963,6 +984,17 @@ export function createGameStore() {
           state.totalFishCaught === world.totalFishCaught &&
           state.totalGoldEarned === world.totalGoldEarned &&
           areStringArraysEqual(state.claimedMasteryPillars, world.claimedMasteryPillars);
+        const nextCurioDisplay = world.curioDisplay ?? createInitialCurioDisplayState();
+        const sameCurioDisplay =
+          areStringArraysEqual(state.curioDisplay.donatedCurios, nextCurioDisplay.donatedCurios) &&
+          areNumberArraysEqual(
+            state.curioDisplay.claimedMilestones,
+            nextCurioDisplay.claimedMilestones,
+          ) &&
+          areStringArraysEqual(
+            state.curioDisplay.discoveredNotes,
+            nextCurioDisplay.discoveredNotes,
+          );
 
         if (
           state.year === world.calendar.year &&
@@ -1007,7 +1039,8 @@ export function createGameStore() {
           sameActiveBuffs &&
           sameFriendships &&
           sameCavern &&
-          sameMastery
+          sameMastery &&
+          sameCurioDisplay
         ) {
           return state;
         }
@@ -1072,6 +1105,11 @@ export function createGameStore() {
           totalCropsHarvested: world.totalCropsHarvested,
           totalFishCaught: world.totalFishCaught,
           totalGoldEarned: world.totalGoldEarned,
+          curioDisplay: {
+            donatedCurios: [...nextCurioDisplay.donatedCurios],
+            claimedMilestones: [...nextCurioDisplay.claimedMilestones],
+            discoveredNotes: [...nextCurioDisplay.discoveredNotes],
+          },
         };
       }),
   }));
