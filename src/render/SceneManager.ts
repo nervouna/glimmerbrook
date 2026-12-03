@@ -667,6 +667,7 @@ export class SceneManager {
     fishingState?: FishingSessionState,
     aoePreviewTiles?: ReadonlyArray<{ x: number; y: number }>,
     paused = false,
+    sitting = false,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -713,6 +714,7 @@ export class SceneManager {
     if (!hitStop) {
       this.characterRig.setPosition(playerX, playerY, playerZ);
       this.characterRig.setMovement(playerVx, playerVz, isStrolling);
+      this.characterRig.setSitting(sitting);
       if (fishingState) {
         const aimX =
           fishingState.phase === 'charging' ? fishingState.targetX + 0.5 : fishingState.bobberX;

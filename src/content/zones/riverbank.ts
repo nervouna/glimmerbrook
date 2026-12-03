@@ -109,6 +109,16 @@ export function buildRiverbankZone(seed = 1024): ZoneDefinition {
       labelKey: 'landmarks.fishingPier',
     },
     {
+      id: 'riverbank_pier_bench',
+      kind: 'rest_bench',
+      x: 10,
+      y: 14,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.restBench',
+    },
+    {
       id: 'riverbank_stepping_stones',
       kind: 'stepping_stones',
       x: 11,

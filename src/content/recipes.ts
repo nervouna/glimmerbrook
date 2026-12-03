@@ -241,7 +241,7 @@ export const RECIPES_BY_ID: Record<CraftableId, CraftingRecipe> = Object.fromEnt
 
 export const FURNACE_DURATION_MINUTES = 240;
 export const GLIMMER_FURNACE_DURATION_MINUTES = 300;
-export const PRESERVE_JAR_DURATION_MINUTES = 1080;
+export const PRESERVE_JAR_DURATION_MINUTES = 480;
 export const MAYO_MAKER_DURATION_MINUTES = 360;
 export const CHEESE_PRESS_DURATION_MINUTES = 480;
 export const LOOM_DURATION_MINUTES = 480;

@@ -6,6 +6,9 @@ export type CookingRecipeId =
   | 'crispy_potato_cake'
   | 'herb_omelette'
   | 'corn_chowder'
+  | 'roasted_brook_fish'
+  | 'wild_berry_tea'
+  | 'forager_flower_salad'
   | 'sunlit_berry_tart'
   | 'hearth_pumpkin_stew'
   | 'river_trout_medley'
@@ -86,6 +89,42 @@ export const COOKING_RECIPES: readonly CookingRecipe[] = [
     buffPotency: 0.08,
     buffDurationMinutes: 300,
     sellPrice: 225,
+  },
+  {
+    id: 'roasted_brook_fish',
+    nameKey: 'dishes.roasted_brook_fish',
+    starter: true,
+    ingredients: [{ itemId: 'brook_minnow', count: 1 }],
+    stamina: 45,
+    buffKind: 'stamina_saver',
+    buffPotency: 1,
+    buffDurationMinutes: 180,
+    sellPrice: 65,
+  },
+  {
+    id: 'wild_berry_tea',
+    nameKey: 'dishes.wild_berry_tea',
+    starter: true,
+    ingredients: [{ itemId: 'spring_berry', count: 1 }],
+    stamina: 35,
+    buffKind: 'speed',
+    buffPotency: 0.15,
+    buffDurationMinutes: 180,
+    sellPrice: 50,
+  },
+  {
+    id: 'forager_flower_salad',
+    nameKey: 'dishes.forager_flower_salad',
+    starter: true,
+    ingredients: [
+      { itemId: 'wild_daffodil', count: 1 },
+      { itemId: 'spring_berry', count: 1 },
+    ],
+    stamina: 55,
+    buffKind: 'luck',
+    buffPotency: 0.12,
+    buffDurationMinutes: 240,
+    sellPrice: 85,
   },
   {
     id: 'sunlit_berry_tart',

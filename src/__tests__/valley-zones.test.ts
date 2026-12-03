@@ -723,10 +723,13 @@ describe('M8-A world navigation, directional signposts, plaza ring, QA unpause &
     expect(square.props.find((p) => p.id === 'sq_planter_se')).toMatchObject({ x: 22, y: 18 });
 
     const cornerLanterns = new Set(['12,10', '19,10', '12,17', '19,17']);
+    const fountainBenches = new Set(['15,10', '16,10']);
     for (let y = 10; y <= 17; y += 1) {
       for (let x = 12; x <= 19; x += 1) {
         const inFountain = x >= 14 && x <= 17 && y >= 12 && y <= 15;
-        if (inFountain || cornerLanterns.has(`${x},${y}`)) continue;
+        if (inFountain || cornerLanterns.has(`${x},${y}`) || fountainBenches.has(`${x},${y}`)) {
+          continue;
+        }
         expect(isWalkable(square, x, y), `Square walking ring tile (${x},${y}) blocked`).toBe(true);
       }
     }

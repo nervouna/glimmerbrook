@@ -141,6 +141,7 @@ import {
   completeBulletinRequest,
   getCompletableRequestForNpc,
 } from '../sim/quests';
+import { REST_BENCH_ADVANCE_MINUTES, restOnBench } from '../sim/rest';
 import {
   collectWindmillOutput,
   completeRestorationStage,
@@ -294,6 +295,7 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
     kind === 'cavern_ladder_up' ||
     kind === 'cavern_ladder_down' ||
     kind === 'cavern_elevator' ||
+    kind === 'rest_bench' ||
     kind === 'signpost'
   );
 }
@@ -319,6 +321,14 @@ export class GameApp {
   private arrivalLetterOpen = false;
   private photoModeOpen = false;
   private savedPrePhotoZoom = DEFAULT_CAMERA_WORLD_HEIGHT;
+  private restingBench: {
+    propId: string;
+    zoneId: ZoneId;
+    labelKey: string;
+    seatX: number;
+    seatZ: number;
+    savedZoom: number;
+  } | null = null;
   private pauseModalOpen = false;
   private worldMapOpen = false;
   private bulletinOpen = false;
@@ -599,6 +609,9 @@ export class GameApp {
   }
 
   enterZone(zoneId: ZoneId): void {
+    if (this.restingBench !== null) {
+      this.exitRestBench(false, true);
+    }
     const prevZone = this.world.activeZone;
     this.primaryHoldRepeat = null;
     this.fishingState = createFishingState();
@@ -695,6 +708,7 @@ export class GameApp {
     this.titleScreenOpen = false;
     this.arrivalLetterOpen = false;
     this.photoModeOpen = false;
+    this.restingBench = null;
     this.sceneManager.setTitleScreenActive(false);
     this.sceneManager.setPhotoModeActive(false);
     this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
@@ -705,6 +719,7 @@ export class GameApp {
     gameStore.getState().setTitleScreenOpen(false);
     gameStore.getState().setArrivalLetterOpen(false);
     gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
+    gameStore.getState().setRestBench(false);
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setPaused(false);
@@ -723,6 +738,7 @@ export class GameApp {
     this.titleScreenOpen = false;
     this.arrivalLetterOpen = false;
     this.photoModeOpen = false;
+    this.restingBench = null;
     this.sceneManager.setTitleScreenActive(false);
     this.sceneManager.setPhotoModeActive(false);
     this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
@@ -733,6 +749,7 @@ export class GameApp {
     gameStore.getState().setTitleScreenOpen(false);
     gameStore.getState().setArrivalLetterOpen(false);
     gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
+    gameStore.getState().setRestBench(false);
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setWorldMapOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
@@ -1087,6 +1104,10 @@ export class GameApp {
     }
     if (this.photoModeOpen) {
       this.exitPhotoMode();
+      return;
+    }
+    if (this.restingBench !== null) {
+      this.exitRestBench();
       return;
     }
     const hasOpenModal =
@@ -1451,6 +1472,12 @@ export class GameApp {
       capturePhoto: () => {
         this.capturePhoto();
       },
+      restOnBench: () => {
+        this.restOnBenchAction();
+      },
+      standUpFromBench: () => {
+        this.exitRestBench();
+      },
       exportActiveSaveJson: () => this.exportActiveSaveJson(),
       importSaveJsonToActiveSlot: (rawJson) => this.importSaveJsonToActiveSlot(rawJson),
       closeCavernElevator: () => this.closeCavernElevator(),
@@ -1495,6 +1522,7 @@ export class GameApp {
     this.dayEndLedgerOpen = false;
     this.arrivalLetterOpen = false;
     this.photoModeOpen = false;
+    this.restingBench = null;
     this.paused = false;
     this.clearOverlayModals();
     this.inputController.clearHeldKeys();
@@ -1644,6 +1672,10 @@ export class GameApp {
       this.exitPhotoMode();
       return;
     }
+    if (this.restingBench !== null) {
+      this.exitRestBench();
+      return;
+    }
     if (
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
@@ -1789,6 +1821,7 @@ export class GameApp {
     this.titleScreenOpen = false;
     this.arrivalLetterOpen = false;
     this.photoModeOpen = false;
+    this.restingBench = null;
     this.pauseModalOpen = false;
     this.dayEndLedgerOpen = false;
     this.paused = false;
@@ -1799,6 +1832,7 @@ export class GameApp {
     gameStore.getState().setTitleScreenOpen(false);
     gameStore.getState().setArrivalLetterOpen(false);
     gameStore.getState().setPhotoMode(false, DEFAULT_CAMERA_WORLD_HEIGHT);
+    gameStore.getState().setRestBench(false);
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setDayEndLedger(false, null, false);
     gameStore.getState().setPaused(false);
@@ -2496,6 +2530,11 @@ export class GameApp {
 
   private clearOverlayModals(): void {
     this.primaryHoldRepeat = null;
+    if (this.restingBench !== null) {
+      this.sceneManager.cameraRig.setZoom(this.restingBench.savedZoom, true);
+      this.restingBench = null;
+      gameStore.getState().setRestBench(false);
+    }
     this.activeHeartEvent = null;
     this.activeDialogue = null;
     this.bulletinOpen = false;
@@ -2549,7 +2588,7 @@ export class GameApp {
   }
 
   private selectHotbarSlot(slotIndex: number): void {
-    if (this.isGameplayPaused()) return;
+    if (this.isGameplayPaused() || this.restingBench !== null) return;
     this.primaryHoldRepeat = null;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
@@ -2568,7 +2607,7 @@ export class GameApp {
   }
 
   private cycleHotbarSlot(delta: number): void {
-    if (this.isGameplayPaused()) return;
+    if (this.isGameplayPaused() || this.restingBench !== null) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -2577,7 +2616,7 @@ export class GameApp {
   }
 
   private cycleHotbarRow(direction: 1 | -1 = 1): void {
-    if (this.isGameplayPaused()) return;
+    if (this.isGameplayPaused() || this.restingBench !== null) return;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -2615,6 +2654,10 @@ export class GameApp {
 
   private togglePauseModal(): void {
     if (this.dayEndLedgerOpen) {
+      return;
+    }
+    if (this.restingBench !== null) {
+      this.exitRestBench();
       return;
     }
     if (this.sleepConfirmOpen) {
@@ -2707,6 +2750,7 @@ export class GameApp {
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
       this.photoModeOpen ||
+      this.restingBench !== null ||
       this.dayEndLedgerOpen ||
       this.pauseModalOpen ||
       this.bulletinOpen ||
@@ -2796,6 +2840,70 @@ export class GameApp {
     this.syncStore(null);
   }
 
+  private enterRestBench(prop: ZoneLayoutProp): void {
+    if (this.isGameplayPaused() || this.fishingState.phase !== 'idle') {
+      return;
+    }
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.toolChargeState = null;
+    this.primaryHoldRepeat = null;
+    this.clearOverlayModals();
+    this.inputController.clearHeldKeys();
+
+    const savedZoom = this.sceneManager.cameraRig.targetWorldHeight;
+    const benchZoom = Math.max(9, savedZoom - 2.5);
+    this.sceneManager.cameraRig.setZoom(benchZoom, false);
+    this.world.player.facing = 'south';
+    this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+
+    this.restingBench = {
+      propId: prop.id,
+      zoneId: this.world.activeZone,
+      labelKey: prop.labelKey ?? 'landmarks.restBench',
+      seatX: prop.x + prop.width * 0.5,
+      seatZ: prop.y + 0.54,
+      savedZoom,
+    };
+    gameStore.getState().setRestBench(true, this.restingBench.labelKey);
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private exitRestBench(playClick = true, immediateZoom = false): void {
+    if (!this.restingBench) return;
+    const savedZoom = this.restingBench.savedZoom;
+    this.restingBench = null;
+    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom);
+    gameStore.getState().setRestBench(false);
+    if (playClick) {
+      this.sceneManager.foleySynth.playUiClick();
+    }
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private restOnBenchAction(): void {
+    if (!this.restingBench) return;
+    void this.sceneManager.audioEngine.unlock();
+    this.syncPlayerPositionToWorld();
+    const res = restOnBench(this.world, REST_BENCH_ADVANCE_MINUTES);
+    if (!res.changed) {
+      this.sceneManager.foleySynth.playUiClick();
+      if (res.toastKey) {
+        this.showToast(res.toastKey);
+      }
+      this.syncStore(null);
+      return;
+    }
+
+    this.resetLateNightWarnState();
+    this.sceneManager.syncPlaceablesAndCoop(this.world);
+    this.applySimResult(res);
+    gameStore.getState().triggerRestFadePulse();
+    this.renderSingleFrame(0);
+  }
+
   openShop(shop: ShopModalKind): void {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
@@ -2837,6 +2945,7 @@ export class GameApp {
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
       this.photoModeOpen ||
+      this.restingBench !== null ||
       this.dayEndLedgerOpen ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
@@ -3288,7 +3397,7 @@ export class GameApp {
     source: 'pointer' | 'keyboard' = 'keyboard',
     isRepeat = false,
   ): void {
-    if (this.isGameplayPaused()) return;
+    if (this.isGameplayPaused() || this.restingBench !== null) return;
     if (!isRepeat) {
       this.primaryHoldRepeat = null;
     }
@@ -3556,6 +3665,10 @@ export class GameApp {
 
   private handleSecondaryInteract(shiftHeld = false): void {
     if (this.isGameplayPaused()) return;
+    if (this.restingBench !== null) {
+      this.exitRestBench();
+      return;
+    }
     if (this.fishingState.phase !== 'idle') return;
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
@@ -3772,6 +3885,9 @@ export class GameApp {
         break;
       case 'cavern_elevator':
         this.openCavernElevator();
+        break;
+      case 'rest_bench':
+        this.enterRestBench(prop);
         break;
       case 'signpost':
         this.sceneManager.foleySynth.playUiClick();
@@ -4206,6 +4322,7 @@ export class GameApp {
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
       this.photoModeOpen ||
+      this.restingBench !== null ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
@@ -4400,6 +4517,8 @@ export class GameApp {
         return { actionKey: 'prompts.descendCavern' };
       case 'cavern_elevator':
         return { actionKey: 'prompts.useElevator' };
+      case 'rest_bench':
+        return { actionKey: 'prompts.sitRestBench' };
       case 'signpost':
         return { actionKey: target.prop.labelKey ?? 'landmarks.signpost' };
       default:
@@ -4579,6 +4698,7 @@ export class GameApp {
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
       this.photoModeOpen ||
+      this.restingBench !== null ||
       this.pauseModalOpen ||
       this.worldMapOpen ||
       this.bulletinOpen ||
@@ -4845,6 +4965,10 @@ export class GameApp {
     let actualVx = 0;
     let actualVz = 0;
 
+    if (!gameplayPaused && this.restingBench !== null && (vx !== 0 || vz !== 0)) {
+      this.exitRestBench(false);
+    }
+
     if (!gameplayPaused && this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'caught') {
       if (this.fishingState.phase === 'charging' && (vx !== 0 || vz !== 0)) {
         const cancelRes = cancelFishing(this.fishingState, this.world);
@@ -4963,20 +5087,25 @@ export class GameApp {
 
     const aoePreviewTiles = this.computeActiveAoePreviewTiles();
     this.syncAudioEnvironment();
+    const renderPlayerX = this.restingBench ? this.restingBench.seatX : this.playerX;
+    const renderPlayerZ = this.restingBench ? this.restingBench.seatZ : this.playerZ;
+    const renderHovered = this.restingBench !== null ? null : hovered;
+    const sitting = this.restingBench !== null;
     this.sceneManager.updateAndRender(
       this.world,
-      this.playerX,
-      this.playerZ,
+      renderPlayerX,
+      renderPlayerZ,
       actualVx,
       actualVz,
       isStrolling,
-      hovered,
+      renderHovered,
       dt,
       this.fishingState,
       aoePreviewTiles,
       this.paused,
+      sitting,
     );
-    this.syncStore(hovered);
+    this.syncStore(renderHovered);
     this.syncQATelemetry(false);
   }
 
@@ -5063,12 +5192,16 @@ export class GameApp {
 
   private renderSingleFrame(dt: number): void {
     const zone = getActiveZone(this.world);
-    const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+    const rawHovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+    const hovered = this.restingBench !== null ? null : rawHovered;
+    const renderPlayerX = this.restingBench ? this.restingBench.seatX : this.playerX;
+    const renderPlayerZ = this.restingBench ? this.restingBench.seatZ : this.playerZ;
+    const sitting = this.restingBench !== null;
     this.syncAudioEnvironment();
     this.sceneManager.updateAndRender(
       this.world,
-      this.playerX,
-      this.playerZ,
+      renderPlayerX,
+      renderPlayerZ,
       0,
       0,
       false,
@@ -5077,6 +5210,7 @@ export class GameApp {
       this.fishingState,
       undefined,
       this.paused,
+      sitting,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(true);

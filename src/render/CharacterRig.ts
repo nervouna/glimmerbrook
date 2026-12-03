@@ -143,6 +143,7 @@ export class CharacterRig {
   private fishingPhase: FishingPhase = 'idle';
   private fishingPower = 0;
   private fishingPhaseElapsed = 0;
+  private sitting = false;
 
   constructor(sharedUniforms: SharedLightingUniforms) {
     this.material = new PixelToonMaterial({
@@ -286,6 +287,10 @@ export class CharacterRig {
     return out.set(this.root.position.x, this.root.position.y + 0.62, this.root.position.z);
   }
 
+  setSitting(sitting: boolean): void {
+    this.sitting = sitting;
+  }
+
   setFishingPose(
     phase: FishingPhase,
     castPower = 0,
@@ -390,6 +395,17 @@ export class CharacterRig {
       this.bodyPivot.position.y = bob;
       this.baseBodyPitch = lean;
       this.headPivot.position.y = 0.76 + bob * 0.15;
+    } else if (this.sitting) {
+      this.idlePhase += safeDt * 1.8;
+      const relax = 1 - Math.exp(-14 * safeDt);
+      this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, -1.42, relax);
+      this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, -1.42, relax);
+      this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, -0.38, relax);
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(this.rightArmPivot.rotation.x, -0.38, relax);
+      this.baseBodyPitch = THREE.MathUtils.lerp(this.baseBodyPitch, -0.05, relax);
+      const breath = Math.sin(this.idlePhase) * 0.012;
+      this.bodyPivot.position.y = 0.1 + breath * 0.5;
+      this.headPivot.position.y = 0.76 + breath;
     } else {
       this.idlePhase += safeDt * 2.4;
       const relax = 1 - Math.exp(-14 * safeDt);

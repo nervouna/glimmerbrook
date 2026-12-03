@@ -902,6 +902,80 @@ export function buildZoneSignposts(
   group.add(signMesh);
 }
 
+function addSingleRestBenchGeometry(
+  builder: GeometryBuilder,
+  snowBuilder: GeometryBuilder,
+  prop: ZoneLayoutProp,
+  elevY: number,
+): void {
+  const wx = prop.x + prop.width * 0.5;
+  const wz = prop.y + prop.height * 0.5;
+  const spanW = prop.width >= 2 ? 1.72 : 0.88;
+  const armOffset = spanW * 0.44;
+  const supportXs = prop.width >= 2 ? [wx - armOffset, wx, wx + armOffset] : [wx - armOffset, wx + armOffset];
+
+  for (const lx of supportXs) {
+    builder.addTiledBox(lx, elevY + 0.18, wz + 0.16, 0.08, 0.36, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+    builder.addTiledBox(lx, elevY + 0.44, wz - 0.17, 0.08, 0.88, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+    builder.addTiledBox(lx, elevY + 0.34, wz - 0.01, 0.06, 0.06, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  }
+
+  for (const armX of [wx - armOffset, wx + armOffset]) {
+    builder.addTiledBox(armX, elevY + 0.46, wz + 0.15, 0.06, 0.2, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+    builder.addTiledBox(armX, elevY + 0.56, wz, 0.09, 0.06, 0.38, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  }
+
+  builder.addTiledBox(wx, elevY + 0.4, wz + 0.08, spanW, 0.07, 0.17, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  builder.addTiledBox(wx, elevY + 0.4, wz - 0.1, spanW, 0.07, 0.15, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  builder.addTiledBox(wx, elevY + 0.64, wz - 0.17, spanW, 0.14, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  builder.addTiledBox(wx, elevY + 0.84, wz - 0.17, spanW, 0.14, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+
+  snowBuilder.addTiledBox(
+    wx,
+    elevY + 0.935,
+    wz - 0.17,
+    spanW + 0.04,
+    0.05,
+    0.11,
+    ARCH_ATLAS_SPEC,
+    ARCH_SLOTS.plasterTimber,
+    PALETTE.snowHighlight,
+  );
+}
+
+export function buildZoneRestBenches(
+  zone: ZoneState,
+  group: THREE.Group,
+  geometries: THREE.BufferGeometry[],
+  materials: THREE.Material[],
+  archMaterials: PixelToonMaterial[],
+  sharedUniforms: SharedLightingUniforms,
+  bundle: SeasonalTextureBundle,
+  snowBuilder: GeometryBuilder,
+): void {
+  const benchProps = zone.props.filter((p) => p.kind === 'rest_bench');
+  if (benchProps.length === 0) return;
+
+  const benchB = new GeometryBuilder();
+  for (const prop of benchProps) {
+    const elevY = (getTile(zone, prop.x, prop.y)?.elevation ?? 0) * ELEVATION_HEIGHT;
+    addSingleRestBenchGeometry(benchB, snowBuilder, prop, elevY);
+  }
+  const benchGeom = benchB.build();
+  geometries.push(benchGeom);
+  const benchMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 27,
+  });
+  materials.push(benchMat);
+  archMaterials.push(benchMat);
+  const benchMesh = new THREE.Mesh(benchGeom, benchMat);
+  benchMesh.name = 'prop_rest_benches';
+  benchMesh.castShadow = true;
+  benchMesh.receiveShadow = true;
+  assignRenderLayers(benchMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  group.add(benchMesh);
+}
+
 export function addRoofRidgeSnowCap(
   snowBuilder: GeometryBuilder,
   cx: number,
@@ -1868,12 +1942,11 @@ export function buildHomesteadScene(
     for (let tx = 1; tx < zone.width - 1; tx += 1) {
       const tile = getTile(zone, tx, ty);
       if (!tile) continue;
-      const elevY = tile.elevation * ELEVATION_HEIGHT;
 
       if (tile.obstacle?.kind === 'weed') {
         weedPositions.push({
           x: tx + 0.5,
-          y: elevY,
+          y: tile.elevation * ELEVATION_HEIGHT,
           z: ty + 0.5,
           scale: 0.94 + scatterRng.next() * 0.14,
           rot: scatterRng.next() * Math.PI,
@@ -1885,7 +1958,7 @@ export function buildHomesteadScene(
       if (tile.obstacle?.kind === 'twig') {
         twigPositions.push({
           x: tx + 0.5,
-          y: elevY,
+          y: tile.elevation * ELEVATION_HEIGHT,
           z: ty + 0.5,
           scale: 0.95,
           rot: scatterRng.next() * Math.PI,
@@ -1897,13 +1970,16 @@ export function buildHomesteadScene(
       if (tile.obstacle?.kind === 'stone') {
         stonePositions.push({
           x: tx + 0.5,
-          y: elevY,
+          y: tile.elevation * ELEVATION_HEIGHT,
           z: ty + 0.5,
           scale: 1.0,
           rot: scatterRng.next() * Math.PI,
           tx,
           ty,
         });
+        continue;
+      }
+      if (tile.obstacle?.kind === 'coal_rock') {
         continue;
       }
 
@@ -2033,34 +2109,27 @@ export function buildHomesteadScene(
     group.add(grassInst);
   }
 
-  let weedInst: THREE.InstancedMesh | null = null;
-  if (weedPositions.length > 0) {
-    const wGeom = buildWeedClumpGeometry();
-    geometries.push(wGeom);
-    const wMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
-      outlineObjectId: 201,
-      instanceIdStride: 1,
-      windAmp: 0.018,
-      windFreq: 2.0,
-      useWindAttribute: true,
-    });
-    materials.push(wMat);
-    foliageMaterials.push(wMat);
-    weedInst = new THREE.InstancedMesh(wGeom, wMat, weedPositions.length);
-    weedInst.name = 'clutter_weed';
-    weedInst.castShadow = false;
-    weedInst.receiveShadow = true;
-    assignRenderLayers(weedInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    weedPositions.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.rotation.set(0, p.rot, 0);
-      dummy.scale.set(p.scale, p.scale, p.scale);
-      dummy.updateMatrix();
-      weedInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    weedInst.instanceMatrix.needsUpdate = true;
-    group.add(weedInst);
-  }
+  const skirtStonePositions = stonePositions.filter((p) => p.tx === undefined || p.ty === undefined);
+
+  const weedCapacity = Math.max(28, weedPositions.length + 12);
+  const wGeom = buildWeedClumpGeometry();
+  geometries.push(wGeom);
+  const wMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
+    outlineObjectId: 201,
+    instanceIdStride: 1,
+    windAmp: 0.018,
+    windFreq: 2.0,
+    useWindAttribute: true,
+  });
+  materials.push(wMat);
+  foliageMaterials.push(wMat);
+  const weedInst = new THREE.InstancedMesh(wGeom, wMat, weedCapacity);
+  weedInst.name = 'clutter_weed';
+  weedInst.castShadow = false;
+  weedInst.receiveShadow = true;
+  weedInst.frustumCulled = false;
+  assignRenderLayers(weedInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  group.add(weedInst);
 
   let flowerInst: THREE.InstancedMesh | null = null;
   if (flowerPositions.length > 0) {
@@ -2098,63 +2167,81 @@ export function buildHomesteadScene(
     flowerPositions,
   );
 
-  let twigInst: THREE.InstancedMesh | null = null;
-  if (twigPositions.length > 0) {
-    const twGeom = buildTwigClumpGeometry();
-    geometries.push(twGeom);
-    const twMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 210,
-      instanceIdStride: 1,
-    });
-    materials.push(twMat);
-    extraArchMaterials.push(twMat);
-    twigInst = new THREE.InstancedMesh(twGeom, twMat, twigPositions.length);
-    twigInst.name = 'clutter_twig';
-    twigInst.castShadow = false;
-    twigInst.receiveShadow = true;
-    assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    twigPositions.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.rotation.set(0, p.rot, 0);
-      dummy.scale.set(p.scale, p.scale, p.scale);
-      dummy.updateMatrix();
-      twigInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    twigInst.instanceMatrix.needsUpdate = true;
-    group.add(twigInst);
-  }
+  const twigCapacity = Math.max(24, twigPositions.length + 12);
+  const twGeom = buildTwigClumpGeometry();
+  geometries.push(twGeom);
+  const twMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 210,
+    instanceIdStride: 1,
+  });
+  materials.push(twMat);
+  extraArchMaterials.push(twMat);
+  const twigInst = new THREE.InstancedMesh(twGeom, twMat, twigCapacity);
+  twigInst.name = 'clutter_twig';
+  twigInst.castShadow = false;
+  twigInst.receiveShadow = true;
+  twigInst.frustumCulled = false;
+  assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  group.add(twigInst);
 
-  let stoneInst: THREE.InstancedMesh | null = null;
-  if (stonePositions.length > 0) {
-    const stBuilder = new GeometryBuilder();
-    stBuilder.addHexPrism(0, 0, 0.25, 0, 0.34, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
-      capTop: true,
-    });
-    stBuilder.addHexPrism(0.2, 0, 0.18, 0.16, 0.18, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xe8e8e8, {
-      capTop: true,
-    });
-    const stGeom = stBuilder.build();
-    geometries.push(stGeom);
-    const stMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 230,
-      instanceIdStride: 1,
-    });
-    materials.push(stMat);
-    extraArchMaterials.push(stMat);
-    stoneInst = new THREE.InstancedMesh(stGeom, stMat, stonePositions.length);
-    stoneInst.castShadow = false;
-    stoneInst.receiveShadow = true;
-    assignRenderLayers(stoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    stonePositions.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.rotation.set(0, p.rot, 0);
-      dummy.scale.set(p.scale, p.scale, p.scale);
-      dummy.updateMatrix();
-      stoneInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    stoneInst.instanceMatrix.needsUpdate = true;
-    group.add(stoneInst);
-  }
+  const playableStoneCapacity = 32;
+  const stoneCapacity = skirtStonePositions.length + playableStoneCapacity;
+  const stBuilder = new GeometryBuilder();
+  stBuilder.addHexPrism(0, 0, 0.25, 0, 0.34, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+    capTop: true,
+  });
+  stBuilder.addHexPrism(0.2, 0, 0.18, 0.16, 0.18, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xe8e8e8, {
+    capTop: true,
+  });
+  const stGeom = stBuilder.build();
+  geometries.push(stGeom);
+  const stMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 230,
+    instanceIdStride: 1,
+  });
+  materials.push(stMat);
+  extraArchMaterials.push(stMat);
+  const stoneInst = new THREE.InstancedMesh(stGeom, stMat, stoneCapacity);
+  stoneInst.name = 'clutter_stone';
+  stoneInst.castShadow = false;
+  stoneInst.receiveShadow = true;
+  stoneInst.frustumCulled = false;
+  assignRenderLayers(stoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  skirtStonePositions.forEach((p, idx) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.rot, 0);
+    dummy.scale.set(p.scale, p.scale, p.scale);
+    dummy.updateMatrix();
+    stoneInst.setMatrixAt(idx, dummy.matrix);
+  });
+  stoneInst.instanceMatrix.needsUpdate = true;
+  group.add(stoneInst);
+
+  const coalCapacity = 8;
+  const coalBuilder = new GeometryBuilder();
+  coalBuilder.addHexPrism(0, 0, 0.33, 0, 0.39, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#4a4e59', {
+    capTop: true,
+  });
+  coalBuilder.addHexPrism(0.16, 0, 0.21, 0.12, 0.21, 0.13, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#4a4e59', {
+    capTop: true,
+  });
+  coalBuilder.addTiledBox(-0.12, 0.25, 0.14, 0.16, 0.16, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, '#252830');
+  coalBuilder.addTiledBox(0.12, 0.31, -0.1, 0.14, 0.14, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, '#252830');
+  const coalGeom = coalBuilder.build();
+  geometries.push(coalGeom);
+  const coalMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    outlineObjectId: 231,
+    instanceIdStride: 1,
+  });
+  materials.push(coalMat);
+  extraArchMaterials.push(coalMat);
+  const coalRockInst = new THREE.InstancedMesh(coalGeom, coalMat, coalCapacity);
+  coalRockInst.name = 'clutter_coal_rock';
+  coalRockInst.castShadow = false;
+  coalRockInst.receiveShadow = true;
+  coalRockInst.frustumCulled = false;
+  assignRenderLayers(coalRockInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  group.add(coalRockInst);
 
   // 14. Organic Pond & Creek Shoreline Props (Reeds, Lily Pads with Pink Buds, Mossy River Stones)
   const reedSpots: ReadonlyArray<{ x: number; y: number; z: number; scale: number; rot: number }> = [
@@ -2377,8 +2464,9 @@ export function buildHomesteadScene(
     });
   }
 
-  // Dynamic Homestead Signpost Props (kind === 'signpost')
+  // Dynamic Homestead Signpost & Rest Bench Props
   buildZoneSignposts(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
+  buildZoneRestBenches(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
 
   const snowGeom = snowBuilder.build();
   geometries.push(snowGeom);
@@ -2428,22 +2516,7 @@ export function buildHomesteadScene(
     dirZ: number;
   }
 
-  interface TrackedSimpleObstacle {
-    readonly key: string;
-    readonly tx: number;
-    readonly ty: number;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly scale: number;
-    readonly rot: number;
-    readonly mesh: THREE.InstancedMesh;
-    readonly index: number;
-    hidden: boolean;
-  }
-
   const trackedTrees = new Map<string, TrackedTree>();
-  const trackedSimple = new Map<string, TrackedSimpleObstacle>();
 
   const registerTreeGroup = (
     trees: PlacedInstance[],
@@ -2480,31 +2553,69 @@ export function buildHomesteadScene(
   registerTreeGroup(leafTrees, pineTrees.length, leafInst);
   registerTreeGroup(accentTrees, pineTrees.length + leafTrees.length, accentInst);
 
-  const registerSimpleGroup = (items: PlacedInstance[], mesh: THREE.InstancedMesh | null) => {
-    if (!mesh) return;
-    for (let i = 0; i < items.length; i += 1) {
-      const p = items[i]!;
-      if (p.tx === undefined || p.ty === undefined) continue;
-      const key = `${p.tx},${p.ty}`;
-      trackedSimple.set(key, {
-        key,
-        tx: p.tx,
-        ty: p.ty,
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        scale: p.scale,
-        rot: p.rot,
-        mesh,
-        index: i,
-        hidden: false,
-      });
+  interface HomesteadPooledBucket {
+    kind: 'weed' | 'twig' | 'stone' | 'coal_rock';
+    mesh: THREE.InstancedMesh;
+    baseOffset: number;
+    maxDynamic: number;
+    baseScale: number;
+    lastSignature: string;
+  }
+
+  const pooledHomesteadBuckets: HomesteadPooledBucket[] = [
+    { kind: 'weed', mesh: weedInst, baseOffset: 0, maxDynamic: weedCapacity, baseScale: 1.0, lastSignature: '' },
+    { kind: 'twig', mesh: twigInst, baseOffset: 0, maxDynamic: twigCapacity, baseScale: 0.95, lastSignature: '' },
+    {
+      kind: 'stone',
+      mesh: stoneInst,
+      baseOffset: skirtStonePositions.length,
+      maxDynamic: playableStoneCapacity,
+      baseScale: 1.0,
+      lastSignature: '',
+    },
+    { kind: 'coal_rock', mesh: coalRockInst, baseOffset: 0, maxDynamic: coalCapacity, baseScale: 1.0, lastSignature: '' },
+  ];
+
+  const syncHomesteadPools = (targetZone: ZoneState): boolean => {
+    let changed = false;
+    for (const bucket of pooledHomesteadBuckets) {
+      const coords: Array<{ x: number; y: number; elevY: number }> = [];
+      for (let ty = 0; ty < targetZone.height; ty += 1) {
+        for (let tx = 0; tx < targetZone.width; tx += 1) {
+          const tile = getTile(targetZone, tx, ty);
+          if (tile?.obstacle?.kind === bucket.kind) {
+            coords.push({ x: tx, y: ty, elevY: tile.elevation * ELEVATION_HEIGHT });
+          }
+        }
+      }
+      const sig = coords.map((c) => `${c.x},${c.y}`).join(';');
+      if (sig === bucket.lastSignature) continue;
+      bucket.lastSignature = sig;
+      changed = true;
+      const count = Math.min(coords.length, bucket.maxDynamic);
+      for (let i = 0; i < count; i += 1) {
+        const c = coords[i]!;
+        const sRng = createRng(hashSeed(c.x, c.y, bucket.kind.charCodeAt(0), 0x4f425354));
+        const sc =
+          bucket.kind === 'weed'
+            ? 0.94 + sRng.next() * 0.14
+            : bucket.baseScale;
+        const rot = sRng.next() * Math.PI;
+        dummy.position.set(c.x + 0.5, c.elevY, c.y + 0.5);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        bucket.mesh.setMatrixAt(bucket.baseOffset + i, dummy.matrix);
+      }
+      const totalVisible = bucket.baseOffset + count;
+      bucket.mesh.count = totalVisible;
+      bucket.mesh.visible = totalVisible > 0;
+      bucket.mesh.instanceMatrix.needsUpdate = true;
     }
+    return changed;
   };
 
-  registerSimpleGroup(weedPositions, weedInst);
-  registerSimpleGroup(twigPositions, twigInst);
-  registerSimpleGroup(stonePositions, stoneInst);
+  syncHomesteadPools(zone);
 
   const tmpAxis = new THREE.Vector3();
   const tmpUp = new THREE.Vector3(0, 1, 0);
@@ -2618,28 +2729,8 @@ export function buildHomesteadScene(
         }
       }
 
-      for (const obs of trackedSimple.values()) {
-        const tile = getTile(targetZone, obs.tx, obs.ty);
-        const present = Boolean(tile?.obstacle);
-        if (!present && !obs.hidden) {
-          obs.hidden = true;
-          dummy.position.set(0, -100, 0);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.setScalar(0);
-          dummy.updateMatrix();
-          obs.mesh.setMatrixAt(obs.index, dummy.matrix);
-          obs.mesh.instanceMatrix.needsUpdate = true;
-          changed = true;
-        } else if (present && obs.hidden) {
-          obs.hidden = false;
-          dummy.position.set(obs.x, obs.y, obs.z);
-          dummy.rotation.set(0, obs.rot, 0);
-          dummy.scale.setScalar(obs.scale);
-          dummy.updateMatrix();
-          obs.mesh.setMatrixAt(obs.index, dummy.matrix);
-          obs.mesh.instanceMatrix.needsUpdate = true;
-          changed = true;
-        }
+      if (syncHomesteadPools(targetZone)) {
+        changed = true;
       }
 
       return changed;

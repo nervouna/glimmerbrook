@@ -25,6 +25,7 @@ import {
   buildTreeTrunkGeometry,
   buildTwigClumpGeometry,
   buildWeedClumpGeometry,
+  buildZoneRestBenches,
   buildZoneSignposts,
   clamp01,
   createClutterSuppressionSync,
@@ -223,6 +224,7 @@ interface CommonShellOptions {
   waterFlowDirection: readonly [number, number];
   waterFlowSpeed: number;
   includeRocksAndHardwood?: boolean;
+  includeBasicResources?: boolean;
   shoreReeds?: ReadonlyArray<{ x: number; y: number; z: number; scale: number; rot: number }>;
   lilySpots?: ReadonlyArray<{ x: number; z: number; scale: number; rot: number }>;
 }
@@ -378,6 +380,7 @@ function buildOutdoorZoneFromShell(
   });
 
   buildZoneSignposts(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
+  buildZoneRestBenches(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
 
   const snowGeom = snowBuilder.build();
   const hasSnowGeo = (snowGeom.getAttribute('position')?.count ?? 0) > 0;
@@ -947,6 +950,47 @@ function buildOutdoorZoneFromShell(
     twigInst.name = 'clutter_twig';
     twigInst.castShadow = false;
     twigInst.receiveShadow = true;
+    assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(twigInst);
+    pooledBuckets.push({ kind: 'twig', mesh: twigInst, lastSignature: '' });
+  } else if (options.includeBasicResources) {
+    const stB = new GeometryBuilder();
+    stB.addHexPrism(0, 0, 0.32, 0, 0.38, 0.27, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#ffffff', {
+      capTop: true,
+    });
+    stB.addHexPrism(0.16, 0, 0.2, 0.12, 0.2, 0.13, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#ffffff', {
+      capTop: true,
+    });
+    const stGeom = stB.build();
+    geometries.push(stGeom);
+    const stMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+      outlineObjectId: 230,
+      instanceIdStride: 1,
+    });
+    materials.push(stMat);
+    archMaterials.push(stMat);
+    const stoneInst = new THREE.InstancedMesh(stGeom, stMat, pooledNodeCapacity);
+    stoneInst.name = 'clutter_stone';
+    stoneInst.castShadow = false;
+    stoneInst.receiveShadow = true;
+    stoneInst.frustumCulled = false;
+    assignRenderLayers(stoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(stoneInst);
+    pooledBuckets.push({ kind: 'stone', mesh: stoneInst, lastSignature: '' });
+
+    const twigGeom = buildTwigClumpGeometry();
+    geometries.push(twigGeom);
+    const twigMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+      outlineObjectId: 210,
+      instanceIdStride: 1,
+    });
+    materials.push(twigMat);
+    archMaterials.push(twigMat);
+    const twigInst = new THREE.InstancedMesh(twigGeom, twigMat, pooledNodeCapacity);
+    twigInst.name = 'clutter_twig';
+    twigInst.castShadow = false;
+    twigInst.receiveShadow = true;
+    twigInst.frustumCulled = false;
     assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
     group.add(twigInst);
     pooledBuckets.push({ kind: 'twig', mesh: twigInst, lastSignature: '' });
@@ -1811,6 +1855,7 @@ export function buildRiverbankScene(
     {
       waterFlowDirection: [-0.2, 0.85],
       waterFlowSpeed: 0.72,
+      includeBasicResources: true,
       shoreReeds,
       lilySpots,
       getSkirtCell(tx, ty) {

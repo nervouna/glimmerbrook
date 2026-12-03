@@ -6021,3 +6021,102 @@ body,
     0 2px 0 #8a5612,
     0 0 10px rgba(255, 196, 61, 0.5);
 }
+
+.glimmer-rest-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+}
+
+.glimmer-rest-warm-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(255, 224, 152, 0.32),
+    rgba(232, 168, 86, 0.52)
+  );
+  animation: glimmer-rest-warm-fade 480ms ease-out forwards;
+}
+
+@keyframes glimmer-rest-warm-fade {
+  0% {
+    opacity: 0;
+  }
+  32% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.glimmer-rest-bench-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 2px solid #6e442c;
+  background-color: rgba(239, 228, 207, 0.94);
+  backdrop-filter: blur(4px);
+  color: #2c221c;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 250, 240, 0.9),
+    0 4px 0 rgba(110, 68, 44, 0.52),
+    0 12px 26px rgba(44, 34, 28, 0.3);
+}
+
+.glimmer-rest-bench-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.glimmer-rest-bench-location {
+  font-size: 13px;
+  font-weight: 800;
+  color: #4f3222;
+}
+
+.glimmer-rest-bench-clock {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background-color: rgba(255, 250, 240, 0.85);
+  border: 1px solid rgba(110, 68, 44, 0.35);
+  color: #3d2416;
+}
+
+.glimmer-rest-bench-mood {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7a5136;
+}
+
+.glimmer-rest-bench-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glimmer-rest-bench-hint {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6e442c;
+}

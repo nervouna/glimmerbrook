@@ -173,6 +173,71 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
     }
   }
 
+  const nwBluffCoalSpots = [
+    { x: 3, y: 8 },
+    { x: 4, y: 8 },
+    { x: 4, y: 9 },
+    { x: 5, y: 9 },
+    { x: 10, y: 9 },
+    { x: 11, y: 9 },
+    { x: 12, y: 9 },
+  ];
+  for (let i = nwBluffCoalSpots.length - 1; i > 0; i -= 1) {
+    const j = rng.nextInt(0, i);
+    const tmp = nwBluffCoalSpots[i]!;
+    nwBluffCoalSpots[i] = nwBluffCoalSpots[j]!;
+    nwBluffCoalSpots[j] = tmp;
+  }
+  let placedCoal = 0;
+  for (const spot of nwBluffCoalSpots) {
+    if (placedCoal >= 3) break;
+    const tile = tiles[spot.y * HOMESTEAD_WIDTH + spot.x];
+    if (tile && tile.ground === 'grass' && tile.elevation === 0 && !tile.obstacle && !tile.placeable) {
+      setObstacle(tiles, spot.x, spot.y, 'coal_rock', 3);
+      placedCoal += 1;
+    }
+  }
+
+  let initialStoneCount = 0;
+  for (const tile of tiles) {
+    if (tile.obstacle?.kind === 'stone') {
+      initialStoneCount += 1;
+    }
+  }
+
+  const stoneCandidates: Array<{ x: number; y: number }> = [];
+  for (let y = 9; y <= 24; y += 1) {
+    for (let x = 3; x <= 32; x += 1) {
+      const tile = tiles[y * HOMESTEAD_WIDTH + x];
+      if (!tile || tile.ground !== 'grass' || tile.elevation !== 0 || tile.obstacle || tile.placeable) {
+        continue;
+      }
+      const inProtectedRect =
+        (x >= 13 && x <= 25 && y <= 9) ||
+        (x >= 2 && x <= 10 && y <= 8) ||
+        (x >= 6 && x <= 9 && y === 9) ||
+        (x >= 4 && x <= 9 && y >= 10 && y <= 15) ||
+        (x >= 3 && x <= 9 && y >= 17 && y <= 24) ||
+        (x >= 16 && x <= 19 && y >= 8) ||
+        (x >= 23 && x <= 35 && y >= 12 && y <= 16) ||
+        (x >= 24 && x <= 32 && y >= 15 && y <= 23);
+      if (inProtectedRect) continue;
+      if (y === 12 && (x === 29 || x === 32)) continue;
+      stoneCandidates.push({ x, y });
+    }
+  }
+  for (let i = stoneCandidates.length - 1; i > 0; i -= 1) {
+    const j = rng.nextInt(0, i);
+    const tmp = stoneCandidates[i]!;
+    stoneCandidates[i] = stoneCandidates[j]!;
+    stoneCandidates[j] = tmp;
+  }
+  for (const spot of stoneCandidates) {
+    if (initialStoneCount >= 16) break;
+    setObstacle(tiles, spot.x, spot.y, 'stone', 3);
+    initialStoneCount += 1;
+  }
+
   const props: ZoneLayoutProp[] = [
     {
       id: 'homestead_farmhouse',
@@ -183,6 +248,16 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
       height: 4,
       walkable: false,
       labelKey: 'landmarks.farmhouse',
+    },
+    {
+      id: 'homestead_porch_bench',
+      kind: 'rest_bench',
+      x: 19,
+      y: 7,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.restBench',
     },
     {
       id: 'homestead_workbench',

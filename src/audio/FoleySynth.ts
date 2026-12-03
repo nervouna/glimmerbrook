@@ -161,6 +161,10 @@ export class FoleySynth {
           this.playEatCrunch();
           break;
 
+        case 'PLAYER_RESTED':
+          this.playRestChime();
+          break;
+
         case 'ZONE_CHANGED':
           if (ev.fromZone === 'farmhouse' || ev.toZone === 'farmhouse') {
             this.playDoorCreak();
@@ -642,6 +646,22 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerTone(ctx, dest, now, 0.16, 'sine', 659.25, 659.25, 0.12);
     this.triggerTone(ctx, dest, now + 0.08, 0.24, 'sine', 987.77, 1046.5, 0.11);
+  }
+
+  playRestChime(): void {
+    this.lastPlayedSound = 'rest_chime';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 987.77];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.075;
+      this.triggerTone(ctx, dest, start, 0.36, 'sine', freq, freq, 0.085);
+      this.triggerTone(ctx, dest, start + 0.02, 0.28, 'triangle', freq * 0.5, freq * 0.5, 0.045);
+    });
   }
 
   playPlaceablePlace(): void {

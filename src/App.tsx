@@ -17,6 +17,7 @@ import { ConnectedJournalModal } from './ui/JournalModal';
 import { ConnectedKitchenModal } from './ui/KitchenModal';
 import { PauseSaveModal } from './ui/PauseSaveModal';
 import { ConnectedPhotoModeOverlay } from './ui/PhotoModeOverlay';
+import { ConnectedRestBenchOverlay } from './ui/RestBenchOverlay';
 import { ConnectedRestorationModal } from './ui/RestorationModal';
 import { ConnectedShopModal } from './ui/ShopModal';
 import { ConnectedTitleDiorama } from './ui/TitleDiorama';
@@ -53,6 +54,7 @@ export function App() {
       <ConnectedTitleDiorama />
       <ConnectedArrivalLetterModal />
       <ConnectedPhotoModeOverlay />
+      <ConnectedRestBenchOverlay />
       <ConnectedFishingOverlay />
       <ConnectedDialogueBox />
       <ConnectedHeartEventModal />

@@ -38,13 +38,13 @@ function extractCssRuleBlock(css: string, selector: string): string {
 
 describe('M8-C UI/UX integrity', () => {
   describe('daytime bed sleep confirmation', () => {
-    it('requests confirmation before 18:00 (minuteOfDay < 1080) and sleeps directly at or after 18:00', () => {
+    it('requests confirmation before 12:00 (minuteOfDay < 720) and sleeps directly at or after 12:00', () => {
       expect(shouldConfirmBedSleep(360)).toBe(true);
-      expect(shouldConfirmBedSleep(769)).toBe(true);
-      expect(shouldConfirmBedSleep(1079)).toBe(true);
+      expect(shouldConfirmBedSleep(540)).toBe(true);
+      expect(shouldConfirmBedSleep(719)).toBe(true);
 
+      expect(shouldConfirmBedSleep(720)).toBe(false);
       expect(shouldConfirmBedSleep(1080)).toBe(false);
-      expect(shouldConfirmBedSleep(1140)).toBe(false);
       expect(shouldConfirmBedSleep(1439)).toBe(false);
     });
 
@@ -388,7 +388,7 @@ describe('M8-C UI/UX integrity', () => {
     });
 
     it('keeps src/game free of imports from src/ui and sources sleep cutoff in src/sim/time', async () => {
-      expect(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(1080);
+      expect(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(720);
       expect(UI_EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE).toBe(EARLY_SLEEP_CONFIRM_CUTOFF_MINUTE);
       expect(simShouldConfirmBedSleep).toBe(shouldConfirmBedSleep);
 
