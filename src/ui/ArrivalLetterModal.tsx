@@ -96,17 +96,33 @@ export function ConnectedArrivalLetterModal() {
 
         <footer className="glimmer-letter-footer">
           <span className="glimmer-letter-kbd-hint">{t(locale, 'letter.keyboardHint')}</span>
-          <button
-            type="button"
-            className="glimmer-primary-btn glimmer-letter-cta"
-            data-testid="arrival-letter-confirm"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              actions?.dismissArrivalLetter();
-            }}
-          >
-            {t(locale, fromDesk ? 'letter.ctaClose' : 'letter.ctaBegin')}
-          </button>
+          <div className="glimmer-letter-footer-actions">
+            {fromDesk && (
+              <button
+                type="button"
+                className="glimmer-secondary-btn"
+                data-testid="arrival-letter-open-album"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.dismissArrivalLetter();
+                  actions?.openJournal('album');
+                }}
+              >
+                {t(locale, 'letter.openAlbumBtn')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="glimmer-primary-btn glimmer-letter-cta"
+              data-testid="arrival-letter-confirm"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                actions?.dismissArrivalLetter();
+              }}
+            >
+              {t(locale, fromDesk ? 'letter.ctaClose' : 'letter.ctaBegin')}
+            </button>
+          </div>
         </footer>
       </article>
     </div>

@@ -18,18 +18,19 @@ import {
   isWalkable,
 } from './grid';
 import { consumeSelectedItem, getSelectedItem } from './inventory';
-import type {
-  CalendarState,
-  Direction,
-  NpcExpression,
-  NpcId,
-  NpcRuntimeState,
-  Quality,
-  Weather,
-  WorldState,
-  ZoneId,
-  ZonePortal,
-  ZoneState,
+import {
+  type CalendarState,
+  type Direction,
+  type NpcExpression,
+  type NpcId,
+  type NpcRuntimeState,
+  type Quality,
+  type Weather,
+  type WorldState,
+  type ZoneId,
+  type ZonePortal,
+  type ZoneState,
+  createInitialDuskCompanionshipState,
 } from './state';
 import { DAY_START_MINUTE } from './time';
 
@@ -203,6 +204,7 @@ export function resetNpcsForNewDay(world: WorldState): void {
     npc.talkCountToday = 0;
     npc.giftedToday = false;
   }
+  world.duskCompanionshipDoneToday = createInitialDuskCompanionshipState();
   syncNpcsToScheduleImmediate(world);
 }
 

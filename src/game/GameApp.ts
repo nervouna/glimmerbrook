@@ -12,6 +12,7 @@ import { HEART_EVENT_LIST, getHeartEventById } from '../content/heartEvents';
 import { getItemDef, isEdibleItem } from '../content/items';
 import { MASTERY_PILLARS, MASTERY_PILLAR_IDS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
+import { getSketchPromptDef } from '../content/sketches';
 import { FARMHOUSE_ENTRY_X, FARMHOUSE_ENTRY_Y } from '../content/zones/farmhouse';
 import { HOMESTEAD_SPAWN_X, HOMESTEAD_SPAWN_Y } from '../content/zones/homestead';
 import { CAVERN_SPAWN_X, CAVERN_SPAWN_Y } from '../content/zones/cavern';
@@ -45,6 +46,10 @@ import {
   crackGeode,
   enterCavernFloor,
 } from '../sim/cavern';
+import {
+  isDuskCompanionshipAvailable,
+  performDuskCompanionship,
+} from '../sim/companionship';
 import {
   applyBuffFromItem,
   cookRecipe,
@@ -166,6 +171,11 @@ import {
   commissionToolUpgrade,
   sellInventoryItemToStore,
 } from '../sim/shop';
+import {
+  deletePhotoAlbumEntry,
+  ensureDailySketch,
+  evaluatePhotoCapture,
+} from '../sim/sketches';
 import {
   type BarnAnimalSpecies,
   type Direction,
@@ -1204,6 +1214,7 @@ export class GameApp {
       closeDialogue: () => this.closeDialogue(),
       giftInDialogue: () => this.handleGiftNpc(),
       deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
+      performDuskRitual: () => this.handlePerformDuskRitual(),
       openShopFromDialogue: (shop) => {
         this.closeDialogue(false);
         this.openShop(shop);
@@ -1532,8 +1543,19 @@ export class GameApp {
         const next = !gameStore.getState().photoFrameEnabled;
         gameStore.getState().setPhotoFrameEnabled(next);
       },
-      capturePhoto: () => {
-        this.capturePhoto();
+      capturePhoto: (downloadPng = true) => {
+        this.capturePhoto(downloadPng);
+      },
+      deletePhotoAlbumEntry: (entryId) => {
+        this.handleDeletePhotoAlbumEntry(entryId);
+      },
+      openPhotoModeFromJournal: () => {
+        this.closeJournal(false);
+        this.togglePhotoMode();
+      },
+      openArrivalLetterFromDesk: () => {
+        this.closeJournal(false);
+        this.openArrivalLetter(true);
       },
       restOnBench: () => {
         this.restOnBenchAction();
@@ -1804,7 +1826,7 @@ export class GameApp {
     gameStore.getState().setPhotoZoom(clamped);
   }
 
-  private capturePhoto(): void {
+  private capturePhoto(downloadPng = true): void {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playCameraShutter();
     gameStore.getState().triggerPhotoShutter();
@@ -1816,10 +1838,58 @@ export class GameApp {
       season: seasonName,
       day: this.world.calendar.day,
     });
-    const dataUrl = this.sceneManager.captureScreenshotDataUrl(state.photoFrameEnabled, caption);
-    const filename = `glimmerbrook-y${this.world.calendar.year}-${this.world.calendar.season}-d${this.world.calendar.day}.png`;
-    this.triggerBrowserDownload(dataUrl, filename);
-    this.showToast('photo.capturedToast');
+    ensureDailySketch(this.world);
+    const thumbnailDataUrl = this.sceneManager.captureThumbnailDataUrl(
+      state.photoFrameEnabled,
+      caption,
+      240,
+      135,
+    );
+    if (downloadPng) {
+      const dataUrl = this.sceneManager.captureScreenshotDataUrl(state.photoFrameEnabled, caption);
+      const filename = `glimmerbrook-y${this.world.calendar.year}-${this.world.calendar.season}-d${this.world.calendar.day}.png`;
+      this.triggerBrowserDownload(dataUrl, filename);
+    }
+
+    const focus = this.sceneManager.cameraRig.getFocusTarget();
+    const evalRes = evaluatePhotoCapture(this.world, {
+      zone: this.world.activeZone,
+      focusX: focus.x,
+      focusY: focus.z,
+      minuteOfDay: this.world.calendar.minuteOfDay,
+      weather: this.world.weather,
+      cameraZoom: this.sceneManager.cameraRig.worldHeight,
+      thumbnailDataUrl,
+      captionKey: 'photo.postcardStamp',
+    });
+
+    if (evalRes.events.length > 0) {
+      this.sceneManager.handleSimEvents(evalRes.events, this.world);
+    }
+
+    if (evalRes.isFirstCompletionToday) {
+      this.showToast('photo.commissionToast', {
+        stars: evalRes.stars,
+        gold: evalRes.goldAwarded,
+        friendship: evalRes.friendshipAwarded,
+      });
+    } else if (evalRes.isStarUpgrade) {
+      this.showToast('photo.commissionUpgradeToast', {
+        stars: evalRes.stars,
+        gold: evalRes.goldAwarded,
+      });
+    } else {
+      this.showToast(downloadPng ? 'photo.capturedToast' : 'photo.savedToAlbumToast');
+    }
+
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+  }
+
+  private handleDeletePhotoAlbumEntry(entryId: string): void {
+    this.sceneManager.foleySynth.playUiClick();
+    const res = deletePhotoAlbumEntry(this.world, entryId);
+    this.applySimResult(res);
   }
 
   private triggerBrowserDownload(href: string, filename: string): void {
@@ -3954,7 +4024,11 @@ export class GameApp {
         break;
       }
       case 'farmhouse_desk': {
-        this.openArrivalLetter(true);
+        if (!this.world.arrivalLetterRead) {
+          this.openArrivalLetter(true);
+        } else {
+          this.openJournal('album');
+        }
         break;
       }
       case 'farmhouse_fireplace':
@@ -4731,6 +4805,7 @@ export class GameApp {
       giftGainPoints: null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
       availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
+      duskRitualAvailable: isDuskCompanionshipAvailable(this.world, npcId),
       instantReveal: false,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -4757,6 +4832,7 @@ export class GameApp {
       giftGainPoints: null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
       availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
+      duskRitualAvailable: isDuskCompanionshipAvailable(this.world, npcId),
       instantReveal,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -4886,6 +4962,7 @@ export class GameApp {
       giftGainPoints: res.pointsAwarded,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
       availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
+      duskRitualAvailable: isDuskCompanionshipAvailable(this.world, npcId),
       instantReveal: true,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -4927,6 +5004,7 @@ export class GameApp {
       giftGainPoints: req?.rewardFriendship ?? null,
       completableQuest: getCompletableRequestForNpc(this.world, npcId),
       availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
+      duskRitualAvailable: isDuskCompanionshipAvailable(this.world, npcId),
       instantReveal: true,
     };
     this.dialogueOpenedAtMs = performance.now();
@@ -4935,6 +5013,56 @@ export class GameApp {
       this.showToast('bulletin.completedToast', { gold: req.rewardGold });
     }
     this.applySimResult(res);
+  }
+
+  private handlePerformDuskRitual(): void {
+    if (!this.activeDialogue) return;
+    const npcId = this.activeDialogue.npcId;
+    void this.sceneManager.audioEngine.unlock();
+    this.syncPlayerPositionToWorld();
+    const res = performDuskCompanionship(this.world, npcId);
+    if (!res.changed) {
+      this.sceneManager.foleySynth.playUiClick();
+      if (res.toastKey) {
+        this.showToast(res.toastKey);
+      }
+      this.syncStore(null);
+      return;
+    }
+
+    const promptDef = res.sketchPromptId ? getSketchPromptDef(res.sketchPromptId) : undefined;
+    const textParamKeys = promptDef
+      ? {
+          prompt: promptDef.titleKey,
+          zone: `zones.${promptDef.targetZone}`,
+        }
+      : undefined;
+
+    this.activeDialogue = {
+      npcId,
+      expression: res.expression,
+      textKey: res.dialogueKey,
+      ...(textParamKeys ? { textParamKeys } : {}),
+      friendshipPoints: res.friendshipPoints,
+      giftedToday: this.world.npcs[npcId].giftedToday,
+      giftGainPoints: res.pointsAwarded,
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+      availableHeartEventId: getNextAvailableHeartEvent(this.world, npcId)?.id ?? null,
+      duskRitualAvailable: false,
+      instantReveal: true,
+    };
+    this.dialogueOpenedAtMs = performance.now();
+    this.inputController.clearHeldKeys();
+    gameStore.getState().setDialogue(this.activeDialogue);
+
+    const locale = gameStore.getState().locale;
+    this.showToast('companionship.completedToast', {
+      npc: translateKey(locale, NPCS[npcId].nameKey),
+      friendship: res.pointsAwarded,
+      stamina: res.staminaRestored,
+      buff: translateKey(locale, `kitchen.buffs.${res.buffKind}`),
+    });
+    this.applySimResult({ ...res, toastKey: undefined });
   }
 
   openBulletin(): void {
@@ -5450,6 +5578,7 @@ export class GameApp {
     const yaw = (((this.sceneManager.cameraRig.azimuthIndex % 4) + 4) % 4) as CameraYawIndex;
     const zone = getActiveZone(this.world);
     const prompt = this.buildContextualPrompt(zone, hovered);
+    const focus = this.sceneManager.cameraRig.getFocusTarget();
     gameStore
       .getState()
       .syncFromWorld(
@@ -5458,6 +5587,7 @@ export class GameApp {
         hovered,
         this.paused || this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen,
         prompt,
+        { x: focus.x, y: focus.z },
       );
     gameStore.getState().syncFishing(
       {

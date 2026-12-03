@@ -1,11 +1,13 @@
 import type {
   BarnAnimalSpecies,
   BuffKind,
+  DuskRitualId,
   MasteryPillarId,
   NpcId,
   ObstacleKind,
   Quality,
   Season,
+  SketchPromptId,
   TileGround,
   ToolTier,
   UpgradeableTool,
@@ -137,6 +139,26 @@ export type SimEvent =
       curioId: string;
       donatedCount: number;
       milestoneThreshold?: number;
+    }
+  | {
+      type: 'SKETCH_COMMISSION_COMPLETED';
+      promptId: SketchPromptId;
+      stars: 1 | 2 | 3;
+      goldAwarded: number;
+      friendshipAwarded: number;
+    }
+  | {
+      type: 'PHOTO_SAVED_TO_ALBUM';
+      entryId: string;
+      zone: ZoneId;
+      promptId?: SketchPromptId;
+      stars?: 1 | 2 | 3;
+    }
+  | {
+      type: 'DUSK_COMPANIONSHIP_COMPLETED';
+      npcId: NpcId;
+      zone: ZoneId;
+      ritualId: DuskRitualId;
     }
   | { type: 'PLAYER_STEPPED'; zone: ZoneId; x: number; y: number; ground: TileGround };
 

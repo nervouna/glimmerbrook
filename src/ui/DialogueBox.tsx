@@ -35,6 +35,9 @@ export interface DialogueBoxProps {
   onOpenCurioDisplay?: () => void;
   festivalShortcut?: { festivalId: FestivalId; labelKey: string } | null;
   onOpenFestival?: () => void;
+  duskRitualAvailable?: boolean;
+  duskRitualLabel?: string;
+  onPerformDuskRitual?: () => void;
   onAdvanceOrClose: () => void;
   onGiftHeldItem: () => void;
   onDeliverQuest: (requestId: string) => void;
@@ -106,6 +109,9 @@ export function DialogueBox({
   onOpenCurioDisplay,
   festivalShortcut = null,
   onOpenFestival,
+  duskRitualAvailable = false,
+  duskRitualLabel,
+  onPerformDuskRitual,
   onAdvanceOrClose,
   onGiftHeldItem,
   onDeliverQuest,
@@ -335,6 +341,20 @@ export function DialogueBox({
                   })}
                 </button>
               )}
+
+              {duskRitualAvailable && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact glimmer-dusk-ritual-btn"
+                  data-testid="npc-dusk-ritual-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onPerformDuskRitual?.();
+                  }}
+                >
+                  ✦ {duskRitualLabel ?? t(locale, `companionship.buttons.${npcId}`)}
+                </button>
+              )}
             </div>
 
             <button
@@ -371,7 +391,12 @@ export function ConnectedDialogueBox() {
   }
 
   const held = hotbar[selectedSlot] ?? null;
-  const text = translateKey(locale, dialogue.textKey);
+  const resolvedParams: Record<string, string> | undefined = dialogue.textParamKeys
+    ? Object.fromEntries(
+        Object.entries(dialogue.textParamKeys).map(([k, v]) => [k, translateKey(locale, v)]),
+      )
+    : undefined;
+  const text = translateKey(locale, dialogue.textKey, resolvedParams);
   const dayFestival = getFestivalForSeason(season);
   const festivalLive =
     day === FESTIVAL_DAY &&
@@ -410,6 +435,8 @@ export function ConnectedDialogueBox() {
       onOpenCurioDisplay={() => actions?.openCurioDisplayFromDialogue()}
       festivalShortcut={festivalShortcut}
       onOpenFestival={() => actions?.openFestivalFromDialogue()}
+      duskRitualAvailable={Boolean(dialogue.duskRitualAvailable)}
+      onPerformDuskRitual={() => actions?.performDuskRitual()}
       onAdvanceOrClose={() => actions?.closeDialogue()}
       onGiftHeldItem={() => actions?.giftInDialogue()}
       onDeliverQuest={(reqId) => actions?.deliverQuestInDialogue(reqId)}

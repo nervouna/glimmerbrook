@@ -12,6 +12,7 @@ import { getItemDef, getItemSellPrice } from '../content/items';
 import { MASTERY_PILLARS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import { CRAFTING_RECIPES, type CraftingRecipe, RESTORATION_REQUIREMENTS } from '../content/recipes';
+import { getSketchPromptDef } from '../content/sketches';
 import {
   type JournalTabKind,
   type NpcFriendshipSummary,
@@ -22,13 +23,16 @@ import { countTotalItem } from '../sim/crafting';
 import { evaluateMasteryProgress } from '../sim/mastery';
 import { MAX_FRIENDSHIP_POINTS, MAX_HEARTS, POINTS_PER_HEART } from '../sim/npc';
 import { SHRINE_PILLARS } from '../sim/restoration';
+import { MAX_PHOTO_ALBUM_ENTRIES } from '../sim/sketches';
 import type {
   BarnAnimalState,
   ChickenState,
   CurioDisplayState,
+  DailySketchState,
   ItemStack,
   MasteryPillarId,
   NpcId,
+  PhotoAlbumEntry,
   ShrineOfferingsState,
   ToolTiers,
   WindmillState,
@@ -112,6 +116,8 @@ export interface JournalModalProps {
   totalFishCaught?: number;
   totalGoldEarned?: number;
   curioDisplay?: CurioDisplayState;
+  dailySketch?: DailySketchState;
+  photoAlbum?: PhotoAlbumEntry[];
   onSetTab: (tab: JournalTabKind) => void;
   onClose: () => void;
   onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
@@ -121,6 +127,9 @@ export interface JournalModalProps {
   onCraftItem: (recipeId: string) => void;
   onStartHeartEvent: (eventId: string, isReplay: boolean) => void;
   onClaimMasteryPillar?: (pillarId: MasteryPillarId) => void;
+  onDeletePhoto?: (entryId: string) => void;
+  onOpenPhotoMode?: () => void;
+  onReadArrivalLetter?: () => void;
   onPlayUiClick: () => void;
 }
 
@@ -155,6 +164,8 @@ export function JournalModal({
   totalFishCaught = 0,
   totalGoldEarned = 0,
   curioDisplay,
+  dailySketch,
+  photoAlbum = [],
   onSetTab,
   onClose,
   onSwapInventorySlots,
@@ -164,6 +175,9 @@ export function JournalModal({
   onCraftItem,
   onStartHeartEvent,
   onClaimMasteryPillar,
+  onDeletePhoto,
+  onOpenPhotoMode,
+  onReadArrivalLetter,
   onPlayUiClick,
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
@@ -271,7 +285,7 @@ export function JournalModal({
 
         <div className="glimmer-tab-row glimmer-journal-tab-row" role="tablist">
           {(
-            ['inventory', 'crafting', 'almanac', 'restoration', 'villagers', 'mastery'] as const
+            ['inventory', 'crafting', 'almanac', 'album', 'restoration', 'villagers', 'mastery'] as const
           ).map((tabKey) => (
             <button
               key={tabKey}
@@ -767,6 +781,191 @@ export function JournalModal({
                   </aside>
                 )}
               </div>
+            </div>
+          )}
+
+          {tab === 'album' && (
+            <div className="glimmer-album-panel" data-testid="journal-album-panel">
+              <div className="glimmer-album-toolbar">
+                <div className="glimmer-album-heading">
+                  <div className="glimmer-album-title-row">
+                    <strong>{t(locale, 'album.title')}</strong>
+                    <span className="glimmer-tag-neutral" data-testid="album-count-pill">
+                      {translateKey(locale, 'album.countLabel', {
+                        count: photoAlbum.length,
+                        max: MAX_PHOTO_ALBUM_ENTRIES,
+                      })}
+                    </span>
+                  </div>
+                  <p className="glimmer-shop-item-sub">{t(locale, 'album.subtitle')}</p>
+                </div>
+
+                <div className="glimmer-album-actions">
+                  {onReadArrivalLetter && (
+                    <button
+                      type="button"
+                      className="glimmer-secondary-btn glimmer-btn-compact"
+                      data-testid="album-read-letter-btn"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onReadArrivalLetter();
+                      }}
+                    >
+                      {t(locale, 'album.readLetterBtn')}
+                    </button>
+                  )}
+                  {onOpenPhotoMode && (
+                    <button
+                      type="button"
+                      className="glimmer-primary-btn glimmer-btn-compact"
+                      data-testid="album-open-photo-btn"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onOpenPhotoMode();
+                      }}
+                    >
+                      {t(locale, 'album.openPhotoModeBtn')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {dailySketch && (() => {
+                const promptDef = getSketchPromptDef(dailySketch.promptId);
+                return (
+                  <section
+                    className={`glimmer-album-sketch-card${dailySketch.completed ? ' is-completed' : ''}`}
+                    data-testid="album-sketch-card"
+                  >
+                    <div className="glimmer-album-sketch-portrait">
+                      <img
+                        src={NPCS.sora.portraits[dailySketch.completed ? 'happy' : 'neutral']}
+                        alt={t(locale, 'npcs.names.sora')}
+                        width={48}
+                        height={48}
+                        className="glimmer-shop-portrait"
+                      />
+                    </div>
+                    <div className="glimmer-album-sketch-meta">
+                      <div className="glimmer-album-sketch-head">
+                        <span className="glimmer-villager-section-label">
+                          {t(locale, 'album.commissionTitle')}
+                        </span>
+                        <span
+                          className={
+                            dailySketch.completed ? 'glimmer-tag-gold' : 'glimmer-tag-neutral'
+                          }
+                        >
+                          {dailySketch.completed
+                            ? translateKey(locale, 'album.commissionDoneBadge', {
+                                stars: dailySketch.bestStars,
+                              })
+                            : t(locale, 'album.commissionPendingBadge')}
+                        </span>
+                      </div>
+                      <strong className="glimmer-album-sketch-title">
+                        {translateKey(locale, promptDef.titleKey)}
+                      </strong>
+                      <span className="glimmer-shop-item-sub">
+                        {translateKey(locale, promptDef.hintKey)}
+                      </span>
+                    </div>
+                    <div className="glimmer-album-sketch-reward">
+                      <span className="glimmer-gold-pill">{promptDef.baseRewardGold} g</span>
+                    </div>
+                  </section>
+                );
+              })()}
+
+              {photoAlbum.length === 0 ? (
+                <div className="glimmer-album-empty" data-testid="album-empty-state">
+                  <strong>{t(locale, 'album.emptyTitle')}</strong>
+                  <p className="glimmer-shop-item-sub">{t(locale, 'album.emptyDesc')}</p>
+                </div>
+              ) : (
+                <div className="glimmer-album-grid" data-testid="album-photo-grid">
+                  {[...photoAlbum].reverse().map((entry) => {
+                    const entryPrompt = entry.promptId
+                      ? getSketchPromptDef(entry.promptId)
+                      : null;
+                    const cardTitle = entryPrompt
+                      ? translateKey(locale, entryPrompt.titleKey)
+                      : translateKey(locale, `zones.${entry.zone}`);
+                    const metaStamp = translateKey(locale, 'album.yearDayMeta', {
+                      year: entry.year,
+                      season: translateKey(locale, `seasons.${entry.season}`),
+                      day: entry.day,
+                    });
+
+                    return (
+                      <article
+                        key={entry.id}
+                        className="glimmer-polaroid-card"
+                        data-testid={`album-photo-card-${entry.id}`}
+                      >
+                        <div className="glimmer-polaroid-photo">
+                          {entry.thumbnailDataUrl ? (
+                            <img
+                              src={entry.thumbnailDataUrl}
+                              alt={cardTitle}
+                              className="glimmer-polaroid-img"
+                            />
+                          ) : (
+                            <div className="glimmer-polaroid-placeholder">✦</div>
+                          )}
+                          {entry.stars && (
+                            <span
+                              className="glimmer-tag-gold glimmer-polaroid-star-stamp"
+                              data-testid={`album-photo-stars-${entry.id}`}
+                            >
+                              {'★'.repeat(entry.stars)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="glimmer-polaroid-body">
+                          <div className="glimmer-polaroid-title-row">
+                            <strong className="glimmer-polaroid-title">{cardTitle}</strong>
+                            <span
+                              className={
+                                entry.promptId ? 'glimmer-tag-gold' : 'glimmer-tag-neutral'
+                              }
+                            >
+                              {t(
+                                locale,
+                                entry.promptId ? 'album.commissionTag' : 'album.scenicTag',
+                              )}
+                            </span>
+                          </div>
+
+                          <div className="glimmer-polaroid-stamps">
+                            <span>{metaStamp}</span>
+                            <span>{formatClock(entry.minuteOfDay)}</span>
+                            <span>{translateKey(locale, `weather.${entry.weather}`)}</span>
+                          </div>
+
+                          <div className="glimmer-polaroid-footer">
+                            <span className="glimmer-shop-item-sub">
+                              {translateKey(locale, `zones.${entry.zone}`)}
+                            </span>
+                            <button
+                              type="button"
+                              className="glimmer-secondary-btn glimmer-btn-xs glimmer-polaroid-delete-btn"
+                              data-testid={`album-photo-delete-${entry.id}`}
+                              onClick={(e) => {
+                                e.currentTarget.blur();
+                                onDeletePhoto?.(entry.id);
+                              }}
+                            >
+                              {t(locale, 'album.deleteBtn')}
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -1309,6 +1508,8 @@ export function ConnectedJournalModal() {
   const totalFishCaught = useGameStore((s) => s.totalFishCaught);
   const totalGoldEarned = useGameStore((s) => s.totalGoldEarned);
   const curioDisplay = useGameStore((s) => s.curioDisplay);
+  const dailySketch = useGameStore((s) => s.dailySketch);
+  const photoAlbum = useGameStore((s) => s.photoAlbum);
   const actions = useGameStore((s) => s.actions);
 
   return (
@@ -1343,6 +1544,8 @@ export function ConnectedJournalModal() {
       totalFishCaught={totalFishCaught}
       totalGoldEarned={totalGoldEarned}
       curioDisplay={curioDisplay}
+      dailySketch={dailySketch}
+      photoAlbum={photoAlbum}
       onSetTab={(nextTab) => actions?.setJournalTab(nextTab)}
       onClose={() => actions?.closeJournal()}
       onSwapInventorySlots={(from, to) => actions?.swapInventorySlots(from, to)}
@@ -1350,6 +1553,9 @@ export function ConnectedJournalModal() {
       onCraftItem={(recipeId) => actions?.craftItem(recipeId)}
       onStartHeartEvent={(eventId, isReplay) => actions?.startHeartEvent(eventId, isReplay)}
       onClaimMasteryPillar={(pillarId) => actions?.claimMasteryPillar(pillarId)}
+      onDeletePhoto={(entryId) => actions?.deletePhotoAlbumEntry(entryId)}
+      onOpenPhotoMode={() => actions?.openPhotoModeFromJournal()}
+      onReadArrivalLetter={() => actions?.openArrivalLetterFromDesk()}
       onPlayUiClick={() => actions?.playUiClick()}
     />
   );

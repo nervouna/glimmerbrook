@@ -6307,3 +6307,328 @@ body,
   color: #4f3222;
 }
 
+.glimmer-letter-footer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-dusk-ritual-btn {
+  border-color: #9e5d18;
+  background: linear-gradient(180deg, #ffeab0 0%, #ffb84d 100%);
+  color: #3d2416;
+  box-shadow:
+    inset 0 1px 0 #fff9df,
+    0 2px 0 #6e442c,
+    0 0 12px rgba(255, 198, 72, 0.45);
+}
+
+.glimmer-dusk-ritual-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fff2c6 0%, #ffc86b 100%);
+}
+
+.glimmer-photo-sketch-anchor {
+  top: 24px;
+  left: 24px;
+  max-width: 320px;
+  pointer-events: auto;
+}
+
+.glimmer-photo-prompt-restore {
+  pointer-events: auto;
+}
+
+.glimmer-photo-sketch-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid #6e442c;
+  background-color: rgba(255, 250, 240, 0.94);
+  backdrop-filter: blur(4px);
+  color: #2c221c;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 3px 0 rgba(110, 68, 44, 0.48),
+    0 8px 18px rgba(44, 34, 28, 0.24);
+}
+
+.glimmer-photo-sketch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glimmer-photo-sketch-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  border: 1.5px solid #6e442c;
+  background-color: #efe4cf;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.glimmer-photo-sketch-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.glimmer-photo-sketch-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  color: #a86a3d;
+  line-height: 1.1;
+}
+
+.glimmer-photo-sketch-title {
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #2c221c;
+}
+
+.glimmer-photo-sketch-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.glimmer-photo-star-badge {
+  white-space: nowrap;
+}
+
+.glimmer-photo-sketch-hint {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #5a3c29;
+}
+
+.glimmer-photo-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.glimmer-photo-check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(168, 106, 61, 0.45);
+  background-color: #f3e8d2;
+  color: #6e442c;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.glimmer-photo-check-chip.is-met {
+  border-color: #4e9644;
+  background-color: #e9f6df;
+  color: #264c30;
+}
+
+.glimmer-album-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+
+.glimmer-album-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.glimmer-album-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.glimmer-album-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 15px;
+  color: #2c221c;
+}
+
+.glimmer-album-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.glimmer-album-sketch-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid #a86a3d;
+  background: linear-gradient(180deg, #fffaf0 0%, #f5e5c6 100%);
+}
+
+.glimmer-album-sketch-card.is-completed {
+  border-color: #c8871c;
+  background: linear-gradient(180deg, #fff9dd 0%, #f9e39e 100%);
+}
+
+.glimmer-album-sketch-portrait {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+  border: 2px solid #6e442c;
+  background-color: #fffaf0;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.glimmer-album-sketch-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.glimmer-album-sketch-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.glimmer-album-sketch-title {
+  font-size: 13.5px;
+  color: #2c221c;
+}
+
+.glimmer-album-sketch-reward {
+  flex-shrink: 0;
+}
+
+.glimmer-album-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 18px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(110, 68, 44, 0.4);
+  background-color: rgba(255, 250, 240, 0.65);
+  text-align: center;
+  color: #4f3222;
+}
+
+.glimmer-album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.glimmer-polaroid-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
+  border-radius: 6px;
+  border: 2px solid #6e442c;
+  background-color: #fffaf0;
+  box-shadow: 0 3px 0 rgba(110, 68, 44, 0.35);
+}
+
+.glimmer-polaroid-photo {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 3px;
+  border: 1.5px solid #a86a3d;
+  background-color: #efe4cf;
+  overflow: hidden;
+}
+
+.glimmer-polaroid-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.glimmer-polaroid-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: #a86a3d;
+}
+
+.glimmer-polaroid-star-stamp {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.glimmer-polaroid-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.glimmer-polaroid-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.glimmer-polaroid-title {
+  font-size: 12.5px;
+  color: #2c221c;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glimmer-polaroid-stamps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7a5136;
+  font-variant-numeric: tabular-nums;
+}
+
+.glimmer-polaroid-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.glimmer-polaroid-delete-btn {
+  flex-shrink: 0;
+}
+

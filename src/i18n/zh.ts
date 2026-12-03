@@ -471,6 +471,7 @@ export interface Dictionary {
       inventory: string;
       crafting: string;
       almanac: string;
+      album: string;
       restoration: string;
       villagers: string;
       mastery: string;
@@ -804,6 +805,8 @@ export interface Dictionary {
     driftNoteFound: string;
     afternoonSpotsAppeared: string;
     nightForageBloomed: string;
+    companionshipAlreadyDone: string;
+    companionshipUnavailable: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1097,6 +1100,7 @@ export interface Dictionary {
     starterToolsItem: string;
     ctaBegin: string;
     ctaClose: string;
+    openAlbumBtn: string;
     keyboardHint: string;
   };
   almanac: {
@@ -1203,9 +1207,23 @@ export interface Dictionary {
     rotateRight: string;
     frameToggle: string;
     captureBtn: string;
+    saveAlbumBtn: string;
     exitBtn: string;
     capturedToast: string;
+    savedToAlbumToast: string;
+    deletedToast: string;
     postcardStamp: string;
+    sketchCommissionTag: string;
+    hidePrompt: string;
+    showPrompt: string;
+    checkZone: string;
+    checkLighting: string;
+    checkFramingPoint: string;
+    checkFramingZoom: string;
+    completedStarsBadge: string;
+    commissionRewardHint: string;
+    commissionToast: string;
+    commissionUpgradeToast: string;
   };
   restBench: {
     advanceBtn: string;
@@ -1364,6 +1382,59 @@ export interface Dictionary {
       river_glass_story: { title: string; body: string; author: string };
     };
   };
+  album: {
+    title: string;
+    subtitle: string;
+    countLabel: string;
+    commissionTitle: string;
+    commissionDoneBadge: string;
+    commissionPendingBadge: string;
+    openPhotoModeBtn: string;
+    readLetterBtn: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    scenicTag: string;
+    commissionTag: string;
+    deleteBtn: string;
+    yearDayMeta: string;
+  };
+  sketches: {
+    allDayRain: string;
+    prompts: Record<
+      | 'morning_homestead_garden'
+      | 'farmhouse_porch_golden'
+      | 'brookside_fountain_dusk'
+      | 'lantern_village_square'
+      | 'riverbank_pier_reflection'
+      | 'sora_riverside_easel'
+      | 'raindrops_cobblestones'
+      | 'restored_windmill_silhouette'
+      | 'quarry_waterfall_mist'
+      | 'homestead_pond_firefly_night'
+      | 'cozy_chickens_coop'
+      | 'lantern_shrine_twilight',
+      { title: string; hint: string }
+    >;
+  };
+  companionship: {
+    buttons: {
+      mina: string;
+      bram: string;
+      sora: string;
+      oren: string;
+    };
+    dialogue: {
+      mina: string;
+      bram_sunny: string;
+      bram_breezy: string;
+      bram_rainy: string;
+      bram_snowfall: string;
+      sora_sketch_hint: string;
+      sora_sketch_done: string;
+      oren: string;
+    };
+    completedToast: string;
+  };
 }
 
 export const zh: Dictionary = {
@@ -1430,7 +1501,7 @@ export const zh: Dictionary = {
     refillWater: '水边装水',
     sleep: '上床休息',
     checkForecast: '查看明日天气',
-    readDesk: '翻阅来信与天气预报',
+    readDesk: '翻阅风物相册与来信',
     enterFarmhouse: '进入农舍',
     exitFarmhouse: '走出农舍',
     inspectTrophy: '查看溪谷纪念架',
@@ -1839,6 +1910,7 @@ export const zh: Dictionary = {
       inventory: '背包整理',
       crafting: '手作制作',
       almanac: '溪谷图鉴',
+      album: '风物相册',
       restoration: '溪谷复兴',
       villagers: '乡邻情谊',
       mastery: '溪谷精通',
@@ -2184,6 +2256,8 @@ export const zh: Dictionary = {
     driftNoteFound: '翻找奇物点时发现了一页飘散在溪谷里的旧信笺！',
     afternoonSpotsAppeared: '午后土坡与河岸边浮现出了几处闪烁奇物点！',
     nightForageBloomed: '夜色降临，溪谷角落悄然绽放出荧荧发亮的夜采珍品！',
+    companionshipAlreadyDone: '今天已经和这位乡邻共度过暮光时刻啦',
+    companionshipUnavailable: '暮光同行仅在每日 16:30 至 20:30 开放',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2549,6 +2623,7 @@ export const zh: Dictionary = {
     starterToolsItem: '全套基础农具 ×7',
     ctaBegin: '踏入微光溪谷',
     ctaClose: '收好来信',
+    openAlbumBtn: '翻看风物相册',
     keyboardHint: '按 Space / Enter / Esc 继续',
   },
   almanac: {
@@ -2655,9 +2730,23 @@ export const zh: Dictionary = {
     rotateRight: '右转 E',
     frameToggle: '明信片画框',
     captureBtn: '保存 PNG',
+    saveAlbumBtn: '拍照入册',
     exitBtn: '退出',
-    capturedToast: '已保存溪谷明信片 PNG！',
+    capturedToast: '已保存溪谷明信片并收藏至相册！',
+    savedToAlbumToast: '已将这张风景照珍藏进溪谷风物相册！',
+    deletedToast: '已从风物相册移除该照片',
     postcardStamp: '微光溪谷 · {season} 第 {day} 天',
+    sketchCommissionTag: '索拉今日写生委托',
+    hidePrompt: '收起',
+    showPrompt: '写生委托',
+    checkZone: '区域：{zone}',
+    checkLighting: '天时：{window}',
+    checkFramingPoint: '景致构图对准',
+    checkFramingZoom: '焦距不超过 16',
+    completedStarsBadge: '已达成 {stars}★',
+    commissionRewardHint: '基础酬金 {gold}g，索拉好感 +25',
+    commissionToast: '索拉写生委托达成 {stars}★！收获 {gold} g 与索拉好感 +{friendship}',
+    commissionUpgradeToast: '构图更上一层（{stars}★）！追加酬金 +{gold} g',
   },
   restBench: {
     advanceBtn: '小憩 +2 小时（+20 体力）',
@@ -2965,5 +3054,93 @@ export const zh: Dictionary = {
         author: '无名溪畔字条',
       },
     },
+  },
+  album: {
+    title: '溪谷风物相册',
+    subtitle: '珍藏微光溪谷的四季光影明信片，完成索拉每日写生委托赢取酬金',
+    countLabel: '已收藏 {count} / {max} 张',
+    commissionTitle: '索拉今日写生委托',
+    commissionDoneBadge: '已达成 {stars}★',
+    commissionPendingBadge: '待取景',
+    openPhotoModeBtn: '进入摄影模式 (P)',
+    readLetterBtn: '翻阅来信与天气预报',
+    emptyTitle: '相册暂未留下照片',
+    emptyDesc: '按下 P 键随时进入摄影模式，框选心仪景致并按下快门即可保存到这里！',
+    scenicTag: '溪谷随拍',
+    commissionTag: '写生委托',
+    deleteBtn: '移出相册',
+    yearDayMeta: '第 {year} 年 {season} 第 {day} 天',
+  },
+  sketches: {
+    allDayRain: '全天雨景',
+    prompts: {
+      morning_homestead_garden: {
+        title: '清晨农庄菜园',
+        hint: '晨光 06:00 至 09:30 前往微光农庄院前菜地取景',
+      },
+      farmhouse_porch_golden: {
+        title: '金色木屋门廊',
+        hint: '黄金时刻 16:30 至 19:30 面向微光农庄木屋门廊拍照',
+      },
+      brookside_fountain_dusk: {
+        title: '暮色广场喷泉',
+        hint: '黄金时刻 16:30 至 19:30 在溪畔广场对准石雕喷泉',
+      },
+      lantern_village_square: {
+        title: '华灯初上小镇广场',
+        hint: '灯火夜色 19:30 至 23:30 在溪畔广场用 16 倍以内焦距取景',
+      },
+      riverbank_pier_reflection: {
+        title: '微风钓台水影',
+        hint: '微风天气的午后 11:00 至 16:30 前往微风河岸木质钓台',
+      },
+      sora_riverside_easel: {
+        title: '索拉的河畔画架',
+        hint: '午后 12:00 至 18:00 在微风河岸对准北侧写生画架',
+      },
+      raindrops_cobblestones: {
+        title: '雨落青石广场',
+        hint: '雨天随时在溪畔广场拉近镜头（焦距不超过 16）拍下青石雨色',
+      },
+      restored_windmill_silhouette: {
+        title: '重转的风车剪影',
+        hint: '黄金时刻 16:30 至 19:30 仰望微光农庄西北山顶风车',
+      },
+      quarry_waterfall_mist: {
+        title: '幽林飞瀑水雾',
+        hint: '午后 11:00 至 16:30 在幽林采石场对准东北飞瀑深潭',
+      },
+      homestead_pond_firefly_night: {
+        title: '夜萤微光池畔',
+        hint: '灯火夜色 19:30 至 23:30 在微光农庄东侧池塘边取景',
+      },
+      cozy_chickens_coop: {
+        title: '鸡舍晨间圆绒球',
+        hint: '清晨 07:00 至 12:00 在微光农庄西坡鸡舍前拍下小鸡时光',
+      },
+      lantern_shrine_twilight: {
+        title: '灯龛暮光微澜',
+        hint: '暮色 16:30 至 20:00 在幽林采石场高台对准古老微光灯龛',
+      },
+    },
+  },
+  companionship: {
+    buttons: {
+      mina: '与米娜一起照料广场花圃',
+      bram: '在桥畔和布拉姆暮色闲谈',
+      sora: '陪索拉共赏河畔暮色',
+      oren: '帮奥伦爷爷点亮晚间路灯',
+    },
+    dialogue: {
+      mina: '傍晚给花坛浇过水后，花瓣上的露珠在灯下亮晶晶的。送你一缕花神的好运微风，愿明天的收成也带着星光！',
+      bram_sunny: '站在桥栏边吹会儿晚风，肩上的煤灰都散干净了。我看天边晚霞干净得很，明天会是个大晴天，正适合抡起农具痛快干活！',
+      bram_breezy: '听见山谷里的晚风了吗？明天会有清爽的微风拂过溪谷，干重活时顺着风势省点力气。',
+      bram_rainy: '桥下溪水涨了半寸，远山云脚也低。我看明天多半要落细雨，田里的活儿正好让老天爷替你浇透！',
+      bram_snowfall: '晚风里已经带着霜气喽。我看明天多半要飘轻雪，出门干活记得穿暖些，省着点体力！',
+      sora_sketch_hint: '暮色把水波染成温柔的紫金色啦。对了，我今天写生本上留了「{prompt}」（{zone}），按 P 拍给我看吧！傍晚水面安静，抛竿也会更顺手哦。',
+      sora_sketch_done: '今天收到的那张写生照片我越看越喜欢，画笔都轻快了不少。暮色水面静悄悄的，想挥一杆随时坐下来吧。',
+      oren: '你瞧，一盏盏路灯点亮的时候，整座溪谷就像披上了暖融融的绒毯。收好这份晚风祝福，夜里走起路来也轻快些！',
+    },
+    completedToast: '与{npc}共度暮光时刻（+{friendship} 好感，+{stamina} 体力，获得{buff}）',
   },
 };

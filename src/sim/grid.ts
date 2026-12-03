@@ -9,6 +9,7 @@ import { regenerateZoneForage } from './foraging';
 import { createStarterInventory } from './inventory';
 import { createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
+import { rollDailySketchCommission } from './sketches';
 import {
   type PlayerState,
   type TileState,
@@ -21,6 +22,7 @@ import {
   createInitialCavernState,
   createInitialCoopState,
   createInitialCurioDisplayState,
+  createInitialDuskCompanionshipState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from './state';
@@ -377,8 +379,11 @@ export function createInitialWorldState(seed = 1024): WorldState {
     totalCrittersCaught: 0,
     totalGoldEarned: 0,
     curioDisplay: createInitialCurioDisplayState(),
+    photoAlbum: [],
+    duskCompanionshipDoneToday: createInitialDuskCompanionshipState(),
   };
 
+  world.dailySketch = rollDailySketchCommission(world);
   regenerateZoneForage(world, world.zones.homestead);
   return world;
 }

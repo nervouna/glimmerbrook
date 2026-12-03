@@ -2,9 +2,11 @@ import { HOMESTEAD_ZONE } from '../content/zones/homestead';
 import { RIVERBANK_ZONE } from '../content/zones/riverbank';
 import { SQUARE_ZONE } from '../content/zones/square';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
+import { SKETCH_PROMPT_IDS } from '../content/sketches';
 import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
+import { MAX_PHOTO_ALBUM_ENTRIES, rollDailySketchCommission } from './sketches';
 import {
   type ActiveBuff,
   type BarnAnimalSpecies,
@@ -17,16 +19,20 @@ import {
   type ChickenVariant,
   type CoopState,
   type CurioDisplayState,
+  type DailySketchState,
+  type DuskCompanionshipState,
   type ItemStack,
   type MasteryPillarId,
   type NpcId,
   type NpcRuntimeState,
   type ObstacleKind,
   type PendingToolUpgrade,
+  type PhotoAlbumEntry,
   type Quality,
   type SaveData,
   type Season,
   type ShrineOfferingsState,
+  type SketchPromptId,
   type TileDigSpotKind,
   type TileGround,
   type TileState,
@@ -41,6 +47,7 @@ import {
   createInitialCavernState,
   createInitialCoopState,
   createInitialCurioDisplayState,
+  createInitialDuskCompanionshipState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from './state';
@@ -73,6 +80,7 @@ const VALID_BUFF_KINDS = new Set<BuffKind>(['speed', 'luck', 'fishing', 'stamina
 const VALID_CHICKEN_VARIANTS = new Set<ChickenVariant>(['cream', 'chestnut', 'silkie', 'golden']);
 const VALID_BARN_SPECIES = new Set<BarnAnimalSpecies>(['sheep', 'goat']);
 const VALID_MASTERY_PILLARS = new Set<MasteryPillarId>(MASTERY_PILLAR_IDS);
+const VALID_SKETCH_PROMPTS = new Set<SketchPromptId>(SKETCH_PROMPT_IDS);
 const VALID_UPGRADEABLE_TOOLS = new Set<UpgradeableTool>([
   'hoe',
   'wateringCan',
@@ -714,6 +722,131 @@ function validateCurioDisplayState(rawValue: unknown): CurioDisplayState {
   };
 }
 
+function validateDailySketchState(
+  rawValue: unknown,
+  fallbackWorld: WorldState,
+): DailySketchState {
+  if (rawValue === undefined) {
+    return rollDailySketchCommission(fallbackWorld);
+  }
+  if (!isPlainObject(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.dailySketch');
+  }
+  if (
+    typeof rawValue.promptId !== 'string' ||
+    !VALID_SKETCH_PROMPTS.has(rawValue.promptId as SketchPromptId)
+  ) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.dailySketch.promptId');
+  }
+  const bestStars = assertIntInRange(rawValue.bestStars, 0, 3, 'dailySketch.bestStars') as
+    | 0
+    | 1
+    | 2
+    | 3;
+  return {
+    promptId: rawValue.promptId as SketchPromptId,
+    completed: assertBoolean(rawValue.completed, 'dailySketch.completed'),
+    bestStars,
+    rewardClaimed: assertBoolean(rawValue.rewardClaimed, 'dailySketch.rewardClaimed'),
+  };
+}
+
+function validatePhotoAlbum(rawValue: unknown): PhotoAlbumEntry[] {
+  if (rawValue === undefined) {
+    return [];
+  }
+  if (!Array.isArray(rawValue) || rawValue.length > MAX_PHOTO_ALBUM_ENTRIES) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.photoAlbum');
+  }
+  return rawValue.map((entry, idx) => {
+    const label = `photoAlbum[${idx}]`;
+    if (!isPlainObject(entry)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}`);
+    }
+    if (typeof entry.season !== 'string' || !SEASON_ORDER.includes(entry.season as Season)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}.season`);
+    }
+    if (typeof entry.zone !== 'string' || !VALID_ZONES.has(entry.zone as ZoneId)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}.zone`);
+    }
+    if (typeof entry.weather !== 'string' || !VALID_WEATHERS.has(entry.weather as Weather)) {
+      throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}.weather`);
+    }
+    const minuteOfDay = assertFiniteNumber(entry.minuteOfDay, `${label}.minuteOfDay`);
+    if (minuteOfDay < 0 || minuteOfDay > MINUTES_PER_DAY) {
+      throw new SaveValidationError('CORRUPT_WORLD', `${label}.minuteOfDay out of bounds`);
+    }
+    let promptId: SketchPromptId | undefined;
+    if (entry.promptId !== undefined) {
+      if (
+        typeof entry.promptId !== 'string' ||
+        !VALID_SKETCH_PROMPTS.has(entry.promptId as SketchPromptId)
+      ) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}.promptId`);
+      }
+      promptId = entry.promptId as SketchPromptId;
+    }
+    let stars: 1 | 2 | 3 | undefined;
+    if (entry.stars !== undefined) {
+      stars = assertIntInRange(entry.stars, 1, 3, `${label}.stars`) as 1 | 2 | 3;
+    }
+    let captionKey: string | undefined;
+    if (entry.captionKey !== undefined) {
+      captionKey = assertNonEmptyString(entry.captionKey, `${label}.captionKey`);
+    }
+    let thumbnailDataUrl: string | undefined;
+    if (entry.thumbnailDataUrl !== undefined) {
+      if (
+        typeof entry.thumbnailDataUrl !== 'string' ||
+        entry.thumbnailDataUrl.length === 0 ||
+        entry.thumbnailDataUrl.length > 350_000
+      ) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid ${label}.thumbnailDataUrl`);
+      }
+      thumbnailDataUrl = entry.thumbnailDataUrl;
+    }
+
+    return {
+      id: assertNonEmptyString(entry.id, `${label}.id`),
+      totalDay: assertIntInRange(entry.totalDay, 1, 1000000, `${label}.totalDay`),
+      year: assertIntInRange(entry.year, 1, 9999, `${label}.year`),
+      season: entry.season as Season,
+      day: assertIntInRange(entry.day, 1, DAYS_PER_SEASON, `${label}.day`),
+      minuteOfDay,
+      zone: entry.zone as ZoneId,
+      weather: entry.weather as Weather,
+      ...(promptId !== undefined ? { promptId } : {}),
+      ...(stars !== undefined ? { stars } : {}),
+      ...(captionKey !== undefined ? { captionKey } : {}),
+      ...(thumbnailDataUrl !== undefined ? { thumbnailDataUrl } : {}),
+    };
+  });
+}
+
+function validateDuskCompanionshipState(rawValue: unknown): DuskCompanionshipState {
+  const result = createInitialDuskCompanionshipState();
+  if (rawValue === undefined) {
+    return result;
+  }
+  if (!isPlainObject(rawValue)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid world.duskCompanionshipDoneToday');
+  }
+  for (const key of Object.keys(rawValue)) {
+    if (!VALID_NPCS.has(key as NpcId)) {
+      throw new SaveValidationError(
+        'CORRUPT_WORLD',
+        `Invalid duskCompanionshipDoneToday.${key}`,
+      );
+    }
+  }
+  for (const id of VALID_NPCS) {
+    if (rawValue[id] !== undefined) {
+      result[id] = assertBoolean(rawValue[id], `duskCompanionshipDoneToday.${id}`);
+    }
+  }
+  return result;
+}
+
 function validateBulletinRequests(
   rawRequests: unknown,
   seed: number,
@@ -981,6 +1114,10 @@ function validateWorldState(raw: unknown): WorldState {
   );
   const pendingUpgrade = validatePendingUpgrade(raw.pendingUpgrade);
   const curioDisplay = validateCurioDisplayState(raw.curioDisplay);
+  const photoAlbum = validatePhotoAlbum(raw.photoAlbum);
+  const duskCompanionshipDoneToday = validateDuskCompanionshipState(
+    raw.duskCompanionshipDoneToday,
+  );
   const afternoonSpotsSpawnedDay =
     raw.afternoonSpotsSpawnedDay === undefined
       ? undefined
@@ -1047,9 +1184,13 @@ function validateWorldState(raw: unknown): WorldState {
     totalGoldEarned,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
     curioDisplay,
+    photoAlbum,
+    duskCompanionshipDoneToday,
     ...(afternoonSpotsSpawnedDay !== undefined ? { afternoonSpotsSpawnedDay } : {}),
     ...(nightForageSpawnedDay !== undefined ? { nightForageSpawnedDay } : {}),
   };
+
+  world.dailySketch = validateDailySketchState(raw.dailySketch, world);
 
   if (raw.morningNoteKey !== undefined) {
     world.morningNoteKey = assertNonEmptyString(raw.morningNoteKey, 'morningNoteKey');

@@ -81,6 +81,7 @@ export class FoleySynth {
     let waterPlayed = false;
     let sicklePlayed = false;
     let pickaxePlayed = false;
+    const hasDuskCompanionship = events.some((ev) => ev.type === 'DUSK_COMPANIONSHIP_COMPLETED');
 
     for (const ev of events) {
       switch (ev.type) {
@@ -241,7 +242,17 @@ export class FoleySynth {
           break;
 
         case 'BUFF_APPLIED':
-          this.playBuffChime();
+          if (!hasDuskCompanionship) {
+            this.playBuffChime();
+          }
+          break;
+
+        case 'DUSK_COMPANIONSHIP_COMPLETED':
+          this.playCompanionshipChime();
+          break;
+
+        case 'SKETCH_COMMISSION_COMPLETED':
+          this.playSketchCommissionChime(ev.stars);
           break;
 
         case 'CAVERN_LADDER_FOUND':
@@ -991,6 +1002,39 @@ export class FoleySynth {
     for (let i = 0; i < notes.length; i += 1) {
       const freq = notes[i]!;
       this.triggerTone(ctx, dest, now + i * 0.055, 0.24, 'sine', freq, freq, 0.095);
+    }
+  }
+
+  playCompanionshipChime(): void {
+    this.lastPlayedSound = 'dusk_companionship';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      const start = now + i * 0.07;
+      this.triggerTone(ctx, dest, start, 0.34, 'sine', freq, freq, 0.09);
+      this.triggerTone(ctx, dest, start + 0.015, 0.24, 'triangle', freq * 0.5, freq * 0.5, 0.04);
+    }
+  }
+
+  playSketchCommissionChime(stars: 1 | 2 | 3): void {
+    this.lastPlayedSound = `sketch_commission_${stars}`;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [587.33, 739.99, 880.0, 1174.66].slice(0, stars + 1);
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      const start = now + i * 0.06;
+      this.triggerTone(ctx, dest, start, 0.26, 'sine', freq, freq * 1.005, 0.1);
     }
   }
 
