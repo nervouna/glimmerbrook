@@ -651,6 +651,7 @@ describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior 
       'tool_pickaxe',
       'tool_sickle',
       'tool_fishing_rod',
+      'tool_bug_net',
     ];
     for (const id of toolIds) {
       rig.triggerToolSwing(id, 18.5, 7.5, 1);

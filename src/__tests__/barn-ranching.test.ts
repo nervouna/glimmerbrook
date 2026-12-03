@@ -290,7 +290,7 @@ describe('M10-B Cheese Press, Artisan Loom, items, and economy integrity', () =>
     });
     expect(CRAFTING_RECIPES.some((r) => r.id === 'cheese_press')).toBe(true);
     expect(CRAFTING_RECIPES.some((r) => r.id === 'loom')).toBe(true);
-    expect(ITEM_LIST.length).toBe(115);
+    expect(ITEM_LIST.length).toBe(125);
 
     const world = createInitialWorldState(1024);
     addItemToInventory(world.player.inventory, 'wood', 60, 0);

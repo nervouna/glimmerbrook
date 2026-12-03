@@ -458,8 +458,8 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
     expect(telHtml).toContain('lowRes: 569x320');
   });
 
-  it('provides dedicated 16x16 pixel icons for all 115 items and syncs DayEndLedger & PauseModal store state', () => {
-    expect(ITEM_LIST.length).toBe(115);
+  it('provides dedicated 16x16 pixel icons for all 125 items and syncs DayEndLedger & PauseModal store state', () => {
+    expect(ITEM_LIST.length).toBe(125);
     for (const item of ITEM_LIST) {
       expect(hasDedicatedItemIcon(item.id), `missing pixel icon for ${item.id}`).toBe(true);
       const svg = renderToStaticMarkup(createElement(ItemIcon, { itemId: item.id, size: 32 }));
@@ -520,6 +520,7 @@ describe('PixelTextures filtering and seasonal palette craft', () => {
       'preserve_jar',
       'mayo_maker',
       'lantern',
+      'firefly_jar',
       'fence',
       'path_stone',
       'path_wood',

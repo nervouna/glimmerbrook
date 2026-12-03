@@ -570,6 +570,28 @@ function appendLanternGeometry(
   emissive.addBox(cx + PX * 4, by + PX * 17.5, cz, PX * 3.8, PX * 3.8, PX * 3.8, PALETTE.warmLantern);
 }
 
+function appendFireflyJarGeometry(
+  solid: PlaceableGeomBuilder,
+  emissive: PlaceableGeomBuilder,
+  cx: number,
+  by: number,
+  cz: number,
+): void {
+  solid.addBox(cx, by + PX * 1.2, cz, PX * 6.6, PX * 2.4, PX * 6.6, PALETTE.warmCedar);
+  solid.addBox(cx, by + PX * 2.7, cz, PX * 5.8, PX * 1.0, PX * 5.8, PALETTE.stone);
+  solid.addBox(cx, by + PX * 3.5, cz, PX * 5.4, PX * 0.9, PX * 5.4, PALETTE.iceBlue);
+  solid.addBox(cx - PX * 2.2, by + PX * 6.9, cz - PX * 2.2, PX * 1.1, PX * 6.0, PX * 1.1, PALETTE.iceBlue);
+  solid.addBox(cx + PX * 2.2, by + PX * 6.9, cz - PX * 2.2, PX * 1.1, PX * 6.0, PX * 1.1, PALETTE.iceBlue);
+  solid.addBox(cx - PX * 2.2, by + PX * 6.9, cz + PX * 2.2, PX * 1.1, PX * 6.0, PX * 1.1, PALETTE.iceBlue);
+  solid.addBox(cx + PX * 2.2, by + PX * 6.9, cz + PX * 2.2, PX * 1.1, PX * 6.0, PX * 1.1, PALETTE.iceBlue);
+  solid.addBox(cx, by + PX * 10.2, cz, PX * 4.8, PX * 1.1, PX * 4.8, PALETTE.snowHighlight);
+  solid.addBox(cx, by + PX * 11.5, cz, PX * 3.6, PX * 1.7, PX * 3.6, PALETTE.warmCedar);
+  solid.addBox(cx, by + PX * 12.6, cz, PX * 3.8, PX * 0.7, PX * 3.8, PALETTE.warmBark);
+  emissive.addBox(cx, by + PX * 6.6, cz, PX * 3.3, PX * 4.8, PX * 3.3, '#ffd978');
+  emissive.addBox(cx + PX * 0.7, by + PX * 7.8, cz - PX * 0.4, PX * 1.5, PX * 1.5, PX * 1.5, PALETTE.fireflyGlow);
+  emissive.addBox(cx - PX * 0.7, by + PX * 5.5, cz + PX * 0.5, PX * 1.5, PX * 1.5, PX * 1.5, PALETTE.fireflyGlow);
+}
+
 function appendFenceGeometry(
   solid: PlaceableGeomBuilder,
   cx: number,
@@ -1264,6 +1286,17 @@ export class PlaceableRenderer {
               color: PALETTE.warmLantern,
               radius: 6.2,
               intensity: 1.12,
+              emissiveScaled: true,
+            });
+            break;
+          case 'firefly_jar':
+            appendFireflyJarGeometry(solidBuilder, emissiveBuilder, cx, by, cz);
+            this.pointLights.push({
+              id: `placed_firefly_jar_${tx}_${ty}`,
+              position: new THREE.Vector3(cx, by + 0.65, cz),
+              color: '#ffd978',
+              radius: 4.5,
+              intensity: 1.0,
               emissiveScaled: true,
             });
             break;

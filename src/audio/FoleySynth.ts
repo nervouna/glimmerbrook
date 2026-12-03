@@ -95,6 +95,8 @@ export class FoleySynth {
           } else if (ev.toolId === 'tool_sickle' && !sicklePlayed) {
             this.playSickleSwish();
             sicklePlayed = true;
+          } else if (ev.toolId === 'tool_bug_net') {
+            this.playBugNetSwish();
           }
           break;
 
@@ -200,6 +202,10 @@ export class FoleySynth {
 
         case 'FISH_ESCAPED':
           this.playFishingEscape();
+          break;
+
+        case 'CRITTER_CAUGHT':
+          this.playCritterCaught(ev.quality === 1);
           break;
 
         case 'NPC_GIFTED':
@@ -674,6 +680,34 @@ export class FoleySynth {
     const now = ctx.currentTime;
     this.triggerTone(ctx, dest, now, 0.085, 'triangle', 220, 125, 0.14);
     this.triggerNoiseBurst(ctx, dest, now, 0.045, 'lowpass', 720, 0.9, 0.08);
+  }
+
+  playBugNetSwish(): void {
+    this.lastPlayedSound = 'bug_net_swish';
+    this.actionSeq += 1;
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const p = (freq: number) => computeHumanizedPitch(freq, this.actionSeq);
+    this.triggerNoiseBurst(ctx, dest, now, 0.09, 'bandpass', p(2200), 1.4, 0.08);
+    this.triggerTone(ctx, dest, now + 0.01, 0.075, 'sine', p(460), p(620), 0.045);
+  }
+
+  playCritterCaught(isStar = false): void {
+    this.lastPlayedSound = 'critter_caught';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = isStar ? [659.25, 880.0, 1046.5, 1318.51] : [659.25, 880.0, 1046.5];
+    notes.forEach((freq, idx) => {
+      this.triggerTone(ctx, dest, now + idx * 0.055, 0.18, 'sine', freq, freq * 1.01, 0.095);
+    });
   }
 
   private playStarSparkle(): void {

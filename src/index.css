@@ -2880,6 +2880,17 @@ body,
   color: #4f3222;
 }
 
+.glimmer-almanac-stealth-tip {
+  padding: 7px 11px;
+  border-radius: 6px;
+  background-color: #f4e7cd;
+  border: 1px solid #c9a468;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #4f3222;
+}
+
 .glimmer-coop-meta-row,
 .glimmer-coop-chickens-row {
   display: flex;

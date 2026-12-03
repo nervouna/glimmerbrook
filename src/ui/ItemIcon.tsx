@@ -181,6 +181,28 @@ function buildToolSpec(itemId: string, tier: ToolTier = 0): PixelIconSpec | null
           '................',
         ],
       };
+    case 'tool_bug_net':
+      return {
+        palette: { ...basePalette, n: '#fffaf0' },
+        rows: [
+          '................',
+          '........kkkkkk..',
+          '.......kwwwwwwk.',
+          '......kwwnnnnnwk',
+          '......kwnnssnnsk',
+          '......kwnssnsnwk',
+          '......kwbnnnnnwk',
+          '.......kbbwwwwk.',
+          '......kWwkdkkkk.',
+          '.....kWwk.......',
+          '....kWwk........',
+          '...kWbk.........',
+          '..kWbk..........',
+          '..kbk...........',
+          '...k............',
+          '................',
+        ],
+      };
     default:
       return null;
   }
@@ -1357,6 +1379,177 @@ const FISH_SPECS: Record<string, PixelIconSpec> = {
   },
 };
 
+const CRITTER_SPECS: Record<string, PixelIconSpec> = {
+  blossom_swallowtail: {
+    palette: { k: INK, p: '#f4a8b8', l: '#ffd8e2', c: '#c44d34', b: '#4f3222', w: '#fffaf0' },
+    rows: [
+      '................',
+      '....kk....kk....',
+      '...kllk..kllk...',
+      '..klpplkklpplk..',
+      '..kpwwpkbpwwpk..',
+      '..kpppckbcpppk..',
+      '...kppckbcppk...',
+      '...kpppkbpppk...',
+      '..klpplkklpplk..',
+      '..kllpckkcpplk..',
+      '...kpk....kpk...',
+      '...kk......kk...',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  river_damselfly: {
+    palette: { k: INK, l: '#e8f8fa', q: '#5ec2c6', m: '#368ba8', d: '#215375' },
+    rows: [
+      '................',
+      '..kkkk....kkkk..',
+      '.kllllk..kllllk.',
+      '.klqqllkkllqqlk.',
+      '..kkllqkqqlkkk..',
+      '....kkqqqqkk....',
+      '..kkkkdmmkdkkkk.',
+      '.kllllkmmkllllk.',
+      '..kkkk.kmk.kkkk.',
+      '.......kmk......',
+      '.......kdk......',
+      '.......kdk......',
+      '.......kdk......',
+      '........k.......',
+      '................',
+      '................',
+    ],
+  },
+  meadow_ladybug: {
+    palette: { k: INK, r: '#e24444', R: '#b84a39', l: '#f4a8b8', d: '#241c24' },
+    rows: [
+      '................',
+      '.....kk..kk.....',
+      '......kkkk......',
+      '....kkddddkk....',
+      '...kkddkkddkk...',
+      '..krrrrkkrrrrk..',
+      '..krlrrkdkrlrk..',
+      '.krrkrrkkrrkrrk.',
+      '.krrkrrkdkrkrrk.',
+      '.kRRRRRkkRRRRRk.',
+      '..kRRRRkkRRRRk..',
+      '..kkRRRkkRRRkk..',
+      '....kkkkkkkk....',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  sunburst_cicada: {
+    palette: { k: INK, g: '#f2c144', o: '#ffb84d', b: '#6e442c', l: '#efe4cf', s: '#8ec05a' },
+    rows: [
+      '................',
+      '.....kkkkkk.....',
+      '....kbbggbbk....',
+      '...kggggggggk...',
+      '..koooggbggoook.',
+      '..koolkkbkkllok.',
+      '..kollkbbbkllok.',
+      '..kollkssskllok.',
+      '...kllkssskllk..',
+      '...kllkbbbkllk..',
+      '....klkbbkllk...',
+      '.....kkkkkkk....',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  amber_beetle: {
+    palette: { k: INK, h: '#ffe17d', o: '#ffb84d', c: '#d8943a', b: '#6e442c' },
+    rows: [
+      '................',
+      '....kk....kk....',
+      '....kck..kck....',
+      '.....kkbbkk.....',
+      '....kbbbbbbk....',
+      '...kkcccccckk...',
+      '..kchhoooohhck..',
+      '..kcooooooooock.',
+      '..kccoooooccck..',
+      '..kcccooooccck..',
+      '...kccbbbbcck...',
+      '....kbbbbbbk....',
+      '.....kkkkkk.....',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  raindrop_snail: {
+    palette: { k: INK, l: '#eef5fa', q: '#8cc6dc', m: '#368ba8', c: '#dec28c', d: '#a86a3d' },
+    rows: [
+      '................',
+      '................',
+      '......kkkkk.....',
+      '....kklllllkk...',
+      '...kllqqqqqmlk..',
+      '...klqmmmmqqlk..',
+      '..kqlqmqqlqmqk..',
+      '..kqlqqmmqqmqk..',
+      '.kkqqqmmmmqqqk..',
+      'kcckccccccccckk.',
+      'kcckddddddddccck',
+      '.kkdddddddddddk.',
+      '...kkkkkkkkkkk..',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  dusk_firefly: {
+    palette: { k: INK, b: '#4f3222', w: '#efe4cf', s: '#bfd3e6', g: '#e8ff7a', y: '#ffb84d' },
+    rows: [
+      '................',
+      '..kkkk....kkkk..',
+      '.kwwwwk..kwwwwk.',
+      '.kwssswkkwssswk.',
+      '..kkkbbkkbbkkk..',
+      '....kbbbbbbk....',
+      '....kggggggk....',
+      '...kggggggggk...',
+      '...kggyyyyggk...',
+      '....kgyyyygk....',
+      '.....kggggk.....',
+      '......kkkk......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+  moonlit_moth: {
+    palette: { k: INK, w: '#eef5fa', l: '#bfd3e6', q: '#8cc6dc', v: '#56487a', g: '#e8ff7a' },
+    rows: [
+      '................',
+      '...kk......kk...',
+      '..kwwk....kwwk..',
+      '.kwwwwk..kwwwwk.',
+      '.kwwqwwkkwwqwwk.',
+      '.kwqgvqkvkqvqwk.',
+      '..kwwllkvkllwwk.',
+      '..kllwwkvkwwllk.',
+      '...klllkvklllk..',
+      '...kllqqqqqllk..',
+      '....kllk.kllk...',
+      '.....kk...kk....',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+  },
+};
+
 const FALLBACK_SPEC: PixelIconSpec = {
   palette: { k: INK, s: '#efe4cf', t: '#dec28c' },
   rows: [
@@ -1994,6 +2187,35 @@ const EXTRA_ITEM_SPECS: Record<string, PixelIconSpec> = {
       '................',
     ],
   },
+  firefly_jar: {
+    palette: {
+      k: INK,
+      c: WOOD_MID,
+      d: WOOD_DARK,
+      q: '#8cc6dc',
+      w: '#eef5fa',
+      g: '#e8ff7a',
+      y: '#ffd978',
+    },
+    rows: [
+      '................',
+      '.....kkkkkk.....',
+      '....kcccccck....',
+      '....kddddddk....',
+      '...kkwwwwwwkk...',
+      '..kqqyyyyyyqqk..',
+      '..kqyyggggyyqk..',
+      '..kqyyggyygyqk..',
+      '..kqygyyyyyyqk..',
+      '..kqyyyyggyyqk..',
+      '..kqqyyyyyyqqk..',
+      '...kqqqqqqqqk...',
+      '...kcccccccck...',
+      '....kkkkkkkk....',
+      '................',
+      '................',
+    ],
+  },
   fence: {
     palette: { k: INK, l: WOOD_LIGHT, m: WOOD_MID, d: WOOD_DARK },
     rows: [
@@ -2455,6 +2677,8 @@ function resolveIconSpec(itemId: string, toolTier: ToolTier = 0): PixelIconSpec 
   if (forage) return forage;
   const fish = FISH_SPECS[itemId];
   if (fish) return fish;
+  const critter = CRITTER_SPECS[itemId];
+  if (critter) return critter;
   const dish = COOKED_DISH_SPECS[itemId];
   if (dish) return dish;
   const extra = EXTRA_ITEM_SPECS[itemId];
@@ -2521,6 +2745,7 @@ export function hasDedicatedItemIcon(itemId: string): boolean {
   if (itemId in RESOURCE_SPECS) return true;
   if (itemId in FORAGE_SPECS) return true;
   if (itemId in FISH_SPECS) return true;
+  if (itemId in CRITTER_SPECS) return true;
   if (itemId in COOKED_DISH_SPECS) return true;
   if (itemId in EXTRA_ITEM_SPECS) return true;
   return false;

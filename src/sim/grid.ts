@@ -372,6 +372,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
     claimedMasteryPillars: [],
     totalCropsHarvested: 0,
     totalFishCaught: 0,
+    totalCrittersCaught: 0,
     totalGoldEarned: 0,
   };
 

@@ -13,6 +13,7 @@ export const ITEM_CATEGORY_SORT_ORDER: readonly ItemCategory[] = [
   'crop',
   'forage',
   'fish',
+  'critter',
   'animal',
   'artisan',
   'consumable',
@@ -35,7 +36,8 @@ export function createStarterInventory(): Array<ItemStack | null> {
   slots[3] = { itemId: 'tool_pickaxe', count: 1, quality: 0 };
   slots[4] = { itemId: 'tool_sickle', count: 1, quality: 0 };
   slots[5] = { itemId: 'tool_fishing_rod', count: 1, quality: 0 };
-  slots[6] = { itemId: 'seed_turnip', count: 10, quality: 0 };
+  slots[6] = { itemId: 'tool_bug_net', count: 1, quality: 0 };
+  slots[7] = { itemId: 'seed_turnip', count: 10, quality: 0 };
   return slots;
 }
 

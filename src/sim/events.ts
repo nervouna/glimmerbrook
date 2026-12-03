@@ -66,12 +66,9 @@ export type SimEvent =
   | { type: 'FISH_BITE_ALERT'; zone: ZoneId; fishId: string }
   | { type: 'FISH_HOOKED'; zone: ZoneId; fishId: string }
   | { type: 'FISH_CAUGHT'; zone: ZoneId; fishId: string; quality: Quality; perfect: boolean }
-  | {
-      type: 'FISH_ESCAPED';
-      zone: ZoneId;
-      fishId: string;
-      reason: 'missed_bite' | 'lost_tension' | 'cancelled';
-    }
+  | { type: 'FISH_ESCAPED'; zone: ZoneId; fishId: string; reason: 'missed_bite' | 'lost_tension' | 'cancelled' }
+  | { type: 'CRITTER_CAUGHT'; zone: ZoneId; critterId: string; quality: Quality; x: number; y: number }
+  | { type: 'CRITTER_SPOOKED'; zone: ZoneId; critterId: string; x: number; y: number }
   | {
       type: 'MACHINE_DONE';
       zone: ZoneId;

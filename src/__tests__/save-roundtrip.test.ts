@@ -32,7 +32,7 @@ describe('save serialization, validation, and round-trips', () => {
 
     selectHotbarSlot(world.player, 0);
     useToolOnTile(world, 17, 14);
-    selectHotbarSlot(world.player, 6);
+    selectHotbarSlot(world.player, 7);
     plantSeedOnTile(world, 17, 14);
     selectHotbarSlot(world.player, 1);
     useToolOnTile(world, 17, 14);

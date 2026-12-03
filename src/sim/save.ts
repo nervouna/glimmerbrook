@@ -925,6 +925,10 @@ function validateWorldState(raw: unknown): WorldState {
     raw.totalFishCaught,
     'world.totalFishCaught',
   );
+  const totalCrittersCaught = validateNonNegativeIntCounter(
+    raw.totalCrittersCaught,
+    'world.totalCrittersCaught',
+  );
   const totalGoldEarned = validateNonNegativeIntCounter(
     raw.totalGoldEarned,
     'world.totalGoldEarned',
@@ -984,6 +988,7 @@ function validateWorldState(raw: unknown): WorldState {
     claimedMasteryPillars,
     totalCropsHarvested,
     totalFishCaught,
+    totalCrittersCaught,
     totalGoldEarned,
     ...(pendingUpgrade ? { pendingUpgrade } : {}),
   };
@@ -1025,8 +1030,30 @@ function validateWorldState(raw: unknown): WorldState {
   }
 
   reconcileMissingRestBenches(world.zones);
+  reconcileMissingBugNet(world);
 
   return world;
+}
+
+function reconcileMissingBugNet(world: WorldState): void {
+  if (world.player.inventory.some((slot) => slot?.itemId === 'tool_bug_net')) {
+    return;
+  }
+  if (world.worldDrops.some((drop) => drop.itemId === 'tool_bug_net')) {
+    return;
+  }
+  for (const zone of Object.values(world.zones)) {
+    if (!zone) continue;
+    for (const tile of zone.tiles) {
+      if (tile.placeable?.inventory?.some((slot) => slot.itemId === 'tool_bug_net')) {
+        return;
+      }
+    }
+  }
+  const emptySlot = world.player.inventory.findIndex((slot) => slot === null);
+  if (emptySlot >= 0) {
+    world.player.inventory[emptySlot] = { itemId: 'tool_bug_net', count: 1, quality: 0 };
+  }
 }
 
 function reconcileMissingRestBenches(zones: WorldState['zones']): void {

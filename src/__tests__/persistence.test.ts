@@ -79,7 +79,7 @@ describe('Persistence multi-slot storage, fallback & corruption recovery', () =>
     tile.ground = 'grass';
     selectHotbarSlot(world1.player, 0);
     useToolOnTile(world1, 17, 13);
-    selectHotbarSlot(world1.player, 6);
+    selectHotbarSlot(world1.player, 7);
     plantSeedOnTile(world1, 17, 13);
     selectHotbarSlot(world1.player, 1);
     useToolOnTile(world1, 17, 13);
