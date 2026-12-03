@@ -188,6 +188,7 @@ import {
 } from '../sim/tools';
 import { GamepadController } from './GamepadController';
 import { type HoveredTileResult, InputController } from './InputController';
+import { getPrimaryHoldRepeatInterval } from './holdRepeat';
 import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
@@ -343,6 +344,12 @@ export class GameApp {
     tier: ToolTier;
     targetX: number;
     targetY: number;
+  } | null = null;
+  private primaryHoldRepeat: {
+    source: 'pointer' | 'keyboard';
+    slotIndex: number;
+    itemId: string;
+    cooldown: number;
   } | null = null;
   private activeSaveSlot: SaveSlotId = 'slot-1';
   private zonePortalCooldown = 0;
@@ -576,6 +583,7 @@ export class GameApp {
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
+      this.primaryHoldRepeat = null;
       this.inputController.clearHeldKeys();
     }
     gameStore.getState().setPaused(paused || this.pauseModalOpen || this.worldMapOpen || this.dayEndLedgerOpen);
@@ -588,6 +596,7 @@ export class GameApp {
 
   enterZone(zoneId: ZoneId): void {
     const prevZone = this.world.activeZone;
+    this.primaryHoldRepeat = null;
     this.fishingState = createFishingState();
     this.sceneManager.fishingFX.clear();
     if (zoneId === 'cavern') {
@@ -705,6 +714,7 @@ export class GameApp {
     const preset = QA_PRESETS[name];
     this.fishingState = createFishingState();
     this.toolChargeState = null;
+    this.primaryHoldRepeat = null;
     this.sceneManager.fishingFX.clear();
     this.titleScreenOpen = false;
     this.arrivalLetterOpen = false;
@@ -1660,6 +1670,7 @@ export class GameApp {
     this.savedPrePhotoZoom = this.sceneManager.cameraRig.targetWorldHeight;
     this.photoModeOpen = true;
     this.toolChargeState = null;
+    this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     this.sceneManager.setPhotoModeActive(true);
     const targetZoom = initialZoom ?? this.sceneManager.cameraRig.worldHeight;
@@ -2477,6 +2488,7 @@ export class GameApp {
   }
 
   private clearOverlayModals(): void {
+    this.primaryHoldRepeat = null;
     this.activeHeartEvent = null;
     this.activeDialogue = null;
     this.bulletinOpen = false;
@@ -2531,6 +2543,7 @@ export class GameApp {
 
   private selectHotbarSlot(slotIndex: number): void {
     if (this.isGameplayPaused()) return;
+    this.primaryHoldRepeat = null;
     if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
       return;
     }
@@ -2702,6 +2715,7 @@ export class GameApp {
 
   private openWorldMap(): void {
     this.worldMapOpen = true;
+    this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     gameStore.getState().setWorldMapOpen(true);
     gameStore.getState().setPaused(true);
@@ -2717,6 +2731,7 @@ export class GameApp {
 
   private openPauseModal(): void {
     this.pauseModalOpen = true;
+    this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     gameStore.getState().setPauseModalOpen(true);
     gameStore.getState().setPaused(true);
@@ -3188,48 +3203,90 @@ export class GameApp {
     }, 3200);
   }
 
-  private handlePrimaryAction(source: 'pointer' | 'keyboard' = 'keyboard'): void {
+  private maybeStartPrimaryHoldRepeat(
+    source: 'pointer' | 'keyboard',
+    isRepeat: boolean,
+    slotIndex: number,
+    itemId: string,
+    interval: number | null,
+  ): void {
+    if (
+      isRepeat ||
+      interval === null ||
+      this.isGameplayPaused() ||
+      this.toolChargeState?.active ||
+      this.fishingState.phase !== 'idle' ||
+      this.world.player.selectedSlot !== slotIndex ||
+      getSelectedItem(this.world.player)?.itemId !== itemId
+    ) {
+      return;
+    }
+    this.primaryHoldRepeat = {
+      source,
+      slotIndex,
+      itemId,
+      cooldown: interval,
+    };
+  }
+
+  private handlePrimaryAction(
+    source: 'pointer' | 'keyboard' = 'keyboard',
+    isRepeat = false,
+  ): void {
     if (this.isGameplayPaused()) return;
+    if (!isRepeat) {
+      this.primaryHoldRepeat = null;
+    }
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
 
-    if (this.fishingState.phase === 'caught') {
-      this.dismissFishingCatch();
-      return;
-    }
-    if (this.fishingState.phase === 'bite_alert') {
-      const res = hookBitingFish(
-        this.fishingState,
-        this.world,
-        this.accessibility.fishingAssist,
-      );
-      setFishingReelInput(this.fishingState, true);
-      this.reelTickTimer = 0.09;
-      this.applySimResult(res);
-      return;
-    }
-    if (this.fishingState.phase === 'reeling') {
-      setFishingReelInput(this.fishingState, true);
-      return;
-    }
-    if (this.fishingState.phase === 'waiting_bite') {
-      if (this.fishingState.phaseElapsed > 0.35) {
-        const res = cancelFishing(this.fishingState, this.world);
-        this.applySimResult(res);
+    if (isRepeat) {
+      if (this.fishingState.phase !== 'idle') {
+        return;
       }
-      return;
-    }
-    if (this.fishingState.phase === 'charging' || this.fishingState.phase === 'casting') {
-      return;
-    }
-    if (this.fishingState.phase === 'escaped') {
-      dismissFishingResult(this.fishingState);
+    } else {
+      if (this.fishingState.phase === 'caught') {
+        this.dismissFishingCatch();
+        return;
+      }
+      if (this.fishingState.phase === 'bite_alert') {
+        const res = hookBitingFish(
+          this.fishingState,
+          this.world,
+          this.accessibility.fishingAssist,
+        );
+        setFishingReelInput(this.fishingState, true);
+        this.reelTickTimer = 0.09;
+        this.applySimResult(res);
+        return;
+      }
+      if (this.fishingState.phase === 'reeling') {
+        setFishingReelInput(this.fishingState, true);
+        return;
+      }
+      if (this.fishingState.phase === 'waiting_bite') {
+        if (this.fishingState.phaseElapsed > 0.35) {
+          const res = cancelFishing(this.fishingState, this.world);
+          this.applySimResult(res);
+        }
+        return;
+      }
+      if (this.fishingState.phase === 'charging' || this.fishingState.phase === 'casting') {
+        return;
+      }
+      if (this.fishingState.phase === 'escaped') {
+        dismissFishingResult(this.fishingState);
+      }
     }
 
     const selected = getSelectedItem(this.world.player);
     if (!selected) return;
     const itemDef = getItemDef(selected.itemId);
     if (!itemDef) return;
+    const repeatInterval = getPrimaryHoldRepeatInterval(itemDef, this.world.player.toolTiers);
+    if (isRepeat && repeatInterval === null) {
+      return;
+    }
 
     if (isEdibleItem(selected.itemId)) {
       const res = eatSelectedItem(this.world);
@@ -3264,16 +3321,36 @@ export class GameApp {
     const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
 
     if (itemDef.id === 'rich_compost') {
-      this.facePlayerTowardTile(target.x, target.y);
       const res = applyRichCompost(this.world, target.x, target.y);
+      if (isRepeat && !res.changed) {
+        return;
+      }
+      this.facePlayerTowardTile(target.x, target.y);
       this.applySimResult(res);
+      this.maybeStartPrimaryHoldRepeat(
+        source,
+        isRepeat,
+        this.world.player.selectedSlot,
+        selected.itemId,
+        repeatInterval,
+      );
       return;
     }
 
     if (itemDef.category === 'seed') {
-      this.facePlayerTowardTile(target.x, target.y);
       const res = plantSeedOnTile(this.world, target.x, target.y);
+      if (isRepeat && !res.changed) {
+        return;
+      }
+      this.facePlayerTowardTile(target.x, target.y);
       this.applySimResult(res);
+      this.maybeStartPrimaryHoldRepeat(
+        source,
+        isRepeat,
+        this.world.player.selectedSlot,
+        selected.itemId,
+        repeatInterval,
+      );
       return;
     }
 
@@ -3322,6 +3399,10 @@ export class GameApp {
       const isRefillTarget =
         toolKind === 'watering_can' && (effectiveTile?.ground === 'water' || isWellTile);
 
+      if (isRepeat && isRefillTarget) {
+        return;
+      }
+
       if (toolKind === 'hoe' || toolKind === 'watering_can') {
         const tier =
           toolKind === 'hoe'
@@ -3334,6 +3415,9 @@ export class GameApp {
           zone.id !== 'farmhouse' &&
           isWithinToolReach(this.world.player, effectiveTarget.x, effectiveTarget.y)
         ) {
+          if (isRepeat) {
+            return;
+          }
           this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
           this.toolChargeState = {
             active: true,
@@ -3347,8 +3431,11 @@ export class GameApp {
         }
       }
 
-      this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
       const res = useToolOnFootprint(this.world, effectiveTarget.x, effectiveTarget.y, 0);
+      if (isRepeat && !res.changed) {
+        return;
+      }
+      this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
           itemDef.id,
@@ -3359,16 +3446,26 @@ export class GameApp {
         if (itemDef.toolKind === 'sickle') {
           this.sceneManager.foleySynth.playSickleSwish();
         }
-        return;
+      } else {
+        this.applySimResult(res);
+        if (isRefillTarget && res.changed) {
+          this.showToast('toasts.wateringCanRefilled');
+        }
       }
-      this.applySimResult(res);
-      if (isRefillTarget && res.changed) {
-        this.showToast('toasts.wateringCanRefilled');
+      if (!isRefillTarget) {
+        this.maybeStartPrimaryHoldRepeat(
+          source,
+          isRepeat,
+          this.world.player.selectedSlot,
+          selected.itemId,
+          repeatInterval,
+        );
       }
     }
   }
 
   private handlePrimaryRelease(): void {
+    this.primaryHoldRepeat = null;
     if (this.toolChargeState?.active) {
       const charge = this.toolChargeState;
       this.toolChargeState = null;
@@ -4583,6 +4680,7 @@ export class GameApp {
     this.pauseModalOpen = false;
     this.clearOverlayModals();
     this.toolChargeState = null;
+    this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
 
     const summary = this.world.lastDaySummary ?? {
@@ -4806,6 +4904,8 @@ export class GameApp {
       }
     }
 
+    this.stepPrimaryHoldRepeat(dt);
+
     const aoePreviewTiles = this.computeActiveAoePreviewTiles();
     this.syncAudioEnvironment();
     this.sceneManager.updateAndRender(
@@ -4823,6 +4923,53 @@ export class GameApp {
     );
     this.syncStore(hovered);
     this.syncQATelemetry(false);
+  }
+
+  private stepPrimaryHoldRepeat(dt: number): void {
+    const repeat = this.primaryHoldRepeat;
+    if (!repeat) {
+      return;
+    }
+
+    const heldSource = this.inputController.getHeldPrimarySource();
+    const selected = getSelectedItem(this.world.player);
+    if (
+      this.isGameplayPaused() ||
+      this.toolChargeState?.active ||
+      this.fishingState.phase !== 'idle' ||
+      heldSource === null ||
+      this.world.player.selectedSlot !== repeat.slotIndex ||
+      selected?.itemId !== repeat.itemId
+    ) {
+      this.primaryHoldRepeat = null;
+      return;
+    }
+
+    repeat.cooldown -= dt;
+    if (repeat.cooldown > 0) {
+      return;
+    }
+
+    this.handlePrimaryAction(repeat.source, true);
+    if (!this.primaryHoldRepeat) {
+      return;
+    }
+
+    const nextSelected = getSelectedItem(this.world.player);
+    const nextDef = nextSelected ? getItemDef(nextSelected.itemId) : undefined;
+    const nextInterval = getPrimaryHoldRepeatInterval(nextDef, this.world.player.toolTiers);
+    if (
+      this.isGameplayPaused() ||
+      this.toolChargeState?.active ||
+      this.fishingState.phase !== 'idle' ||
+      nextInterval === null ||
+      this.world.player.selectedSlot !== repeat.slotIndex ||
+      nextSelected?.itemId !== repeat.itemId
+    ) {
+      this.primaryHoldRepeat = null;
+      return;
+    }
+    this.primaryHoldRepeat.cooldown = nextInterval;
   }
 
   private syncAudioEnvironment(): void {
