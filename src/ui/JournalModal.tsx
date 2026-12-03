@@ -7,6 +7,7 @@ import {
   computeAlmanacProgress,
 } from '../content/almanac';
 import { getHeartEventsForNpc } from '../content/heartEvents';
+import { VALLEY_ARCHIVIST_THRESHOLD } from '../content/curios';
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { MASTERY_PILLARS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
@@ -24,6 +25,7 @@ import { SHRINE_PILLARS } from '../sim/restoration';
 import type {
   BarnAnimalState,
   ChickenState,
+  CurioDisplayState,
   ItemStack,
   MasteryPillarId,
   NpcId,
@@ -109,6 +111,7 @@ export interface JournalModalProps {
   totalCropsHarvested?: number;
   totalFishCaught?: number;
   totalGoldEarned?: number;
+  curioDisplay?: CurioDisplayState;
   onSetTab: (tab: JournalTabKind) => void;
   onClose: () => void;
   onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
@@ -151,6 +154,7 @@ export function JournalModal({
   totalCropsHarvested = 0,
   totalFishCaught = 0,
   totalGoldEarned = 0,
+  curioDisplay,
   onSetTab,
   onClose,
   onSwapInventorySlots,
@@ -242,6 +246,11 @@ export function JournalModal({
           </div>
 
           <div className="glimmer-shop-header-right">
+            {(curioDisplay?.donatedCurios.length ?? 0) >= VALLEY_ARCHIVIST_THRESHOLD && (
+              <span className="glimmer-tag-gold" data-testid="journal-archivist-badge">
+                ✦ {t(locale, 'curioDisplay.archivistBadge')}
+              </span>
+            )}
             <span className="glimmer-gold-pill">
               <span className="glimmer-coin-dot" aria-hidden="true" />
               <span>{gold} g</span>
@@ -1299,6 +1308,7 @@ export function ConnectedJournalModal() {
   const totalCropsHarvested = useGameStore((s) => s.totalCropsHarvested);
   const totalFishCaught = useGameStore((s) => s.totalFishCaught);
   const totalGoldEarned = useGameStore((s) => s.totalGoldEarned);
+  const curioDisplay = useGameStore((s) => s.curioDisplay);
   const actions = useGameStore((s) => s.actions);
 
   return (
@@ -1332,6 +1342,7 @@ export function ConnectedJournalModal() {
       totalCropsHarvested={totalCropsHarvested}
       totalFishCaught={totalFishCaught}
       totalGoldEarned={totalGoldEarned}
+      curioDisplay={curioDisplay}
       onSetTab={(nextTab) => actions?.setJournalTab(nextTab)}
       onClose={() => actions?.closeJournal()}
       onSwapInventorySlots={(from, to) => actions?.swapInventorySlots(from, to)}

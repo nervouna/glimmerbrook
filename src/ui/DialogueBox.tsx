@@ -31,6 +31,8 @@ export interface DialogueBoxProps {
   instantReveal?: boolean;
   shopShortcut?: 'mina' | 'bram' | null;
   onOpenShop?: (shop: 'mina' | 'bram') => void;
+  curioDisplayShortcut?: boolean;
+  onOpenCurioDisplay?: () => void;
   festivalShortcut?: { festivalId: FestivalId; labelKey: string } | null;
   onOpenFestival?: () => void;
   onAdvanceOrClose: () => void;
@@ -100,6 +102,8 @@ export function DialogueBox({
   instantReveal = false,
   shopShortcut = null,
   onOpenShop,
+  curioDisplayShortcut = false,
+  onOpenCurioDisplay,
   festivalShortcut = null,
   onOpenFestival,
   onAdvanceOrClose,
@@ -287,6 +291,20 @@ export function DialogueBox({
                 </button>
               )}
 
+              {curioDisplayShortcut && onOpenCurioDisplay && (
+                <button
+                  type="button"
+                  className="glimmer-primary-btn glimmer-btn-compact"
+                  data-testid="dialogue-open-curio-display-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onOpenCurioDisplay();
+                  }}
+                >
+                  {t(locale, 'dialogue.openCurioDisplayBtn')}
+                </button>
+              )}
+
               {festivalShortcut && onOpenFestival && (
                 <button
                   type="button"
@@ -369,6 +387,7 @@ export function ConnectedDialogueBox() {
       : !festivalLive && dialogue.npcId === 'bram' && minuteOfDay >= 480 && minuteOfDay <= 960
         ? 'bram'
         : null;
+  const curioDisplayShortcut = !festivalLive && dialogue.npcId === 'oren';
 
   return (
     <DialogueBox
@@ -387,6 +406,8 @@ export function ConnectedDialogueBox() {
       instantReveal={dialogue.instantReveal ?? false}
       shopShortcut={shopShortcut}
       onOpenShop={(shop) => actions?.openShopFromDialogue(shop)}
+      curioDisplayShortcut={curioDisplayShortcut}
+      onOpenCurioDisplay={() => actions?.openCurioDisplayFromDialogue()}
       festivalShortcut={festivalShortcut}
       onOpenFestival={() => actions?.openFestivalFromDialogue()}
       onAdvanceOrClose={() => actions?.closeDialogue()}

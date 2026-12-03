@@ -189,6 +189,28 @@ export interface ForageState {
   quality: Quality;
 }
 
+export type TileDigSpotKind = 'sparkle_soil' | 'driftwood';
+
+export interface TileDigSpotState {
+  kind: TileDigSpotKind;
+  itemId: string;
+  noteId?: string;
+}
+
+export interface CurioDisplayState {
+  donatedCurios: string[];
+  claimedMilestones: number[];
+  discoveredNotes: string[];
+}
+
+export function createInitialCurioDisplayState(): CurioDisplayState {
+  return {
+    donatedCurios: [],
+    claimedMilestones: [],
+    discoveredNotes: [],
+  };
+}
+
 export interface TileState {
   ground: TileGround;
   elevation: number;
@@ -200,6 +222,7 @@ export interface TileState {
   obstacle?: ObstacleState;
   placeable?: PlaceableState;
   forage?: ForageState;
+  digSpot?: TileDigSpotState;
 }
 
 export type ZoneLayoutPropKind =
@@ -234,6 +257,7 @@ export type ZoneLayoutPropKind =
   | 'flower_planter'
   | 'rest_bench'
   | 'signpost'
+  | 'curio_display'
   | 'cavern_entrance'
   | 'cavern_ladder_up'
   | 'cavern_ladder_down'
@@ -411,6 +435,9 @@ export interface WorldState {
   totalCrittersCaught: number;
   totalGoldEarned: number;
   pendingUpgrade?: PendingToolUpgrade;
+  curioDisplay?: CurioDisplayState;
+  afternoonSpotsSpawnedDay?: number;
+  nightForageSpawnedDay?: number;
 }
 
 export interface SaveData {

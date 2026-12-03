@@ -252,6 +252,22 @@ export class FoleySynth {
           this.playCrystalChime();
           break;
 
+        case 'DIG_SPOT_FOUND':
+          this.playDigDiscovery(ev.kind === 'driftwood');
+          break;
+
+        case 'DRIFT_NOTE_FOUND':
+          this.playDriftNoteDiscovery();
+          break;
+
+        case 'NIGHT_FORAGE_BLOOMED':
+          this.playNightBloomChime();
+          break;
+
+        case 'CURIO_DONATED':
+          this.playCurioDonated(ev.milestoneThreshold !== undefined);
+          break;
+
         default:
           break;
       }
@@ -922,6 +938,59 @@ export class FoleySynth {
       const start = now + i * 0.065;
       this.triggerTone(ctx, dest, start, 0.34, 'sine', freq, freq, 0.105);
       this.triggerTone(ctx, dest, start + 0.01, 0.22, 'triangle', freq * 2, freq * 2, 0.035);
+    }
+  }
+
+  playDigDiscovery(isDriftwood = false): void {
+    this.lastPlayedSound = isDriftwood ? 'driftwood_found' : 'dig_spot_found';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.1, 'bandpass', isDriftwood ? 680 : 940, 1.3, 0.14);
+    this.triggerTone(ctx, dest, now + 0.03, 0.14, 'triangle', 587.33, 880, 0.1);
+    this.triggerTone(ctx, dest, now + 0.08, 0.18, 'sine', 1046.5, 1318.51, 0.09);
+  }
+
+  playDriftNoteDiscovery(): void {
+    this.lastPlayedSound = 'drift_note_found';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerNoiseBurst(ctx, dest, now, 0.08, 'highpass', 1800, 1.1, 0.06);
+    this.triggerTone(ctx, dest, now + 0.03, 0.18, 'sine', 659.25, 783.99, 0.095);
+    this.triggerTone(ctx, dest, now + 0.1, 0.24, 'sine', 987.77, 1174.66, 0.09);
+  }
+
+  playNightBloomChime(): void {
+    this.lastPlayedSound = 'night_bloom_chime';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.26, 'sine', 783.99, 987.77, 0.075);
+    this.triggerTone(ctx, dest, now + 0.09, 0.3, 'sine', 1174.66, 1567.98, 0.065);
+  }
+
+  playCurioDonated(milestoneReached = false): void {
+    this.lastPlayedSound = milestoneReached ? 'curio_milestone' : 'curio_donated';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest) {
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = milestoneReached ? [587.33, 739.99, 880, 1174.66] : [587.33, 783.99, 987.77];
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i]!;
+      this.triggerTone(ctx, dest, now + i * 0.055, 0.24, 'sine', freq, freq, 0.095);
     }
   }
 

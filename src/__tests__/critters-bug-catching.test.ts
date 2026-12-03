@@ -249,8 +249,8 @@ describe('M15-B: critters registry, items, Almanac, and NPC gift affinities', ()
       expect(svg).toContain('shape-rendering="crispEdges"');
     }
 
-    expect(ITEM_LIST.length).toBe(125);
-    expect(ALMANAC_ENTRIES.length).toBe(86);
+    expect(ITEM_LIST.length).toBe(135);
+    expect(ALMANAC_ENTRIES.length).toBe(96);
   });
 });
 

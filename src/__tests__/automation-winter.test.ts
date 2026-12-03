@@ -81,8 +81,8 @@ describe('M10-C: Glimmer Automation, Winter Brazier, Rich Compost & v1.3.0', () 
 
     expect(CRAFTING_RECIPES).toHaveLength(19);
     expect(RECIPES_BY_ID.rich_compost.outputCount).toBe(4);
-    expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(25);
-    expect(ALMANAC_ENTRIES).toHaveLength(86);
+    expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(35);
+    expect(ALMANAC_ENTRIES).toHaveLength(96);
     expect(pkg.version).toBe('2.0.0');
 
     const world = createInitialWorldState(1024);

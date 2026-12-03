@@ -2,6 +2,7 @@ import type { BuffKind, Quality } from '../sim/state';
 import { COOKING_RECIPES } from './cooking';
 import { CRITTER_LIST, type CritterId } from './critters';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
+import { CURIO_LIST } from './curios';
 import { FISH_LIST, type FishId } from './fish';
 
 export type ItemCategory =
@@ -374,7 +375,37 @@ const FORAGE_ITEMS: readonly ItemDefinition[] = [
     stackable: true,
     maxStack: 99,
   },
+  {
+    id: 'mooncap_mushroom',
+    nameKey: 'forage.mooncap_mushroom',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 60,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 30,
+  },
+  {
+    id: 'star_dew_herb',
+    nameKey: 'forage.star_dew_herb',
+    category: 'forage',
+    sellable: true,
+    sellPrice: 70,
+    stackable: true,
+    maxStack: 99,
+    edibleStamina: 25,
+  },
 ];
+
+const CURIO_ITEMS: readonly ItemDefinition[] = CURIO_LIST.map((curio) => ({
+  id: curio.id,
+  nameKey: curio.nameKey,
+  category: 'resource',
+  sellable: true,
+  sellPrice: curio.sellPrice,
+  stackable: true,
+  maxStack: 99,
+}));
 
 const FISH_ITEMS: readonly ItemDefinition[] = FISH_LIST.map((fish) => ({
   id: fish.id,
@@ -748,6 +779,7 @@ export const ITEM_LIST: readonly ItemDefinition[] = [
   ...SEED_ITEMS,
   ...CROP_ITEMS,
   ...RESOURCE_ITEMS,
+  ...CURIO_ITEMS,
   ...FORAGE_ITEMS,
   ...FISH_ITEMS,
   ...CRITTER_ITEMS,

@@ -16,6 +16,7 @@ import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
 import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
+import { DiscoveryRenderer } from './DiscoveryRenderer';
 import { FishingFX } from './FishingFX';
 import { JuiceFX } from './JuiceFX';
 import { LightingController } from './LightingController';
@@ -114,6 +115,7 @@ export class SceneManager {
   readonly placeableRenderer: PlaceableRenderer;
   readonly animalRenderer: AnimalRenderer;
   readonly critterRenderer: CritterRenderer;
+  readonly discoveryRenderer: DiscoveryRenderer;
   readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
@@ -238,6 +240,9 @@ export class SceneManager {
 
     this.critterRenderer = new CritterRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.critterRenderer.group);
+
+    this.discoveryRenderer = new DiscoveryRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.discoveryRenderer.group);
 
     this.aoeReticleGeom = createAoeTileBorderGeometry();
     this.aoeReticleMat = new THREE.MeshBasicMaterial({
@@ -471,6 +476,7 @@ export class SceneManager {
       activeOutdoor.syncTilledTiles?.(zone);
       activeOutdoor.syncForage(zone);
     }
+    this.discoveryRenderer.syncFromZone(zone);
     if (this.farmhouseObjects) {
       const isGrandMaster = world.claimedMasteryPillars.length >= MASTERY_PILLAR_IDS.length;
       this.farmhouseObjects.setRestorationStage(world.restorationStage);
@@ -598,6 +604,11 @@ export class SceneManager {
           forageDirty = true;
           placeablesDirty = true;
           break;
+        case 'AFTERNOON_SPOTS_APPEARED':
+        case 'NIGHT_FORAGE_BLOOMED':
+        case 'DIG_SPOT_FOUND':
+          forageDirty = true;
+          break;
         case 'RESTORATION_STAGE_COMPLETE':
           this.applyRestorationStageToZones(world.restorationStage);
           this.lastRestorationStage = world.restorationStage;
@@ -654,6 +665,9 @@ export class SceneManager {
       }
       if (forageDirty && activeOutdoor) {
         activeOutdoor.syncForage(zone);
+      }
+      if (forageDirty) {
+        this.discoveryRenderer.syncFromZone(zone);
       }
       if (shadowDirty) {
         this.pipeline.invalidateShadowMap();
@@ -749,8 +763,13 @@ export class SceneManager {
       }
       if (isIndoor || isCavern) {
         this.critterRenderer.clear();
+        this.discoveryRenderer.clear();
       } else {
         this.critterRenderer.update(critters, zone, safeDt, this.elapsedSeconds);
+        this.discoveryRenderer.update(
+          this.elapsedSeconds,
+          this.lightingController.sharedUniforms.uNightFactor.value,
+        );
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
@@ -928,6 +947,7 @@ export class SceneManager {
     this.placeableRenderer.dispose();
     this.animalRenderer.dispose();
     this.critterRenderer.dispose();
+    this.discoveryRenderer.dispose();
     this.aoeReticleGeom.dispose();
     this.aoeReticleMat.dispose();
     this.fishingFX.dispose();

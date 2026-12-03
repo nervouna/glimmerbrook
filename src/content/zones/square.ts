@@ -162,6 +162,16 @@ export function buildSquareZone(seed = 1024): ZoneDefinition {
       walkable: false,
       labelKey: 'landmarks.villagerCottage',
     },
+    {
+      id: 'square_curio_display',
+      kind: 'curio_display',
+      x: 21,
+      y: 19,
+      width: 1,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.curioDisplay',
+    },
     // Warm street lantern posts
     { id: 'sq_lantern_nw', kind: 'lantern_post', x: 12, y: 10, width: 1, height: 1, walkable: false },
     { id: 'sq_lantern_ne', kind: 'lantern_post', x: 19, y: 10, width: 1, height: 1, walkable: false },

@@ -51,6 +51,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'winter_holly',
       'blossom_swallowtail',
       'meadow_ladybug',
+      'fossilized_fern',
+      'mooncap_mushroom',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 480, zone: 'square', x: 5, y: 13, facing: 'south', activity: 'morning' },
@@ -86,6 +88,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'chanterelle',
       'wild_chestnut',
       'autumn_salmon',
+      'pine_resin_amber',
+      'starlight_prism',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 480, zone: 'square', x: 27, y: 13, facing: 'south', activity: 'morning' },
@@ -123,6 +127,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'frost_truffle',
       'moonlit_moth',
       'river_damselfly',
+      'sea_tumbled_glass',
+      'star_dew_herb',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 570, zone: 'square', x: 6, y: 23, facing: 'south', activity: 'morning' },
@@ -161,6 +167,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'turnip',
       'amber_beetle',
       'raindrop_snail',
+      'old_brass_coin',
+      'millstone_fragment',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 450, zone: 'square', x: 24, y: 23, facing: 'south', activity: 'morning' },
