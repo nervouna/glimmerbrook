@@ -14,6 +14,7 @@ export type CraftableId =
   | 'winter_brazier'
   | 'rich_compost'
   | 'lantern'
+  | 'firefly_jar'
   | 'fence'
   | 'path_stone'
   | 'path_wood'
@@ -176,6 +177,18 @@ export const CRAFTING_RECIPES: readonly CraftingRecipe[] = [
     ingredients: [
       { itemId: 'wood', count: 8 },
       { itemId: 'coal', count: 1 },
+    ],
+  },
+  {
+    id: 'firefly_jar',
+    nameKey: 'craftables.firefly_jar',
+    descKey: 'craftableDesc.firefly_jar',
+    category: 'decor',
+    outputCount: 1,
+    ingredients: [
+      { itemId: 'dusk_firefly', count: 2 },
+      { itemId: 'wood', count: 4 },
+      { itemId: 'stone', count: 2 },
     ],
   },
   {

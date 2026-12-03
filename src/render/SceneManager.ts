@@ -5,6 +5,7 @@ import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
+import type { WorldCritterInstance } from '../sim/critters';
 import type { SimEvent } from '../sim/events';
 import { getCavernStratum } from '../sim/cavern';
 import type { FishingSessionState } from '../sim/fishing';
@@ -13,6 +14,7 @@ import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/stat
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
 import { CharacterRig } from './CharacterRig';
+import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
 import { FishingFX } from './FishingFX';
 import { JuiceFX } from './JuiceFX';
@@ -111,6 +113,7 @@ export class SceneManager {
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
   readonly animalRenderer: AnimalRenderer;
+  readonly critterRenderer: CritterRenderer;
   readonly fishingFX: FishingFX;
   readonly juiceFX: JuiceFX;
   readonly weatherFX: WeatherFX;
@@ -232,6 +235,9 @@ export class SceneManager {
 
     this.animalRenderer = new AnimalRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.animalRenderer.group);
+
+    this.critterRenderer = new CritterRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.critterRenderer.group);
 
     this.aoeReticleGeom = createAoeTileBorderGeometry();
     this.aoeReticleMat = new THREE.MeshBasicMaterial({
@@ -668,6 +674,7 @@ export class SceneManager {
     aoePreviewTiles?: ReadonlyArray<{ x: number; y: number }>,
     paused = false,
     sitting = false,
+    critters: readonly WorldCritterInstance[] = [],
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -739,6 +746,11 @@ export class SceneManager {
         this.cropRenderer.update(safeDt, this.elapsedSeconds);
         this.placeableRenderer.update(safeDt, this.elapsedSeconds, world.calendar.totalMinutes);
         this.animalRenderer.update(safeDt, this.elapsedSeconds);
+      }
+      if (isIndoor || isCavern) {
+        this.critterRenderer.clear();
+      } else {
+        this.critterRenderer.update(critters, zone, safeDt, this.elapsedSeconds);
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
@@ -915,6 +927,7 @@ export class SceneManager {
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
     this.animalRenderer.dispose();
+    this.critterRenderer.dispose();
     this.aoeReticleGeom.dispose();
     this.aoeReticleMat.dispose();
     this.fishingFX.dispose();

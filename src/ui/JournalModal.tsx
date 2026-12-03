@@ -114,6 +114,7 @@ export interface JournalModalProps {
   onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
   onSortInventory?: () => void;
   initialCraftableOnly?: boolean;
+  initialAlmanacCategory?: AlmanacCategoryId;
   onCraftItem: (recipeId: string) => void;
   onStartHeartEvent: (eventId: string, isReplay: boolean) => void;
   onClaimMasteryPillar?: (pillarId: MasteryPillarId) => void;
@@ -155,6 +156,7 @@ export function JournalModal({
   onSwapInventorySlots,
   onSortInventory,
   initialCraftableOnly = false,
+  initialAlmanacCategory = 'crops',
   onCraftItem,
   onStartHeartEvent,
   onClaimMasteryPillar,
@@ -162,7 +164,7 @@ export function JournalModal({
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [craftableOnly, setCraftableOnly] = useState(initialCraftableOnly);
-  const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>('crops');
+  const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>(initialAlmanacCategory);
   const [selectedAlmanacId, setSelectedAlmanacId] = useState<string | null>(null);
 
   if (!open) {
@@ -555,6 +557,12 @@ export function JournalModal({
                 })}
               </div>
 
+              {almanacCategory === 'critters' && (
+                <div className="glimmer-almanac-stealth-tip" data-testid="almanac-critters-tip">
+                  {t(locale, 'almanac.critterStealthTip')}
+                </div>
+              )}
+
               <div className="glimmer-almanac-body">
                 <div className="glimmer-almanac-grid" role="grid">
                   {activeAlmanacEntries.map((entry) => {
@@ -722,6 +730,23 @@ export function JournalModal({
                           <div className="glimmer-inv-stat">
                             <span>{t(locale, 'almanac.zonesLabel')}</span>
                             <strong>{formatZoneList(locale, inspectedAlmanacEntry)}</strong>
+                          </div>
+                        )}
+                        {inspectedAlmanacEntry.weathers &&
+                          inspectedAlmanacEntry.weathers.length > 0 && (
+                            <div className="glimmer-almanac-meta-note">
+                              {translateKey(locale, 'almanac.weatherOnly', {
+                                weather: inspectedAlmanacEntry.weathers
+                                  .map((w) => translateKey(locale, `weather.${w}`))
+                                  .join(' / '),
+                              })}
+                            </div>
+                          )}
+                        {formatFishTimeWindow(inspectedAlmanacEntry) && (
+                          <div className="glimmer-almanac-meta-note">
+                            {translateKey(locale, 'almanac.timeWindow', {
+                              window: formatFishTimeWindow(inspectedAlmanacEntry)!,
+                            })}
                           </div>
                         )}
                         <p className="glimmer-almanac-source-box" data-testid="almanac-discovery-hint">

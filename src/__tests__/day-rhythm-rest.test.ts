@@ -308,8 +308,8 @@ describe('M15-A: 3 cozy Day-1 starter recipes, Preserve Jar 480m rhythm, Almanac
     expect(COOKING_RECIPES.filter((r) => r.starter)).toHaveLength(7);
     expect(COOKING_RECIPES.filter((r) => !r.starter)).toHaveLength(8);
     expect(ALMANAC_BY_CATEGORY.artisan_farm).toHaveLength(31);
-    expect(ALMANAC_ENTRIES).toHaveLength(78);
-    expect(ITEM_LIST).toHaveLength(115);
+    expect(ALMANAC_ENTRIES).toHaveLength(86);
+    expect(ITEM_LIST).toHaveLength(125);
     expect(PRESERVE_JAR_DURATION_MINUTES).toBe(480);
 
     const expectedStarters = [

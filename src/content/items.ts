@@ -1,5 +1,6 @@
 import type { BuffKind, Quality } from '../sim/state';
 import { COOKING_RECIPES } from './cooking';
+import { CRITTER_LIST, type CritterId } from './critters';
 import { CROP_LIST, type CropId, STAR_PRICE_MULTIPLIER } from './crops';
 import { FISH_LIST, type FishId } from './fish';
 
@@ -10,11 +11,19 @@ export type ItemCategory =
   | 'resource'
   | 'forage'
   | 'fish'
+  | 'critter'
   | 'animal'
   | 'artisan'
   | 'consumable'
   | 'placeable';
-export type ToolKind = 'hoe' | 'watering_can' | 'axe' | 'pickaxe' | 'sickle' | 'fishing_rod';
+export type ToolKind =
+  | 'hoe'
+  | 'watering_can'
+  | 'axe'
+  | 'pickaxe'
+  | 'sickle'
+  | 'fishing_rod'
+  | 'bug_net';
 
 export interface ItemDefinition {
   id: string;
@@ -30,6 +39,7 @@ export interface ItemDefinition {
   buffDurationMinutes?: number;
   cropId?: CropId;
   fishId?: FishId;
+  critterId?: CritterId;
   toolKind?: ToolKind;
 }
 
@@ -93,6 +103,16 @@ const TOOL_ITEMS: readonly ItemDefinition[] = [
     stackable: false,
     maxStack: 1,
     toolKind: 'fishing_rod',
+  },
+  {
+    id: 'tool_bug_net',
+    nameKey: 'tools.bug_net',
+    category: 'tool',
+    sellable: false,
+    sellPrice: 0,
+    stackable: false,
+    maxStack: 1,
+    toolKind: 'bug_net',
   },
 ];
 
@@ -368,6 +388,17 @@ const FISH_ITEMS: readonly ItemDefinition[] = FISH_LIST.map((fish) => ({
   fishId: fish.id,
 }));
 
+const CRITTER_ITEMS: readonly ItemDefinition[] = CRITTER_LIST.map((critter) => ({
+  id: critter.id,
+  nameKey: critter.nameKey,
+  category: 'critter' as const,
+  sellable: true,
+  sellPrice: critter.sellPrice,
+  stackable: true,
+  maxStack: 99,
+  critterId: critter.id,
+}));
+
 const ANIMAL_ITEMS: readonly ItemDefinition[] = [
   {
     id: 'egg',
@@ -603,6 +634,15 @@ const PLACEABLE_ITEMS: readonly ItemDefinition[] = [
     maxStack: 99,
   },
   {
+    id: 'firefly_jar',
+    nameKey: 'craftables.firefly_jar',
+    category: 'placeable',
+    sellable: true,
+    sellPrice: 130,
+    stackable: true,
+    maxStack: 99,
+  },
+  {
     id: 'fence',
     nameKey: 'craftables.fence',
     category: 'placeable',
@@ -710,6 +750,7 @@ export const ITEM_LIST: readonly ItemDefinition[] = [
   ...RESOURCE_ITEMS,
   ...FORAGE_ITEMS,
   ...FISH_ITEMS,
+  ...CRITTER_ITEMS,
   ...ANIMAL_ITEMS,
   ...ARTISAN_ITEMS,
   ...CONSUMABLE_ITEMS,

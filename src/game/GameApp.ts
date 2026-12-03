@@ -1,4 +1,5 @@
 import { COOKING_RECIPES } from '../content/cooking';
+import { getCritterDef, getEligibleCritters } from '../content/critters';
 import { CROP_LIST, getCropDef } from '../content/crops';
 import {
   FESTIVAL_DAY,
@@ -50,6 +51,13 @@ import {
   getBuffMoveSpeedMultiplier,
   pruneExpiredBuffs,
 } from '../sim/cooking';
+import {
+  type WorldCritterInstance,
+  attemptCatchCritter,
+  getCritterTimeWindow,
+  spawnCrittersForZone,
+  stepCritters,
+} from '../sim/critters';
 import {
   PATH_SPEED_MULTIPLIER,
   craftRecipe,
@@ -373,6 +381,9 @@ export class GameApp {
   private toastTimerId: number | null = null;
   private toastSeq = 0;
   private fishingState: FishingSessionState = createFishingState();
+  private zoneCritters: WorldCritterInstance[] = [];
+  private lastCritterSpawnSignature = '';
+  private crittersWindowSpawned = false;
   private reelTickTimer = 0;
   private lateNightWarnState = { totalDay: 0, warned: false, urgent: false };
   private accessibility: AccessibilitySettings = { ...DEFAULT_ACCESSIBILITY_SETTINGS };
@@ -403,7 +414,7 @@ export class GameApp {
           !this.pauseModalOpen &&
           !this.worldMapOpen &&
           !this.dayEndLedgerOpen,
-        onPrimaryAction: (_shiftHeld, source) => this.handlePrimaryAction(source),
+        onPrimaryAction: (shiftHeld, source) => this.handlePrimaryAction(source, false, shiftHeld),
         onPrimaryRelease: () => this.handlePrimaryRelease(),
         onSecondaryInteract: (shiftHeld) => this.handleSecondaryInteract(shiftHeld),
         onGiftNpc: () => this.handleGiftNpc(),
@@ -483,6 +494,7 @@ export class GameApp {
     this.registerStoreActions();
     this.syncAudioToStore();
     this.applyAccessibilitySettings(this.accessibility, false);
+    this.refreshZoneCritters(true);
 
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -548,6 +560,7 @@ export class GameApp {
     );
     this.resetLateNightWarnState();
     syncNpcsToScheduleImmediate(this.world);
+    this.refreshZoneCritters(true);
     this.renderSingleFrame(0);
   }
 
@@ -564,6 +577,7 @@ export class GameApp {
     );
     syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(season, this.world.weather);
+    this.refreshZoneCritters(true);
     this.renderSingleFrame(0);
   }
 
@@ -571,6 +585,7 @@ export class GameApp {
     this.world.weather = weather;
     syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(this.world.calendar.season, weather);
+    this.refreshZoneCritters(true);
     this.renderSingleFrame(0);
   }
 
@@ -639,6 +654,7 @@ export class GameApp {
     this.sceneManager.juiceFX.clear();
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
     this.sceneManager.syncZoneState(this.world);
+    this.refreshZoneCritters(true);
     this.syncAudioEnvironment();
     this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
     this.renderSingleFrame(0);
@@ -1915,6 +1931,7 @@ export class GameApp {
     this.sceneManager.juiceFX.clear();
     this.sceneManager.syncSeasonAndWeather(this.world.calendar.season, this.world.weather);
     this.sceneManager.syncZoneState(this.world);
+    this.refreshZoneCritters(true);
     this.syncAudioEnvironment();
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
     if (!options.skipCameraSnap) {
@@ -2899,6 +2916,7 @@ export class GameApp {
 
     this.resetLateNightWarnState();
     this.sceneManager.syncPlaceablesAndCoop(this.world);
+    this.refreshZoneCritters(true);
     this.applySimResult(res);
     gameStore.getState().triggerRestFadePulse();
     this.renderSingleFrame(0);
@@ -3396,6 +3414,7 @@ export class GameApp {
   private handlePrimaryAction(
     source: 'pointer' | 'keyboard' = 'keyboard',
     isRepeat = false,
+    shiftHeld = false,
   ): void {
     if (this.isGameplayPaused() || this.restingBench !== null) return;
     if (!isRepeat) {
@@ -3531,6 +3550,34 @@ export class GameApp {
 
     if (itemDef.category === 'tool') {
       const toolKind = itemDef.toolKind;
+      if (toolKind === 'bug_net') {
+        if (isRepeat) {
+          return;
+        }
+        const { isStrolling } = this.inputController.getMovementVelocity();
+        this.facePlayerTowardTile(target.x, target.y);
+        const catchRes = attemptCatchCritter(
+          this.world,
+          this.zoneCritters,
+          target.x + 0.5,
+          target.y + 0.5,
+          isStrolling || shiftHeld,
+        );
+        this.applySimResult(catchRes);
+        const caughtEv = catchRes.events.find((ev) => ev.type === 'CRITTER_CAUGHT');
+        if (caughtEv && caughtEv.type === 'CRITTER_CAUGHT') {
+          const def = getCritterDef(caughtEv.critterId);
+          if (def) {
+            const locale = gameStore.getState().locale;
+            this.showToast(
+              caughtEv.quality === 1 ? 'toasts.critterCaughtStar' : 'toasts.critterCaught',
+              { item: translateKey(locale, def.nameKey) },
+            );
+          }
+        }
+        return;
+      }
+
       let effectiveTarget = target;
       let effectiveTile = getTile(zone, effectiveTarget.x, effectiveTarget.y);
       let isWellTile = zone.props.some(
@@ -3946,6 +3993,7 @@ export class GameApp {
         this.world.player.facing = targetFacing;
         this.sceneManager.characterRig.snapFacingYaw(facingToYawRad(this.world.player.facing));
         this.sceneManager.handleSimEvents(res.events, this.world);
+        this.refreshZoneCritters(true);
         this.syncAudioEnvironment();
         this.syncStore(null);
         this.syncQATelemetry(true);
@@ -4914,6 +4962,7 @@ export class GameApp {
 
     this.sceneManager.startZoneTransition(() => {
       this.sceneManager.syncZoneState(this.world);
+      this.refreshZoneCritters(true);
       this.sceneManager.snapCameraToPlayer(this.world, this.playerX, this.playerZ);
     }, 0.32);
 
@@ -5085,6 +5134,22 @@ export class GameApp {
 
     this.stepPrimaryHoldRepeat(dt);
 
+    this.refreshZoneCritters(false);
+    if (!gameplayPaused && this.restingBench === null) {
+      const playerSpeed = Math.hypot(actualVx, actualVz);
+      const critterEvents = stepCritters(
+        this.zoneCritters,
+        this.playerX,
+        this.playerZ,
+        playerSpeed,
+        isStrolling,
+        dt,
+      );
+      if (critterEvents.length > 0) {
+        this.sceneManager.handleSimEvents(critterEvents, this.world);
+      }
+    }
+
     const aoePreviewTiles = this.computeActiveAoePreviewTiles();
     this.syncAudioEnvironment();
     const renderPlayerX = this.restingBench ? this.restingBench.seatX : this.playerX;
@@ -5104,6 +5169,7 @@ export class GameApp {
       aoePreviewTiles,
       this.paused,
       sitting,
+      this.zoneCritters,
     );
     this.syncStore(renderHovered);
     this.syncQATelemetry(false);
@@ -5190,6 +5256,32 @@ export class GameApp {
     );
   }
 
+  private refreshZoneCritters(force = false): void {
+    const zone = getActiveZone(this.world);
+    const windowId = getCritterTimeWindow(this.world.calendar.minuteOfDay);
+    const signature = `${zone.id}:${this.world.calendar.season}:${this.world.calendar.totalDay}:${this.world.weather}:${windowId}`;
+    const eligibleCount = getEligibleCritters({
+      season: this.world.calendar.season,
+      minuteOfDay: this.world.calendar.minuteOfDay,
+      weather: this.world.weather,
+      zone: zone.id,
+    }).length;
+
+    const shouldWakeInWindow =
+      signature === this.lastCritterSpawnSignature &&
+      !this.crittersWindowSpawned &&
+      this.zoneCritters.length === 0 &&
+      eligibleCount > 0;
+
+    if (!force && signature === this.lastCritterSpawnSignature && !shouldWakeInWindow) {
+      return;
+    }
+
+    this.lastCritterSpawnSignature = signature;
+    this.zoneCritters = spawnCrittersForZone(this.world, zone.id);
+    this.crittersWindowSpawned = this.zoneCritters.length > 0;
+  }
+
   private renderSingleFrame(dt: number): void {
     const zone = getActiveZone(this.world);
     const rawHovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
@@ -5211,6 +5303,7 @@ export class GameApp {
       undefined,
       this.paused,
       sitting,
+      this.zoneCritters,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(true);

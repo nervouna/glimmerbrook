@@ -188,6 +188,7 @@ export interface Dictionary {
     pickaxe: string;
     sickle: string;
     fishing_rod: string;
+    bug_net: string;
   };
   resources: {
     wood: string;
@@ -236,6 +237,26 @@ export interface Dictionary {
     moonlit_catfish: string;
     raindrop_koi: string;
     glimmer_sturgeon: string;
+  };
+  critters: {
+    blossom_swallowtail: string;
+    river_damselfly: string;
+    meadow_ladybug: string;
+    sunburst_cicada: string;
+    amber_beetle: string;
+    raindrop_snail: string;
+    dusk_firefly: string;
+    moonlit_moth: string;
+  };
+  critterDesc: {
+    blossom_swallowtail: string;
+    river_damselfly: string;
+    meadow_ladybug: string;
+    sunburst_cicada: string;
+    amber_beetle: string;
+    raindrop_snail: string;
+    dusk_firefly: string;
+    moonlit_moth: string;
   };
   animalItems: {
     egg: string;
@@ -319,6 +340,7 @@ export interface Dictionary {
     winter_brazier: string;
     rich_compost: string;
     lantern: string;
+    firefly_jar: string;
     fence: string;
     path_stone: string;
     path_wood: string;
@@ -339,6 +361,7 @@ export interface Dictionary {
     winter_brazier: string;
     rich_compost: string;
     lantern: string;
+    firefly_jar: string;
     fence: string;
     path_stone: string;
     path_wood: string;
@@ -756,6 +779,8 @@ export interface Dictionary {
     yearTwoWelcome: string;
     tooLateToRest: string;
     restedOnBench: string;
+    critterCaught: string;
+    critterCaughtStar: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1056,9 +1081,11 @@ export interface Dictionary {
     categories: {
       crops: string;
       fish: string;
+      critters: string;
       forage_minerals: string;
       artisan_farm: string;
     };
+    critterStealthTip: string;
     undiscoveredTitle: string;
     discoveryHintLabel: string;
     sourceLabel: string;
@@ -1079,6 +1106,7 @@ export interface Dictionary {
       cropFarm: string;
       cropSickle: string;
       fishGeneric: string;
+      critterGeneric: string;
       forageSpring: string;
       forageSummer: string;
       forageAutumn: string;
@@ -1297,10 +1325,10 @@ export const zh: Dictionary = {
     dayLabel: '第 {day} 天',
     stamina: '体力',
     gold: '金币',
-    controlsHint: 'WASD 移动  Q/E 旋转视角  Shift 漫步',
+    controlsHint: 'WASD 移动  Q/E 旋转视角  Shift 慢步 / 潜行捕虫',
     move: '移动',
     rotate: '旋转',
-    stroll: '漫步',
+    stroll: '慢步 / 潜行捕虫',
     paused: '已暂停',
     langToggle: '中文 / EN',
     waterCan: '水量',
@@ -1455,6 +1483,7 @@ export const zh: Dictionary = {
     pickaxe: '十字镐',
     sickle: '镰刀',
     fishing_rod: '钓竿',
+    bug_net: '捕虫网',
   },
   resources: {
     wood: '木材',
@@ -1503,6 +1532,26 @@ export const zh: Dictionary = {
     moonlit_catfish: '入夜 19:00 后方才觅食的重尾大鲶，爱往深水沉潜。',
     raindrop_koi: '唯独雨天跃出水面的优雅锦鲤，是索拉最珍爱的礼物。',
     glimmer_sturgeon: '栖息于幽林飞瀑深潭与冬日寒水中的稀世微光巨鲟。',
+  },
+  critters: {
+    blossom_swallowtail: '春樱凤蝶',
+    river_damselfly: '溪畔豆娘',
+    meadow_ladybug: '草甸七星瓢虫',
+    sunburst_cicada: '暖阳鸣蝉',
+    amber_beetle: '琥珀兜虫',
+    raindrop_snail: '雨露蜗牛',
+    dusk_firefly: '暮光萤火虫',
+    moonlit_moth: '月影天蛾',
+  },
+  critterDesc: {
+    blossom_swallowtail: '春日晴朗微风中翩跹的花瓣色凤蝶，生性害羞易受惊，轻按 Shift 潜行最容易靠近。',
+    river_damselfly: '春夏暖阳微风里悬停河湾草梢的碧绿豆娘，机警敏捷。',
+    meadow_ladybug: '春秋两季漫步农庄与广场草丛的温顺小瓢虫，晴雨皆可见。',
+    sunburst_cicada: '盛夏正午在阳光灌木与岩隙间停栖鸣唱的金蝉，一闻脚步声便振翅高飞。',
+    amber_beetle: '夏秋午后至夜晚在采石场与农庄缓爬的金色硬壳兜虫，行动沉稳但警觉。',
+    raindrop_snail: '春夏秋细雨时分才舒展身姿的冰蓝纹小蜗牛，性情极为温顺。',
+    dusk_firefly: '春夏秋 18:30 暮色降临后在原野间提灯飞舞的萤火虫，入夜更添诗意微光，索拉的最爱！',
+    moonlit_moth: '四季夜晚 19:30 后振翅而出的银白月光飞蛾，周身泛着清冽月华。',
   },
   animalItems: {
     egg: '农庄鲜鸡蛋',
@@ -1586,6 +1635,7 @@ export const zh: Dictionary = {
     winter_brazier: '暖冬微光火盆',
     rich_compost: '丰饶微光堆肥',
     lantern: '暖光木灯柱',
+    firefly_jar: '萤火玻璃灯罐',
     fence: '雪松木篱笆',
     path_stone: '鹅卵石小径',
     path_wood: '木质栈道',
@@ -1606,6 +1656,7 @@ export const zh: Dictionary = {
     winter_brazier: '令周围 5×5 范围四季如春不结霜，寒冬与换季时均可正常播种且不枯萎',
     rich_compost: '撒在耕地上（每次制作 4 份），使该格收获星级作物的概率提升 20%',
     lantern: '入夜后发出暖融融的光亮照亮农庄',
+    firefly_jar: '无需煤炭！装入暮光萤火虫的木塞玻璃罐，入夜泛出柔暖微光',
     fence: '自动连接成整洁的雪松木围栏',
     path_stone: '自动拼接石板路，行走移速提升 12%',
     path_wood: '自动拼接木栈道，行走移速提升 12%',
@@ -2035,6 +2086,8 @@ export const zh: Dictionary = {
     yearTwoWelcome: '新岁春晓到来！日志已开启「溪谷精通」殿堂，点亮六大精通支柱赢取永久体力与全谷物价祝福！',
     tooLateToRest: '夜色已深（23:30 后），请尽早回农舍木床就寝',
     restedOnBench: '在长椅上舒心小憩片刻，山风拂面，神清气爽',
+    critterCaught: '挥网捕到了 {item}！',
+    critterCaughtStar: '潜行巧手！捕到了星级 {item} ★',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2391,12 +2444,12 @@ export const zh: Dictionary = {
     body1:
       '欢迎来到微光溪谷！推开农舍木门，春风正拂过沉睡已久的田垄与池塘。听说你要接手这座老农庄，镇上大伙儿都由衷高兴。',
     body2:
-      '我替你在行囊里准备了 10 粒精选白萝卜种子与全套基础农具（锄头、洒水壶、斧头、十字镐、镰刀与钓竿）。不必着急，先在院前开垦一小片暖阳田地，种下第一批白萝卜，再去溪畔广场认认门吧。',
+      '我替你在行囊里准备了 10 粒精选白萝卜种子与全套基础农具（锄头、洒水壶、斧头、十字镐、镰刀、钓竿与捕虫网）。不必着急，先在院前开垦一小片暖阳田地，种下第一批白萝卜，闲暇时也可按住 Shift 放轻脚步捕捉花间小虫。',
     signature: '奥伦爷爷 敬上',
     signatureRole: '退休风车匠 · 溪谷史学家',
     starterPackLabel: '行囊初始赠礼',
     starterSeedsItem: '白萝卜种子 ×10',
-    starterToolsItem: '全套基础农具 ×6',
+    starterToolsItem: '全套基础农具 ×7',
     ctaBegin: '踏入微光溪谷',
     ctaClose: '收好来信',
     keyboardHint: '按 Space / Enter / Esc 继续',
@@ -2407,9 +2460,11 @@ export const zh: Dictionary = {
     categories: {
       crops: '作物',
       fish: '鱼类',
+      critters: '昆虫',
       forage_minerals: '采集与矿物',
       artisan_farm: '匠作与农产',
     },
+    critterStealthTip: '捕虫零体力消耗：奔跑靠近容易惊飞胆小昆虫，按住 Shift 慢步潜行靠近并挥网不仅稳稳捕捉，还能额外提升 +25% 星级品质几率！',
     undiscoveredTitle: '尚未发现',
     discoveryHintLabel: '寻觅线索',
     sourceLabel: '来源说明',
@@ -2430,6 +2485,7 @@ export const zh: Dictionary = {
       cropFarm: '在米娜杂货铺购入当季种子，耕地播种并每日浇水收获。',
       cropSickle: '夏秋两季种植金麦，成熟后使用镰刀收割，也可送往风车研磨。',
       fishGeneric: '前往农庄池塘、微风河岸或幽林采石场水域抛竿垂钓。',
+      critterGeneric: '装备捕虫网，按住 Shift 慢步靠近草丛或林间小虫后挥网捕捉（零体力消耗）。',
       forageSpring: '春季漫步农庄边缘、微风河岸或幽林小径时可拾取。',
       forageSummer: '夏季漫步农庄林缘、微风河岸或幽林小径时可拾取。',
       forageAutumn: '秋季漫步微光农庄、微风河岸或幽林小径时可拾取。',

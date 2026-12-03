@@ -408,6 +408,7 @@ export interface WorldState {
   claimedMasteryPillars: MasteryPillarId[];
   totalCropsHarvested: number;
   totalFishCaught: number;
+  totalCrittersCaught: number;
   totalGoldEarned: number;
   pendingUpgrade?: PendingToolUpgrade;
 }

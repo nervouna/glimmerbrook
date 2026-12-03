@@ -101,6 +101,14 @@ function buildToolPropGeometry(toolId: string, tier: ToolTier): THREE.BufferGeom
   } else if (toolId === 'tool_sickle') {
     appendColoredBox(data, 0.06, 0.0, handleLen * 0.9, 0.16, 0.05, 0.07, metal);
     appendColoredBox(data, 0.14, 0.0, handleLen * 0.78, 0.06, 0.05, 0.18, darkMetal);
+  } else if (toolId === 'tool_bug_net') {
+    appendColoredBox(data, 0, 0.01, handleLen * 0.88, 0.075, 0.075, 0.06, PALETTE.sunflowerGold);
+    appendColoredBox(data, -0.14, 0.01, handleLen * 1.14, 0.04, 0.04, 0.26, PALETTE.warmBark);
+    appendColoredBox(data, 0.14, 0.01, handleLen * 1.14, 0.04, 0.04, 0.26, PALETTE.warmBark);
+    appendColoredBox(data, 0, 0.01, handleLen * 0.92, 0.3, 0.04, 0.04, PALETTE.warmCedar);
+    appendColoredBox(data, 0, 0.01, handleLen * 1.36, 0.3, 0.04, 0.04, PALETTE.warmCedar);
+    appendColoredBox(data, 0, -0.07, handleLen * 1.14, 0.24, 0.13, 0.22, PALETTE.creamPlaster);
+    appendColoredBox(data, 0, -0.15, handleLen * 1.14, 0.16, 0.07, 0.14, PALETTE.snowShadow);
   } else {
     const tipColor = tier >= 1 ? PALETTE.sunflowerGold : PALETTE.sand;
     appendColoredBox(data, 0, 0.01, handleLen * 0.94, 0.04, 0.04, 0.24, tipColor);
@@ -478,6 +486,11 @@ export class CharacterRig {
         this.rightArmPivot.rotation.set(-0.85, sweep * 0.85, -0.45);
         this.handAnchor.rotation.set(0, -sweep * 0.35, 0);
         swingPitch = Math.sin(t * Math.PI) * 0.14;
+      } else if (this.swingToolId === 'tool_bug_net') {
+        const sweep = Math.sin(t * Math.PI * 1.15 - 0.35);
+        this.rightArmPivot.rotation.set(-0.92, sweep * 0.95, -0.35);
+        this.handAnchor.rotation.set(0.15, -sweep * 0.25, 0);
+        swingPitch = Math.sin(t * Math.PI) * 0.16;
       } else {
         const windUp = t < 0.32 ? -2.05 * (t / 0.32) : THREE.MathUtils.lerp(-2.05, 0.38, (t - 0.32) / 0.68);
         this.rightArmPivot.rotation.set(windUp, 0, 0);

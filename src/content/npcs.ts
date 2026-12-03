@@ -49,6 +49,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'sunburst_melon',
       'sweet_yam',
       'winter_holly',
+      'blossom_swallowtail',
+      'meadow_ladybug',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 480, zone: 'square', x: 5, y: 13, facing: 'south', activity: 'morning' },
@@ -108,7 +110,7 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       happy: './assets/portraits/sora_happy.png',
       surprised: './assets/portraits/sora_surprised.png',
     },
-    lovedGifts: ['raindrop_koi', 'blueberry', 'tulip'],
+    lovedGifts: ['raindrop_koi', 'blueberry', 'tulip', 'dusk_firefly'],
     likedGifts: [
       'rainbow_trout',
       'moonlit_catfish',
@@ -119,6 +121,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'wild_daffodil',
       'winter_holly',
       'frost_truffle',
+      'moonlit_moth',
+      'river_damselfly',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 570, zone: 'square', x: 6, y: 23, facing: 'south', activity: 'morning' },
@@ -155,6 +159,8 @@ export const NPCS: Record<NpcId, NpcDefinition> = {
       'rainbow_trout',
       'sunburst_melon',
       'turnip',
+      'amber_beetle',
+      'raindrop_snail',
     ],
     sunnySchedule: [
       { startMinute: 360, endMinute: 450, zone: 'square', x: 24, y: 23, facing: 'south', activity: 'morning' },

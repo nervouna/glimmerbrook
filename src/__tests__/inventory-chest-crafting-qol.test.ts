@@ -172,6 +172,7 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
         'crop',
         'forage',
         'fish',
+        'critter',
         'animal',
         'artisan',
         'consumable',
@@ -181,6 +182,7 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
 
       const inv: Array<ItemStack | null> = Array.from({ length: INVENTORY_SIZE }, () => null);
       inv[0] = { itemId: 'wood', count: 60, quality: 0 };
+      inv[2] = { itemId: 'tool_bug_net', count: 1, quality: 0 };
       inv[3] = { itemId: 'chest', count: 2, quality: 0 };
       inv[5] = { itemId: 'tool_fishing_rod', count: 1, quality: 0 };
       inv[8] = { itemId: 'turnip', count: 3, quality: 0 };
@@ -194,6 +196,7 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
       inv[22] = { itemId: 'seed_turnip', count: 10, quality: 0 };
       inv[25] = { itemId: 'wood', count: 15, quality: 0 };
       inv[30] = { itemId: 'egg', count: 2, quality: 0 };
+      inv[31] = { itemId: 'blossom_swallowtail', count: 2, quality: 0 };
       inv[33] = { itemId: 'artisan_jam', count: 1, quality: 1 };
       inv[34] = { itemId: 'honey_bun', count: 2, quality: 0 };
       inv[35] = { itemId: 'brook_minnow', count: 3, quality: 0 };
@@ -203,26 +206,28 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
       expect(sortInventoryByCategory(inv)).toBe(true);
       expect(summarizeTotals(inv)).toEqual(beforeTotals);
 
-      expect(inv.slice(0, 6).map((s) => s?.itemId)).toEqual([
+      expect(inv.slice(0, 7).map((s) => s?.itemId)).toEqual([
         'tool_hoe',
         'tool_watering_can',
         'tool_axe',
         'tool_pickaxe',
         'tool_sickle',
         'tool_fishing_rod',
+        'tool_bug_net',
       ]);
 
-      expect(inv[6]).toEqual({ itemId: 'seed_turnip', count: 10, quality: 0 });
-      expect(inv[7]).toEqual({ itemId: 'turnip', count: 4, quality: 1 });
-      expect(inv[8]).toEqual({ itemId: 'turnip', count: 3, quality: 0 });
-      expect(inv[9]).toEqual({ itemId: 'brook_minnow', count: 3, quality: 0 });
-      expect(inv[10]).toEqual({ itemId: 'egg', count: 2, quality: 0 });
-      expect(inv[11]).toEqual({ itemId: 'artisan_jam', count: 1, quality: 1 });
-      expect(inv[12]).toEqual({ itemId: 'honey_bun', count: 2, quality: 0 });
-      expect(inv[13]).toEqual({ itemId: 'wood', count: 99, quality: 0 });
-      expect(inv[14]).toEqual({ itemId: 'wood', count: 36, quality: 0 });
-      expect(inv[15]).toEqual({ itemId: 'chest', count: 2, quality: 0 });
-      for (let i = 16; i < INVENTORY_SIZE; i += 1) {
+      expect(inv[7]).toEqual({ itemId: 'seed_turnip', count: 10, quality: 0 });
+      expect(inv[8]).toEqual({ itemId: 'turnip', count: 4, quality: 1 });
+      expect(inv[9]).toEqual({ itemId: 'turnip', count: 3, quality: 0 });
+      expect(inv[10]).toEqual({ itemId: 'brook_minnow', count: 3, quality: 0 });
+      expect(inv[11]).toEqual({ itemId: 'blossom_swallowtail', count: 2, quality: 0 });
+      expect(inv[12]).toEqual({ itemId: 'egg', count: 2, quality: 0 });
+      expect(inv[13]).toEqual({ itemId: 'artisan_jam', count: 1, quality: 1 });
+      expect(inv[14]).toEqual({ itemId: 'honey_bun', count: 2, quality: 0 });
+      expect(inv[15]).toEqual({ itemId: 'wood', count: 99, quality: 0 });
+      expect(inv[16]).toEqual({ itemId: 'wood', count: 36, quality: 0 });
+      expect(inv[17]).toEqual({ itemId: 'chest', count: 2, quality: 0 });
+      for (let i = 18; i < INVENTORY_SIZE; i += 1) {
         expect(inv[i]).toBeNull();
       }
 
@@ -251,10 +256,10 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
         { itemId: 'turnip', count: 2, quality: 1 },
       ]);
       world.player.inventory = createStarterInventory();
-      world.player.inventory[7] = { itemId: 'wood', count: 15, quality: 0 };
-      world.player.inventory[8] = { itemId: 'turnip', count: 3, quality: 0 };
-      world.player.inventory[9] = { itemId: 'turnip', count: 4, quality: 1 };
-      world.player.inventory[10] = { itemId: 'stone', count: 20, quality: 0 };
+      world.player.inventory[8] = { itemId: 'wood', count: 15, quality: 0 };
+      world.player.inventory[9] = { itemId: 'turnip', count: 3, quality: 0 };
+      world.player.inventory[10] = { itemId: 'turnip', count: 4, quality: 1 };
+      world.player.inventory[11] = { itemId: 'stone', count: 20, quality: 0 };
 
       expect(countQuickStackableItems(world.player.inventory, chestInventory)).toBe(22);
 
@@ -266,11 +271,12 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
       expect(res.toastKey).toBeUndefined();
 
       expect(world.player.inventory[0]?.itemId).toBe('tool_hoe');
-      expect(world.player.inventory[6]?.itemId).toBe('seed_turnip');
-      expect(world.player.inventory[7]).toBeNull();
+      expect(world.player.inventory[6]?.itemId).toBe('tool_bug_net');
+      expect(world.player.inventory[7]?.itemId).toBe('seed_turnip');
       expect(world.player.inventory[8]).toBeNull();
       expect(world.player.inventory[9]).toBeNull();
-      expect(world.player.inventory[10]).toEqual({ itemId: 'stone', count: 20, quality: 0 });
+      expect(world.player.inventory[10]).toBeNull();
+      expect(world.player.inventory[11]).toEqual({ itemId: 'stone', count: 20, quality: 0 });
 
       expect(chestInventory).toEqual([
         { itemId: 'wood', count: 25, quality: 0 },
@@ -510,9 +516,9 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
           chestPlaceableId: 'chest',
           chestInventory: [{ itemId: 'wood', count: 5, quality: 0 }],
           inventory: [
-            ...createStarterInventory().slice(0, 7),
+            ...createStarterInventory().slice(0, 8),
             { itemId: 'wood', count: 12, quality: 0 },
-            ...Array.from({ length: INVENTORY_SIZE - 8 }, () => null),
+            ...Array.from({ length: INVENTORY_SIZE - 9 }, () => null),
           ],
         });
         const woodenChestHtml = renderToStaticMarkup(createElement(ConnectedChestModal));

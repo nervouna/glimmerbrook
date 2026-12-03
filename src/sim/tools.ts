@@ -85,6 +85,7 @@ function getTierForToolKind(player: PlayerState, toolKind: ToolKind): ToolTier {
     case 'fishing_rod':
       return player.toolTiers.fishingRod;
     case 'sickle':
+    case 'bug_net':
       return 0;
   }
 }
@@ -470,6 +471,16 @@ export function useToolOnFootprint(
     }
 
     return { changed: false, events: [] };
+  }
+
+  if (toolKind === 'bug_net') {
+    if (zone.id === 'farmhouse') {
+      return { changed: false, events: [], toastKey: 'toasts.cannotUseIndoors' };
+    }
+    return {
+      changed: false,
+      events: [{ type: 'TOOL_SWUNG', toolId: itemDef.id, zone: zone.id, x: targetX, y: targetY, tier: 0 }],
+    };
   }
 
   return { changed: false, events: [] };

@@ -294,8 +294,9 @@ describe('holdRepeat eligibility & intervals', () => {
     expect(getPrimaryHoldRepeatInterval(ITEMS.rich_compost, tiers())).toBe(0.24);
   });
 
-  it('returns null for fishing rod, edible items, placeables, and non-repeatable items', () => {
+  it('returns null for fishing rod, bug net, edible items, placeables, and non-repeatable items', () => {
     expect(getPrimaryHoldRepeatInterval(ITEMS.tool_fishing_rod, tiers())).toBeNull();
+    expect(getPrimaryHoldRepeatInterval(ITEMS.tool_bug_net, tiers())).toBeNull();
     expect(getPrimaryHoldRepeatInterval(ITEMS.turnip, tiers())).toBeNull();
     expect(getPrimaryHoldRepeatInterval(ITEMS.turnip_broth, tiers())).toBeNull();
     expect(getPrimaryHoldRepeatInterval(ITEMS.chest, tiers())).toBeNull();

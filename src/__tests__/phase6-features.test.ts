@@ -228,19 +228,21 @@ describe('Phase 6: Persistence JSON export/import backup', () => {
   });
 });
 
-describe('Phase 6: 4-Category Almanac completeness, CameraRig swoop, and QA presets', () => {
-  it('partitions all 51 collectible items cleanly across 4 categories with zero duplicates and valid i18n hints', () => {
+describe('Phase 6: 5-Category Almanac completeness, CameraRig swoop, and QA presets', () => {
+  it('partitions all 86 collectible items cleanly across 5 categories with zero duplicates and valid i18n hints', () => {
     expect(ALMANAC_CATEGORY_IDS).toEqual([
       'crops',
       'fish',
+      'critters',
       'forage_minerals',
       'artisan_farm',
     ]);
     expect(ALMANAC_BY_CATEGORY.crops).toHaveLength(14);
     expect(ALMANAC_BY_CATEGORY.fish).toHaveLength(8);
+    expect(ALMANAC_BY_CATEGORY.critters).toHaveLength(8);
     expect(ALMANAC_BY_CATEGORY.forage_minerals).toHaveLength(25);
     expect(ALMANAC_BY_CATEGORY.artisan_farm).toHaveLength(31);
-    expect(ALMANAC_ENTRIES).toHaveLength(78);
+    expect(ALMANAC_ENTRIES).toHaveLength(86);
 
     const uniqueIds = new Set(ALMANAC_ENTRIES.map((e) => e.id));
     expect(uniqueIds.size).toBe(ALMANAC_ENTRIES.length);
@@ -273,15 +275,16 @@ describe('Phase 6: 4-Category Almanac completeness, CameraRig swoop, and QA pres
     }
 
     const summary = computeAlmanacProgress(
-      ['turnip', 'rainbow_trout', 'wood', 'egg', 'tool_hoe'],
+      ['turnip', 'rainbow_trout', 'dusk_firefly', 'wood', 'egg', 'tool_hoe'],
       ['turnip', 'egg'],
     );
-    expect(summary.total).toBe(78);
-    expect(summary.discovered).toBe(4);
+    expect(summary.total).toBe(86);
+    expect(summary.discovered).toBe(5);
     expect(summary.starCount).toBe(2);
-    expect(summary.percent).toBe(Math.round((4 / 78) * 100));
+    expect(summary.percent).toBe(Math.round((5 / 86) * 100));
     expect(summary.byCategory.crops.discovered).toBe(1);
     expect(summary.byCategory.fish.discovered).toBe(1);
+    expect(summary.byCategory.critters.discovered).toBe(1);
     expect(summary.byCategory.forage_minerals.discovered).toBe(1);
     expect(summary.byCategory.artisan_farm.discovered).toBe(1);
   });

@@ -1,4 +1,5 @@
 import type { Season, Weather, ZoneId } from '../sim/state';
+import { getCritterDef } from './critters';
 import { getCropDef } from './crops';
 import { getFishDef } from './fish';
 import { ITEM_LIST, type ItemDefinition } from './items';
@@ -6,6 +7,7 @@ import { ITEM_LIST, type ItemDefinition } from './items';
 export const ALMANAC_CATEGORY_IDS = [
   'crops',
   'fish',
+  'critters',
   'forage_minerals',
   'artisan_farm',
 ] as const;
@@ -154,6 +156,8 @@ export function getAlmanacCategoryForItem(item: ItemDefinition): AlmanacCategory
       return 'crops';
     case 'fish':
       return 'fish';
+    case 'critter':
+      return 'critters';
     case 'forage':
     case 'resource':
       return 'forage_minerals';
@@ -202,6 +206,26 @@ function buildAlmanacEntry(item: ItemDefinition, category: AlmanacCategoryId): A
     };
   }
 
+  if (category === 'critters') {
+    const critter = getCritterDef(item.id);
+    return {
+      id: item.id,
+      item,
+      category,
+      ...(critter
+        ? {
+            seasons: critter.seasons,
+            ...(critter.weathers ? { weathers: critter.weathers } : {}),
+            zones: critter.zones,
+            minMinute: critter.minMinute,
+            maxMinute: critter.maxMinute,
+          }
+        : {}),
+      sourceKey: critter?.descKey ?? 'almanac.sources.critterGeneric',
+      canHaveStar: true,
+    };
+  }
+
   if (category === 'forage_minerals') {
     const isForage = item.category === 'forage';
     const seasons = isForage ? FORAGE_SEASONS[item.id] : undefined;
@@ -234,6 +258,7 @@ export const ALMANAC_ENTRIES: readonly AlmanacEntry[] = ITEM_LIST.flatMap((item)
 export const ALMANAC_BY_CATEGORY: Record<AlmanacCategoryId, readonly AlmanacEntry[]> = {
   crops: ALMANAC_ENTRIES.filter((entry) => entry.category === 'crops'),
   fish: ALMANAC_ENTRIES.filter((entry) => entry.category === 'fish'),
+  critters: ALMANAC_ENTRIES.filter((entry) => entry.category === 'critters'),
   forage_minerals: ALMANAC_ENTRIES.filter((entry) => entry.category === 'forage_minerals'),
   artisan_farm: ALMANAC_ENTRIES.filter((entry) => entry.category === 'artisan_farm'),
 };

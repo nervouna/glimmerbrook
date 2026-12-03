@@ -110,7 +110,7 @@ describe('villager definitions, sunny & rainy schedules, talk & explicit gifting
     expect(NPC_LIST).toHaveLength(4);
     expect(NPCS.mina.lovedGifts).toEqual(['tulip', 'strawberry_jam', 'snowdrop_herb']);
     expect(NPCS.bram.lovedGifts).toEqual(['copper_bar', 'golden_pumpkin', 'artisan_pickles']);
-    expect(NPCS.sora.lovedGifts).toEqual(['raindrop_koi', 'blueberry', 'tulip']);
+    expect(NPCS.sora.lovedGifts).toEqual(['raindrop_koi', 'blueberry', 'tulip', 'dusk_firefly']);
     expect(NPCS.oren.lovedGifts).toEqual(['artisan_flour', 'golden_egg', 'starlight_jam']);
 
     const world = createInitialWorldState(1024);

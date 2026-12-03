@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CROP_LIST, STAR_PRICE_MULTIPLIER } from '../content/crops';
+import { CRITTER_LIST } from '../content/critters';
 import { COOKING_RECIPES } from '../content/cooking';
 import { FISH_LIST } from '../content/fish';
 import { ITEMS, getItemDef, getItemSellPrice } from '../content/items';
@@ -70,6 +71,9 @@ function buildObtainableItemSet(): Set<string> {
   }
   for (const fish of FISH_LIST) {
     obtained.add(fish.id);
+  }
+  for (const critter of CRITTER_LIST) {
+    obtained.add(critter.id);
   }
   for (const pair of Object.values(SEASONAL_FORAGEABLES)) {
     obtained.add(pair[0]);
@@ -144,8 +148,8 @@ function buildObtainableItemSet(): Set<string> {
 }
 
 describe('economy, recipe, and obtainability integrity', () => {
-  it('ensures all 18 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
-    expect(CRAFTING_RECIPES).toHaveLength(18);
+  it('ensures all 19 craftables, villager loved gifts, Smithy upgrades, and Restoration materials are obtainable', () => {
+    expect(CRAFTING_RECIPES).toHaveLength(19);
     const obtainable = buildObtainableItemSet();
 
     for (const npc of NPC_LIST) {
@@ -273,18 +277,19 @@ describe('economy, recipe, and obtainability integrity', () => {
 });
 
 describe('crafting, machines, sprinklers, chests, and pickaxe pickup', () => {
-  it('crafts all 18 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
+  it('crafts all 19 recipes, places them, runs machines across monotonic totalMinutes, and picks up empty placeables', () => {
     const world = createInitialWorldState(1024);
     addItemToInventory(world.player.inventory, 'wood', 99, 0);
-    addItemToInventory(world.player.inventory, 'wood', 99, 0);
-    addItemToInventory(world.player.inventory, 'hardwood', 30, 0);
-    addItemToInventory(world.player.inventory, 'stone', 99, 0);
-    addItemToInventory(world.player.inventory, 'coal', 50, 0);
-    addItemToInventory(world.player.inventory, 'copper_bar', 20, 0);
-    addItemToInventory(world.player.inventory, 'gold_bar', 15, 0);
-    addItemToInventory(world.player.inventory, 'glimmer_bar', 10, 0);
-    addItemToInventory(world.player.inventory, 'quartz_crystal', 5, 0);
-    addItemToInventory(world.player.inventory, 'fiber', 30, 0);
+    addItemToInventory(world.player.inventory, 'wood', 60, 0);
+    addItemToInventory(world.player.inventory, 'hardwood', 25, 0);
+    addItemToInventory(world.player.inventory, 'stone', 76, 0);
+    addItemToInventory(world.player.inventory, 'coal', 20, 0);
+    addItemToInventory(world.player.inventory, 'copper_bar', 7, 0);
+    addItemToInventory(world.player.inventory, 'gold_bar', 5, 0);
+    addItemToInventory(world.player.inventory, 'glimmer_bar', 4, 0);
+    addItemToInventory(world.player.inventory, 'quartz_crystal', 1, 0);
+    addItemToInventory(world.player.inventory, 'fiber', 25, 0);
+    addItemToInventory(world.player.inventory, 'dusk_firefly', 2, 0);
 
     for (const recipe of CRAFTING_RECIPES) {
       const crafted = craftRecipe(world, recipe.id);

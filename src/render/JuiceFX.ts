@@ -146,6 +146,24 @@ function resolveDropColor(itemId: string): string {
       return PALETTE.warmCedar;
     case 'winter_brazier':
       return PALETTE.hearthOrange;
+    case 'firefly_jar':
+      return '#ffd978';
+    case 'blossom_swallowtail':
+      return PALETTE.blossomPink;
+    case 'river_damselfly':
+      return PALETTE.waterShallow;
+    case 'meadow_ladybug':
+      return PALETTE.mapleCrimson;
+    case 'sunburst_cicada':
+      return PALETTE.sunflowerGold;
+    case 'amber_beetle':
+      return PALETTE.warmLantern;
+    case 'raindrop_snail':
+      return PALETTE.iceBlue;
+    case 'dusk_firefly':
+      return PALETTE.fireflyGlow;
+    case 'moonlit_moth':
+      return PALETTE.snowHighlight;
     default:
       return itemId.startsWith('seed_') ? PALETTE.sand : PALETTE.springGrassLight;
   }
@@ -464,6 +482,26 @@ export class JuiceFX {
           3.5,
           0.65,
           1.1,
+        );
+      } else if (ev.type === 'CRITTER_CAUGHT') {
+        const wx = ev.x + 0.5;
+        const wz = ev.y + 0.5;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 0.48,
+          wz,
+          ev.quality === 1 ? 14 : 9,
+          ev.quality === 1
+            ? [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.snowHighlight]
+            : [PALETTE.fireflyGlow, PALETTE.blossomLight, PALETTE.waterShallow],
+          1.8,
+          3.1,
+          3.2,
+          0.55,
+          1.0,
         );
       } else if (ev.type === 'FISH_BOBBER_LANDED') {
         const wx = ev.x;

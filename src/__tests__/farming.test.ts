@@ -133,7 +133,7 @@ describe('14 seasonal crops & item registry', () => {
     }
   });
 
-  it('registers all 6 tools, 9 gathered/smelted resources, and edible stamina restore values', () => {
+  it('registers all 7 tools, 9 gathered/smelted resources, and edible stamina restore values', () => {
     const toolIds = [
       'tool_hoe',
       'tool_watering_can',
@@ -141,6 +141,7 @@ describe('14 seasonal crops & item registry', () => {
       'tool_pickaxe',
       'tool_sickle',
       'tool_fishing_rod',
+      'tool_bug_net',
     ];
     for (const id of toolIds) {
       expect(ITEMS[id]).toBeDefined();
@@ -180,21 +181,22 @@ describe('14 seasonal crops & item registry', () => {
 });
 
 describe('inventory, farmhouse interior, and eating', () => {
-  it('initializes 36-slot starter inventory with 6 tools and 10 turnip seeds', () => {
+  it('initializes 36-slot starter inventory with 7 tools and 10 turnip seeds', () => {
     const starter = createStarterInventory();
     expect(starter).toHaveLength(INVENTORY_SIZE);
     expect(HOTBAR_SIZE).toBe(9);
-    expect(starter.slice(0, 7).map((s) => s?.itemId)).toEqual([
+    expect(starter.slice(0, 8).map((s) => s?.itemId)).toEqual([
       'tool_hoe',
       'tool_watering_can',
       'tool_axe',
       'tool_pickaxe',
       'tool_sickle',
       'tool_fishing_rod',
+      'tool_bug_net',
       'seed_turnip',
     ]);
-    expect(starter[6]?.count).toBe(10);
-    expect(starter.slice(7).every((s) => s === null)).toBe(true);
+    expect(starter[7]?.count).toBe(10);
+    expect(starter.slice(8).every((s) => s === null)).toBe(true);
   });
 
   it('provides enterable 12x10 farmhouse interior with walkable bed wake spot and exit portal', () => {
@@ -372,8 +374,8 @@ describe('tools, reach, AOE footprints, resource gathering & pass-out', () => {
     expect(world.activeZone).toBe('farmhouse');
     expect(world.player.x).toBe(5);
     expect(world.player.y).toBe(4);
-    expect(world.player.inventory[6]?.itemId).toBe('seed_turnip');
-    expect(world.player.inventory[6]?.count).toBe(10);
+    expect(world.player.inventory[7]?.itemId).toBe('seed_turnip');
+    expect(world.player.inventory[7]?.count).toBe(10);
 
     const midnightWorld = createInitialWorldState(1024);
     const midnightRes = triggerPassOutIfNeeded(midnightWorld, 'midnight');
