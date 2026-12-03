@@ -21,11 +21,14 @@ import {
   type BulletinRequest,
   type ChickenState,
   type CurioDisplayState,
+  type DailySketchState,
+  type DuskCompanionshipState,
   type ItemStack,
   type MasteryPillarId,
   type NpcExpression,
   type NpcId,
   type PendingToolUpgrade,
+  type PhotoAlbumEntry,
   type Season,
   type ShippingSummary,
   type ShrineOfferingsState,
@@ -37,6 +40,7 @@ import {
   type WorldState,
   type ZoneId,
   createInitialCurioDisplayState,
+  createInitialDuskCompanionshipState,
   createInitialShrineOfferingsState,
   createInitialWindmillState,
 } from '../sim/state';
@@ -77,11 +81,13 @@ export interface DialogueSnapshot {
   npcId: NpcId;
   expression: NpcExpression;
   textKey: string;
+  textParamKeys?: Record<string, string>;
   friendshipPoints: number;
   giftedToday: boolean;
   giftGainPoints: number | null;
   completableQuest: BulletinRequest | null;
   availableHeartEventId?: string | null;
+  duskRitualAvailable?: boolean;
   instantReveal?: boolean;
 }
 
@@ -119,6 +125,7 @@ export type JournalTabKind =
   | 'inventory'
   | 'crafting'
   | 'almanac'
+  | 'album'
   | 'restoration'
   | 'villagers'
   | 'mastery';
@@ -154,6 +161,7 @@ export interface GameUIActions {
   closeDialogue: () => void;
   giftInDialogue: () => void;
   deliverQuestInDialogue: (requestId: string) => void;
+  performDuskRitual: () => void;
   openShopFromDialogue: (shop: ShopModalKind) => void;
   startHeartEvent: (eventId: string, isReplay?: boolean) => void;
   completeHeartEvent: (eventId: string, choiceIndex: number) => void;
@@ -222,7 +230,10 @@ export interface GameUIActions {
   rotateCameraCCW: () => void;
   rotateCameraCW: () => void;
   togglePhotoFrame: () => void;
-  capturePhoto: () => void;
+  capturePhoto: (downloadPng?: boolean) => void;
+  deletePhotoAlbumEntry: (entryId: string) => void;
+  openPhotoModeFromJournal: () => void;
+  openArrivalLetterFromDesk: () => void;
   restOnBench: () => void;
   standUpFromBench: () => void;
   exportActiveSaveJson: () => { ok: boolean; json?: string; filename?: string; error?: string };
@@ -280,6 +291,10 @@ export interface GameUIState {
   photoZoom: number;
   photoFrameEnabled: boolean;
   photoShutterPulse: number;
+  photoFocus: { x: number; y: number };
+  dailySketch: DailySketchState;
+  photoAlbum: PhotoAlbumEntry[];
+  duskCompanionshipDoneToday: DuskCompanionshipState;
   restBenchOpen: boolean;
   restBenchLabelKey: string;
   restFadePulse: number;
@@ -413,6 +428,7 @@ export interface GameUIState {
     hoveredTile: HoveredTileSnapshot | null,
     paused: boolean,
     contextualPrompt?: ContextualPromptState | null,
+    cameraFocus?: { x: number; y: number } | null,
   ) => void;
 }
 
@@ -575,6 +591,44 @@ function areActiveBuffsEqual(a: readonly ActiveBuff[], b: readonly ActiveBuff[])
   return true;
 }
 
+function areDailySketchesEqual(a: DailySketchState, b: DailySketchState): boolean {
+  return (
+    a.promptId === b.promptId &&
+    a.completed === b.completed &&
+    a.bestStars === b.bestStars &&
+    a.rewardClaimed === b.rewardClaimed
+  );
+}
+
+function arePhotoAlbumsEqual(a: readonly PhotoAlbumEntry[], b: readonly PhotoAlbumEntry[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const pa = a[i]!;
+    const pb = b[i]!;
+    if (
+      pa.id !== pb.id ||
+      pa.stars !== pb.stars ||
+      pa.minuteOfDay !== pb.minuteOfDay ||
+      pa.thumbnailDataUrl !== pb.thumbnailDataUrl
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areDuskCompanionshipEqual(
+  a: DuskCompanionshipState,
+  b: Partial<Record<NpcId, boolean>>,
+): boolean {
+  for (const id of NPC_IDS) {
+    if (Boolean(a[id]) !== Boolean(b[id])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function buildVillagerPins(world: WorldState): MapVillagerPin[] {
   return NPC_IDS.map((id) => {
     const npc = world.npcs[id];
@@ -687,6 +741,15 @@ export function createGameStore() {
     photoZoom: 15,
     photoFrameEnabled: false,
     photoShutterPulse: 0,
+    photoFocus: { x: 17.5, y: 7.5 },
+    dailySketch: {
+      promptId: 'morning_homestead_garden',
+      completed: false,
+      bestStars: 0,
+      rewardClaimed: false,
+    },
+    photoAlbum: [],
+    duskCompanionshipDoneToday: createInitialDuskCompanionshipState(),
     restBenchOpen: false,
     restBenchLabelKey: 'landmarks.restBench',
     restFadePulse: 0,
@@ -863,7 +926,14 @@ export function createGameStore() {
         }
         return { gamepadConnected, gamepadName };
       }),
-    syncFromWorld: (world, cameraYawIndex, hoveredTile, paused, contextualPrompt = null) =>
+    syncFromWorld: (
+      world,
+      cameraYawIndex,
+      hoveredTile,
+      paused,
+      contextualPrompt = null,
+      cameraFocus = null,
+    ) =>
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
@@ -995,6 +1065,22 @@ export function createGameStore() {
             state.curioDisplay.discoveredNotes,
             nextCurioDisplay.discoveredNotes,
           );
+        const nextFocus = cameraFocus ?? {
+          x: world.player.subX ?? world.player.x + 0.5,
+          y: world.player.subY ?? world.player.y + 0.5,
+        };
+        const sameFocus =
+          Math.abs(state.photoFocus.x - nextFocus.x) < 0.05 &&
+          Math.abs(state.photoFocus.y - nextFocus.y) < 0.05;
+        const nextDailySketch: DailySketchState = world.dailySketch ?? state.dailySketch;
+        const sameDailySketch = areDailySketchesEqual(state.dailySketch, nextDailySketch);
+        const nextPhotoAlbum = world.photoAlbum ?? [];
+        const samePhotoAlbum = arePhotoAlbumsEqual(state.photoAlbum, nextPhotoAlbum);
+        const nextDuskDone = world.duskCompanionshipDoneToday ?? {};
+        const sameDuskDone = areDuskCompanionshipEqual(
+          state.duskCompanionshipDoneToday,
+          nextDuskDone,
+        );
 
         if (
           state.year === world.calendar.year &&
@@ -1040,7 +1126,11 @@ export function createGameStore() {
           sameFriendships &&
           sameCavern &&
           sameMastery &&
-          sameCurioDisplay
+          sameCurioDisplay &&
+          sameFocus &&
+          sameDailySketch &&
+          samePhotoAlbum &&
+          sameDuskDone
         ) {
           return state;
         }
@@ -1109,6 +1199,15 @@ export function createGameStore() {
             donatedCurios: [...nextCurioDisplay.donatedCurios],
             claimedMilestones: [...nextCurioDisplay.claimedMilestones],
             discoveredNotes: [...nextCurioDisplay.discoveredNotes],
+          },
+          photoFocus: { x: nextFocus.x, y: nextFocus.y },
+          dailySketch: { ...nextDailySketch },
+          photoAlbum: nextPhotoAlbum.map((entry) => ({ ...entry })),
+          duskCompanionshipDoneToday: {
+            mina: Boolean(nextDuskDone.mina),
+            bram: Boolean(nextDuskDone.bram),
+            sora: Boolean(nextDuskDone.sora),
+            oren: Boolean(nextDuskDone.oren),
           },
         };
       }),

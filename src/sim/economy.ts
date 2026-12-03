@@ -17,6 +17,7 @@ import { resetNpcsForNewDay } from './npc';
 import { refreshDailyBulletinRequests } from './quests';
 import { advanceWindmillForNewDay } from './restoration';
 import { applyMorningToolUpgrade } from './shop';
+import { rollDailySketchCommission } from './sketches';
 import type { ItemStack, ShippingLineItem, ShippingSummary, WorldState } from './state';
 import { advanceToNextDay, forecastWeather } from './time';
 
@@ -149,6 +150,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   regenerateDailyWorldResources(world, true);
   resetNpcsForNewDay(world);
   refreshDailyBulletinRequests(world);
+  world.dailySketch = rollDailySketchCommission(world);
 
   ensureZone(world, 'farmhouse');
   world.activeZone = 'farmhouse';

@@ -343,10 +343,34 @@ export class SceneManager {
   }
 
   captureScreenshotDataUrl(includeFrame = false, caption = 'Glimmerbrook'): string {
+    return this.renderPhotoCanvas(includeFrame, caption).toDataURL('image/png');
+  }
+
+  captureThumbnailDataUrl(
+    includeFrame = false,
+    caption = 'Glimmerbrook',
+    targetWidth = 240,
+    targetHeight = 135,
+  ): string {
+    const source = this.renderPhotoCanvas(includeFrame, caption);
+    const thumb = document.createElement('canvas');
+    thumb.width = Math.max(1, Math.round(targetWidth));
+    thumb.height = Math.max(1, Math.round(targetHeight));
+    const ctx = thumb.getContext('2d');
+    if (!ctx) {
+      return source.toDataURL('image/jpeg', 0.82);
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0, thumb.width, thumb.height);
+    const jpeg = thumb.toDataURL('image/jpeg', 0.82);
+    return jpeg.startsWith('data:image/') ? jpeg : thumb.toDataURL('image/png');
+  }
+
+  private renderPhotoCanvas(includeFrame: boolean, caption: string): HTMLCanvasElement {
     this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
     const sourceCanvas = this.renderer.domElement;
     if (!includeFrame) {
-      return sourceCanvas.toDataURL('image/png');
+      return sourceCanvas;
     }
 
     const width = Math.max(1, sourceCanvas.width);
@@ -356,7 +380,7 @@ export class SceneManager {
     offscreen.height = height;
     const ctx = offscreen.getContext('2d');
     if (!ctx) {
-      return sourceCanvas.toDataURL('image/png');
+      return sourceCanvas;
     }
 
     ctx.imageSmoothingEnabled = false;
@@ -421,7 +445,7 @@ export class SceneManager {
     ctx.textBaseline = 'middle';
     ctx.fillText(label, pillX + pillPadX, pillY + pillH * 0.52);
 
-    return offscreen.toDataURL('image/png');
+    return offscreen;
   }
 
   getIrisProgress(): number {

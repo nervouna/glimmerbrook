@@ -391,6 +391,59 @@ export interface WorldDrop {
 
 export type BuffKind = 'speed' | 'luck' | 'fishing' | 'stamina_saver' | 'blessing';
 
+export type SketchPromptId =
+  | 'morning_homestead_garden'
+  | 'farmhouse_porch_golden'
+  | 'brookside_fountain_dusk'
+  | 'lantern_village_square'
+  | 'riverbank_pier_reflection'
+  | 'sora_riverside_easel'
+  | 'raindrops_cobblestones'
+  | 'restored_windmill_silhouette'
+  | 'quarry_waterfall_mist'
+  | 'homestead_pond_firefly_night'
+  | 'cozy_chickens_coop'
+  | 'lantern_shrine_twilight';
+
+export interface DailySketchState {
+  promptId: SketchPromptId;
+  completed: boolean;
+  bestStars: 0 | 1 | 2 | 3;
+  rewardClaimed: boolean;
+}
+
+export interface PhotoAlbumEntry {
+  id: string;
+  totalDay: number;
+  year: number;
+  season: Season;
+  day: number;
+  minuteOfDay: number;
+  zone: ZoneId;
+  weather: Weather;
+  promptId?: SketchPromptId;
+  stars?: 1 | 2 | 3;
+  captionKey?: string;
+  thumbnailDataUrl?: string;
+}
+
+export type DuskRitualId =
+  | 'tend_flowerbeds'
+  | 'bridge_overlook_chat'
+  | 'riverbank_twilight'
+  | 'light_evening_lanterns';
+
+export type DuskCompanionshipState = Record<NpcId, boolean>;
+
+export function createInitialDuskCompanionshipState(): DuskCompanionshipState {
+  return {
+    mina: false,
+    bram: false,
+    sora: false,
+    oren: false,
+  };
+}
+
 export interface ActiveBuff {
   kind: BuffKind;
   sourceItemId: string;
@@ -438,6 +491,9 @@ export interface WorldState {
   curioDisplay?: CurioDisplayState;
   afternoonSpotsSpawnedDay?: number;
   nightForageSpawnedDay?: number;
+  dailySketch?: DailySketchState;
+  photoAlbum?: PhotoAlbumEntry[];
+  duskCompanionshipDoneToday?: Partial<Record<NpcId, boolean>>;
 }
 
 export interface SaveData {

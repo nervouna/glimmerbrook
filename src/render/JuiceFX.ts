@@ -651,6 +651,41 @@ export class JuiceFX {
           0.55,
           1.0,
         );
+      } else if (ev.type === 'DUSK_COMPANIONSHIP_COMPLETED') {
+        const npc = world.npcs[ev.npcId];
+        const wx = npc && npc.zone === world.activeZone ? npc.x + 0.5 : playerX;
+        const wz = npc && npc.zone === world.activeZone ? npc.y + 0.5 : playerZ;
+        const wy = samplePlayerGroundY(zone, wx, wz);
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          wx,
+          wy + 1.1,
+          wz,
+          16,
+          [PALETTE.warmLantern, PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.blossomLight],
+          1.15,
+          1.45,
+          -0.85,
+          1.2,
+          1.2,
+        );
+      } else if (ev.type === 'SKETCH_COMMISSION_COMPLETED') {
+        const wy = samplePlayerGroundY(zone, playerX, playerZ);
+        this.spawnBurst(
+          this.sparkles,
+          MAX_SPARKLES,
+          playerX,
+          wy + 0.95,
+          playerZ,
+          8 + ev.stars * 4,
+          [PALETTE.sunflowerGold, PALETTE.fireflyGlow, PALETTE.warmLantern, PALETTE.blossomPink],
+          1.6,
+          2.2,
+          1.4,
+          1.0,
+          1.15,
+        );
       } else if (ev.type === 'ITEM_DROPPED') {
         const wx = ev.x + 0.5;
         const wz = ev.y + 0.5;
