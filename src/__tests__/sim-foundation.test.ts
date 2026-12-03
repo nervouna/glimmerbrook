@@ -106,11 +106,11 @@ describe('time & calendar monotonicity', () => {
     }
   });
 
-  it('advances clock at 10 in-game minutes per 6.5 real seconds and clamps at 24:00', () => {
+  it('advances clock at 10 in-game minutes per 4.5 real seconds and clamps at 24:00', () => {
     const world = createInitialWorldState(42);
     expect(formatClock(world.calendar.minuteOfDay)).toBe('06:30');
 
-    const step = advanceClock(world.calendar, 6.5);
+    const step = advanceClock(world.calendar, 4.5);
     expect(step.passedOut).toBe(false);
     expect(step.calendar.minuteOfDay).toBeCloseTo(400, 6);
     expect(step.calendar.totalMinutes).toBeCloseTo(400, 6);

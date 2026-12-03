@@ -47,12 +47,12 @@ import { hasDedicatedItemIcon } from '../ui/ItemIcon';
 import { KitchenModal } from '../ui/KitchenModal';
 
 describe('M9-B Cooking recipes, items, Almanac, and icons', () => {
-  it('defines 12 recipes (4 starter + 8 Heart Event unlocks) with valid items, positive value margin, icons, and Almanac hints', () => {
-    expect(COOKING_RECIPES).toHaveLength(12);
+  it('defines 15 recipes (7 starter + 8 Heart Event unlocks) with valid items, positive value margin, icons, and Almanac hints', () => {
+    expect(COOKING_RECIPES).toHaveLength(15);
 
     const starters = COOKING_RECIPES.filter((r) => r.starter);
     const unlockables = COOKING_RECIPES.filter((r) => !r.starter);
-    expect(starters).toHaveLength(4);
+    expect(starters).toHaveLength(7);
     expect(unlockables).toHaveLength(8);
 
     const heartEventRecipeIds = new Set(HEART_EVENT_LIST.map((e) => e.unlockedRecipeId));

@@ -1,3 +1,6 @@
+import { HOMESTEAD_ZONE } from '../content/zones/homestead';
+import { RIVERBANK_ZONE } from '../content/zones/riverbank';
+import { SQUARE_ZONE } from '../content/zones/square';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
@@ -1021,7 +1024,38 @@ function validateWorldState(raw: unknown): WorldState {
     };
   }
 
+  reconcileMissingRestBenches(world.zones);
+
   return world;
+}
+
+function reconcileMissingRestBenches(zones: WorldState['zones']): void {
+  const canonicalBenchesByZone = {
+    homestead: HOMESTEAD_ZONE.props.filter((p) => p.kind === 'rest_bench'),
+    square: SQUARE_ZONE.props.filter((p) => p.kind === 'rest_bench'),
+    riverbank: RIVERBANK_ZONE.props.filter((p) => p.kind === 'rest_bench'),
+  } as const;
+
+  for (const [zoneId, canonicalBenches] of Object.entries(canonicalBenchesByZone)) {
+    const zone = zones[zoneId as keyof typeof canonicalBenchesByZone];
+    if (!zone) continue;
+
+    for (const bench of canonicalBenches) {
+      if (zone.props.some((p) => p.id === bench.id)) {
+        continue;
+      }
+      zone.props.push({ ...bench });
+      for (let py = bench.y; py < bench.y + bench.height; py += 1) {
+        for (let px = bench.x; px < bench.x + bench.width; px += 1) {
+          if (px < 0 || px >= zone.width || py < 0 || py >= zone.height) continue;
+          const tile = zone.tiles[py * zone.width + px];
+          if (!tile) continue;
+          delete tile.obstacle;
+          delete tile.forage;
+        }
+      }
+    }
+  }
 }
 
 export function migrateSaveData(raw: unknown): SaveData {

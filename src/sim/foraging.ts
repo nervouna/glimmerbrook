@@ -19,6 +19,18 @@ export const QUARRY_RESOURCE_CAPS = {
   hardwood: 10,
 } as const satisfies Partial<Record<ObstacleKind, number>>;
 
+export const HOMESTEAD_DAILY_RESOURCE_CAPS = {
+  stone: 10,
+  twig: 8,
+  weed: 12,
+  coal_rock: 3,
+} as const satisfies Partial<Record<ObstacleKind, number>>;
+
+export const RIVERBANK_DAILY_RESOURCE_CAPS = {
+  stone: 5,
+  twig: 4,
+} as const satisfies Partial<Record<ObstacleKind, number>>;
+
 function isNearPortal(zone: ZoneState, x: number, y: number, pad = 1): boolean {
   for (const p of zone.portals) {
     if (
@@ -236,6 +248,151 @@ export function replenishQuarryResources(world: WorldState, quarry: ZoneState): 
   }
 }
 
+function isValidHomesteadBasicCandidate(zone: ZoneState, x: number, y: number): boolean {
+  const tile = getTile(zone, x, y);
+  if (!tile || tile.ground !== 'grass' || tile.elevation !== 0) return false;
+  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) return false;
+  if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 1)) return false;
+
+  if (x <= 1 || x >= zone.width - 2 || y <= 1 || y >= 25) return false;
+  if (x >= 13 && x <= 25 && y <= 9) return false;
+  if (x >= 2 && x <= 10 && y <= 8) return false;
+  if (x >= 6 && x <= 9 && y === 9) return false;
+  if (x >= 4 && x <= 9 && y >= 10 && y <= 15) return false;
+  if (x >= 3 && x <= 9 && y >= 17 && y <= 24) return false;
+  if (x >= 16 && x <= 19 && y >= 8) return false;
+  if (x >= 23 && x <= 35 && y >= 12 && y <= 16) return false;
+  if (x >= 24 && x <= 32 && y >= 15 && y <= 23) return false;
+
+  const isOuterRim = x <= 12 || x >= 20 || y >= 18 || y <= 10;
+  return isOuterRim;
+}
+
+function isValidRiverbankBasicCandidate(zone: ZoneState, x: number, y: number): boolean {
+  const tile = getTile(zone, x, y);
+  if (!tile || tile.ground !== 'grass' || tile.elevation !== 0) return false;
+  if (tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) return false;
+  if (isBlockedByProp(zone, x, y) || isNearPortal(zone, x, y, 1)) return false;
+  if ((x === 10 || x === 21) && y === 18) return false;
+  return x >= 2 && x <= zone.width - 3 && y >= 2 && y <= zone.height - 3;
+}
+
+export function replenishValleyBasicResources(world: WorldState, zone: ZoneState): void {
+  if (zone.id !== 'homestead' && zone.id !== 'riverbank') {
+    return;
+  }
+
+  const isHomestead = zone.id === 'homestead';
+  const rng = createRng(
+    hashSeed(world.seed, world.calendar.totalDay, isHomestead ? 0x484d5247 : 0x52425247),
+  );
+  const candidates: Array<{ x: number; y: number }> = [];
+  for (let y = 0; y < zone.height; y += 1) {
+    for (let x = 0; x < zone.width; x += 1) {
+      const valid = isHomestead
+        ? isValidHomesteadBasicCandidate(zone, x, y)
+        : isValidRiverbankBasicCandidate(zone, x, y);
+      if (valid) {
+        candidates.push({ x, y });
+      }
+    }
+  }
+  for (let i = candidates.length - 1; i > 0; i -= 1) {
+    const j = rng.nextInt(0, i);
+    const tmp = candidates[i]!;
+    candidates[i] = candidates[j]!;
+    candidates[j] = tmp;
+  }
+
+  if (isHomestead) {
+    const counts: Record<keyof typeof HOMESTEAD_DAILY_RESOURCE_CAPS, number> = {
+      stone: 0,
+      twig: 0,
+      weed: 0,
+      coal_rock: 0,
+    };
+    for (const tile of zone.tiles) {
+      const kind = tile.obstacle?.kind;
+      if (kind && kind in counts) {
+        counts[kind as keyof typeof HOMESTEAD_DAILY_RESOURCE_CAPS] += 1;
+      }
+    }
+
+    const coalCandidates = [
+      ...candidates.filter((pos) => pos.y <= 11),
+      ...candidates.filter((pos) => pos.y > 11),
+    ];
+    let coalSpawned = 0;
+    const coalTarget = Math.min(1, Math.max(0, HOMESTEAD_DAILY_RESOURCE_CAPS.coal_rock - counts.coal_rock));
+    for (const pos of coalCandidates) {
+      if (coalSpawned >= coalTarget) break;
+      const tile = getTile(zone, pos.x, pos.y);
+      if (tile && !tile.obstacle) {
+        tile.obstacle = { kind: 'coal_rock', hp: 3 };
+        counts.coal_rock += 1;
+        coalSpawned += 1;
+      }
+    }
+
+    let cursor = 0;
+    const spawnHomestead = (
+      kind: 'stone' | 'twig' | 'weed',
+      maxPerDay: number,
+      hp: number,
+    ) => {
+      const cap = HOMESTEAD_DAILY_RESOURCE_CAPS[kind];
+      const toSpawn = Math.min(maxPerDay, Math.max(0, cap - counts[kind]));
+      let placed = 0;
+      while (placed < toSpawn && cursor < candidates.length) {
+        const pos = candidates[cursor]!;
+        cursor += 1;
+        const tile = getTile(zone, pos.x, pos.y);
+        if (tile && !tile.obstacle) {
+          tile.obstacle = { kind, hp };
+          counts[kind] += 1;
+          placed += 1;
+        }
+      }
+    };
+
+    spawnHomestead('stone', 2, 3);
+    spawnHomestead('twig', 2, 2);
+    spawnHomestead('weed', 2, 1);
+    return;
+  }
+
+  const counts: Record<keyof typeof RIVERBANK_DAILY_RESOURCE_CAPS, number> = {
+    stone: 0,
+    twig: 0,
+  };
+  for (const tile of zone.tiles) {
+    const kind = tile.obstacle?.kind;
+    if (kind && kind in counts) {
+      counts[kind as keyof typeof RIVERBANK_DAILY_RESOURCE_CAPS] += 1;
+    }
+  }
+
+  let cursor = 0;
+  const spawnRiverbank = (kind: 'stone' | 'twig', maxPerDay: number, hp: number) => {
+    const cap = RIVERBANK_DAILY_RESOURCE_CAPS[kind];
+    const toSpawn = Math.min(maxPerDay, Math.max(0, cap - counts[kind]));
+    let placed = 0;
+    while (placed < toSpawn && cursor < candidates.length) {
+      const pos = candidates[cursor]!;
+      cursor += 1;
+      const tile = getTile(zone, pos.x, pos.y);
+      if (tile && !tile.obstacle) {
+        tile.obstacle = { kind, hp };
+        counts[kind] += 1;
+        placed += 1;
+      }
+    }
+  };
+
+  spawnRiverbank('stone', 1, 3);
+  spawnRiverbank('twig', 1, 2);
+}
+
 export function regenerateDailyWorldResources(world: WorldState, isNewDay = true): void {
   for (const zone of Object.values(world.zones)) {
     if (!zone || zone.id === 'farmhouse' || zone.id === 'square') {
@@ -244,6 +401,8 @@ export function regenerateDailyWorldResources(world: WorldState, isNewDay = true
     regenerateZoneForage(world, zone);
     if (isNewDay && zone.id === 'quarry') {
       replenishQuarryResources(world, zone);
+    } else if (isNewDay && (zone.id === 'homestead' || zone.id === 'riverbank')) {
+      replenishValleyBasicResources(world, zone);
     }
   }
 }

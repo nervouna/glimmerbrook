@@ -350,6 +350,7 @@ export function HUD() {
   const titleScreenOpen = useGameStore((s) => s.titleScreenOpen);
   const arrivalLetterOpen = useGameStore((s) => s.arrivalLetterOpen);
   const photoModeOpen = useGameStore((s) => s.photoModeOpen);
+  const restBenchOpen = useGameStore((s) => s.restBenchOpen);
   const worldMapOpen = useGameStore((s) => s.worldMapOpen);
   const bulletinOpen = useGameStore((s) => s.bulletinOpen);
   const shopOpen = useGameStore((s) => s.shopModal !== null);
@@ -417,7 +418,8 @@ export function HUD() {
     celebrationOpen ||
     festivalModalOpen ||
     dialogueOpen ||
-    sleepConfirmOpen;
+    sleepConfirmOpen ||
+    restBenchOpen;
   const hideBottomLeftLegend = shouldShowTouchControls({
     mode: touchControlsMode,
     coarsePointer: detectCoarsePointerEnvironment(),
@@ -692,6 +694,7 @@ export function HUD() {
           )}
 
           {/* Bottom-Center Prompt + Tooltip + 9-Slot Hotbar */}
+          {!restBenchOpen && (
           <div className="glimmer-hud-bottom-center">
             {contextualPrompt && !modalOpen && (
               <div className="glimmer-context-prompt" data-testid="contextual-prompt">
@@ -809,6 +812,7 @@ export function HUD() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Right-Side Vertical Cozy Stamina Bar */}
           <aside

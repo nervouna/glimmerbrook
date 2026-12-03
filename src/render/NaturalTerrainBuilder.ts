@@ -92,6 +92,7 @@ const IGNORED_PROP_PIN_KINDS = new Set<string>([
   'signpost',
   'flower_planter',
   'sora_easel',
+  'rest_bench',
   'broken_bridge',
   'waterfall',
 ]);

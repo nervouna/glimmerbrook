@@ -216,6 +216,8 @@ export interface GameUIActions {
   rotateCameraCW: () => void;
   togglePhotoFrame: () => void;
   capturePhoto: () => void;
+  restOnBench: () => void;
+  standUpFromBench: () => void;
   exportActiveSaveJson: () => { ok: boolean; json?: string; filename?: string; error?: string };
   importSaveJsonToActiveSlot: (rawJson: string) => Promise<{ ok: boolean; error?: string }>;
   closeCavernElevator: () => void;
@@ -271,6 +273,9 @@ export interface GameUIState {
   photoZoom: number;
   photoFrameEnabled: boolean;
   photoShutterPulse: number;
+  restBenchOpen: boolean;
+  restBenchLabelKey: string;
+  restFadePulse: number;
   pauseModalOpen: boolean;
   worldMapOpen: boolean;
   bulletinOpen: boolean;
@@ -360,6 +365,8 @@ export interface GameUIState {
   setPhotoZoom: (zoom: number) => void;
   setPhotoFrameEnabled: (enabled: boolean) => void;
   triggerPhotoShutter: () => void;
+  setRestBench: (open: boolean, labelKey?: string) => void;
+  triggerRestFadePulse: () => void;
   setPauseModalOpen: (open: boolean) => void;
   setWorldMapOpen: (open: boolean) => void;
   setBulletinOpen: (open: boolean) => void;
@@ -662,6 +669,9 @@ export function createGameStore() {
     photoZoom: 15,
     photoFrameEnabled: false,
     photoShutterPulse: 0,
+    restBenchOpen: false,
+    restBenchLabelKey: 'landmarks.restBench',
+    restFadePulse: 0,
     pauseModalOpen: false,
     worldMapOpen: false,
     bulletinOpen: false,
@@ -764,6 +774,12 @@ export function createGameStore() {
     setPhotoZoom: (photoZoom) => set({ photoZoom }),
     setPhotoFrameEnabled: (photoFrameEnabled) => set({ photoFrameEnabled }),
     triggerPhotoShutter: () => set((state) => ({ photoShutterPulse: state.photoShutterPulse + 1 })),
+    setRestBench: (restBenchOpen, labelKey) =>
+      set((state) => ({
+        restBenchOpen,
+        restBenchLabelKey: labelKey ?? state.restBenchLabelKey,
+      })),
+    triggerRestFadePulse: () => set((state) => ({ restFadePulse: state.restFadePulse + 1 })),
     setPauseModalOpen: (pauseModalOpen) => set({ pauseModalOpen }),
     setWorldMapOpen: (worldMapOpen) => set({ worldMapOpen }),
     setBulletinOpen: (bulletinOpen) => set({ bulletinOpen }),

@@ -100,6 +100,7 @@ export interface Dictionary {
     festivalDerby: string;
     festivalHarvest: string;
     festivalLantern: string;
+    sitRestBench: string;
   };
   landmarks: {
     farmhouse: string;
@@ -132,6 +133,7 @@ export interface Dictionary {
     signpost: string;
     signpostNorth: string;
     signpostEast: string;
+    restBench: string;
   };
   farmhouse: {
     bed: string;
@@ -262,6 +264,9 @@ export interface Dictionary {
     crispy_potato_cake: string;
     herb_omelette: string;
     corn_chowder: string;
+    roasted_brook_fish: string;
+    wild_berry_tea: string;
+    forager_flower_salad: string;
     sunlit_berry_tart: string;
     hearth_pumpkin_stew: string;
     river_trout_medley: string;
@@ -749,6 +754,8 @@ export interface Dictionary {
     alreadyFertilized: string;
     winterBrazierWarm: string;
     yearTwoWelcome: string;
+    tooLateToRest: string;
+    restedOnBench: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1114,6 +1121,9 @@ export interface Dictionary {
       crispy_potato_cake: string;
       herb_omelette: string;
       corn_chowder: string;
+      roasted_brook_fish: string;
+      wild_berry_tea: string;
+      forager_flower_salad: string;
       sunlit_berry_tart: string;
       hearth_pumpkin_stew: string;
       river_trout_medley: string;
@@ -1135,6 +1145,18 @@ export interface Dictionary {
     exitBtn: string;
     capturedToast: string;
     postcardStamp: string;
+  };
+  restBench: {
+    advanceBtn: string;
+    standBtn: string;
+    tooLateBtn: string;
+    hint: string;
+    moodDawn: string;
+    moodMorning: string;
+    moodAfternoon: string;
+    moodGoldenHour: string;
+    moodDusk: string;
+    moodNight: string;
   };
   heartEvents: {
     tierLabel: string;
@@ -1345,6 +1367,7 @@ export const zh: Dictionary = {
     festivalDerby: '提交萤火垂钓大赛鱼获',
     festivalHarvest: '参加秋收品鉴会展台',
     festivalLantern: '放飞微光祈愿天灯',
+    sitRestBench: '坐下歇息',
   },
   landmarks: {
     farmhouse: '温馨农舍',
@@ -1377,6 +1400,7 @@ export const zh: Dictionary = {
     signpost: '河畔路牌',
     signpostNorth: '北行路牌：溪畔广场',
     signpostEast: '东行路牌：微风河岸',
+    restBench: '林荫木长椅',
   },
   farmhouse: {
     bed: '木床',
@@ -1507,6 +1531,9 @@ export const zh: Dictionary = {
     crispy_potato_cake: '香脆土豆饼',
     herb_omelette: '香草蛋饼',
     corn_chowder: '甜玉米浓汤',
+    roasted_brook_fish: '香烤溪流小鱼',
+    wild_berry_tea: '野果暖茶',
+    forager_flower_salad: '春花浆果沙拉',
     sunlit_berry_tart: '暖阳浆果挞',
     hearth_pumpkin_stew: '炉火金瓜浓汤',
     river_trout_medley: '溪畔鳟鱼杂烩',
@@ -1519,7 +1546,7 @@ export const zh: Dictionary = {
   kitchen: {
     title: '农舍暖炉厨房',
     subtitle: '烹制热腾腾的溪谷料理，恢复体力并获得持续增益',
-    summaryStats: '已解锁 {unlocked}/12 · 已烹制 {cooked}/12',
+    summaryStats: '已解锁 {unlocked}/15 · 已烹制 {cooked}/15',
     closeBtn: '关闭',
     cookBtn: '下厨烹制',
     lockedBtn: '未解锁',
@@ -1571,7 +1598,7 @@ export const zh: Dictionary = {
     sprinkler_basic: '每天清晨自动浇灌四周十字 4 格耕地',
     sprinkler_quality: '每天清晨自动浇灌周围 3×3 共 8 格耕地',
     sprinkler_glimmer: '每天清晨自动浇灌周围 5×5 共 24 格耕地，并使范围内作物星级概率 +8%',
-    preserve_jar: '将作物或野果酿成果酱与腌菜（18 小时）',
+    preserve_jar: '将作物或野果酿成果酱与腌菜（8 小时）',
     mayo_maker: '将鸡蛋制成香浓蛋黄酱（6 小时）',
     cheese_press: '将山羊奶压榨成醇厚陈酿奶酪，保留星级品质（8 小时）',
     loom: '将柔软羊毛织成精良手织布匹，保留星级品质（8 小时）',
@@ -2006,6 +2033,8 @@ export const zh: Dictionary = {
     alreadyFertilized: '这格耕地已经施过肥啦',
     winterBrazierWarm: '暖冬火盆散发着稳定的融融暖意，周围 5×5 作物四季无霜',
     yearTwoWelcome: '新岁春晓到来！日志已开启「溪谷精通」殿堂，点亮六大精通支柱赢取永久体力与全谷物价祝福！',
+    tooLateToRest: '夜色已深（23:30 后），请尽早回农舍木床就寝',
+    restedOnBench: '在长椅上舒心小憩片刻，山风拂面，神清气爽',
   },
   dialogue: {
     heartsLabel: '好感度',
@@ -2443,6 +2472,9 @@ export const zh: Dictionary = {
       crispy_potato_cake: '农舍暖炉厨房初始料理配方（土豆、农庄鲜鸡蛋）。',
       herb_omelette: '农舍暖炉厨房初始料理配方（农庄鲜鸡蛋、春莓）。',
       corn_chowder: '农舍暖炉厨房初始料理配方（甜玉米、手工金麦面粉）。',
+      roasted_brook_fish: '农舍暖炉厨房初始料理配方（溪流鲦鱼）。',
+      wild_berry_tea: '农舍暖炉厨房初始料理配方（春莓）。',
+      forager_flower_salad: '农舍暖炉厨房初始料理配方（野水仙、春莓）。',
       sunlit_berry_tart: '解锁米娜 2 心事件后在农舍厨房烹制。',
       hearth_pumpkin_stew: '解锁布拉姆 2 心事件后在农舍厨房烹制。',
       river_trout_medley: '解锁索拉 2 心事件后在农舍厨房烹制。',
@@ -2464,6 +2496,18 @@ export const zh: Dictionary = {
     exitBtn: '退出',
     capturedToast: '已保存溪谷明信片 PNG！',
     postcardStamp: '微光溪谷 · {season} 第 {day} 天',
+  },
+  restBench: {
+    advanceBtn: '小憩 +2 小时（+20 体力）',
+    standBtn: '起身离开',
+    tooLateBtn: '已近午夜（无法继续小憩）',
+    hint: '按 Esc / WASD 起身 · Q/E 旋转视角',
+    moodDawn: '晨曦微露',
+    moodMorning: '清晨日光',
+    moodAfternoon: '暖阳午后',
+    moodGoldenHour: '金色黄昏',
+    moodDusk: '暮色微澜',
+    moodNight: '星夜提灯',
   },
   heartEvents: {
     tierLabel: '{hearts} 心事件',
@@ -2681,7 +2725,7 @@ export const zh: Dictionary = {
       },
       culinary: {
         title: '暖炉大厨',
-        desc: '在农舍厨房烹制溪谷全部十二道佳肴',
+        desc: '在农舍厨房烹制溪谷全部十五道佳肴',
         criteria: '已烹制农家佳肴 {c0}/{t0}',
       },
       cavern: {

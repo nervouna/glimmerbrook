@@ -232,6 +232,7 @@ export type ZoneLayoutPropKind =
   | 'waterfall'
   | 'stepping_stones'
   | 'flower_planter'
+  | 'rest_bench'
   | 'signpost'
   | 'cavern_entrance'
   | 'cavern_ladder_up'

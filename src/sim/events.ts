@@ -58,6 +58,7 @@ export type SimEvent =
       max: number;
     }
   | { type: 'PLAYER_ATE'; itemId: string; staminaRestored: number; stamina: number }
+  | { type: 'PLAYER_RESTED'; zone: ZoneId; minutesAdvanced: number; staminaRestored: number }
   | { type: 'PLAYER_PASSED_OUT'; reason: 'stamina' | 'midnight' }
   | { type: 'SHIPPING_ADDED'; itemId: string; count: number; quality: Quality }
   | { type: 'FISH_CAST'; zone: ZoneId; targetX: number; targetY: number; power: number }

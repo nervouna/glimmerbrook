@@ -83,6 +83,16 @@ export function buildSquareZone(seed = 1024): ZoneDefinition {
       labelKey: 'landmarks.stoneFountain',
     },
     {
+      id: 'square_fountain_bench',
+      kind: 'rest_bench',
+      x: 15,
+      y: 10,
+      width: 2,
+      height: 1,
+      walkable: false,
+      labelKey: 'landmarks.restBench',
+    },
+    {
       id: 'square_mina_store',
       kind: 'mina_store',
       x: 7,

@@ -198,7 +198,7 @@ describe('economy, recipe, and obtainability integrity', () => {
     expect(ITEMS.moonstone_gem).toBeDefined();
     expect(ITEMS.glimmer_shard).toBeDefined();
 
-    expect(COOKING_RECIPES).toHaveLength(12);
+    expect(COOKING_RECIPES).toHaveLength(15);
     for (const recipe of COOKING_RECIPES) {
       expect(getItemDef(recipe.id), `cooked dish ${recipe.id} missing item def`).toBeDefined();
       let rawSum = 0;
@@ -343,7 +343,7 @@ describe('crafting, machines, sprinklers, chests, and pickaxe pickup', () => {
     expect(tile.placeable).toBeUndefined();
   });
 
-  it('runs Preserve Jar (1080m overnight) and Mayo Maker (360m) with quality preservation via totalMinutes', () => {
+  it('runs Preserve Jar (480m same-day) and Mayo Maker (360m) with quality preservation via totalMinutes', () => {
     const world = createInitialWorldState(1024);
     world.player.x = 17;
     world.player.y = 10;
@@ -366,7 +366,7 @@ describe('crafting, machines, sprinklers, chests, and pickaxe pickup', () => {
     expect(jarStart.changed).toBe(true);
     expect(jarTile.placeable.processing?.outputItemId).toBe('strawberry_jam');
     expect(jarTile.placeable.processing?.readyAtTotalMinutes).toBe(
-      world.calendar.totalMinutes + 1080,
+      world.calendar.totalMinutes + 480,
     );
 
     selectHotbarSlot(world.player, 8);
@@ -623,7 +623,7 @@ describe('Chicken Coop livestock loop and lossless save round-trip', () => {
         inputQuality: 1,
         outputItemId: 'strawberry_jam',
         outputCount: 1,
-        readyAtTotalMinutes: world.calendar.totalMinutes + 1080,
+        readyAtTotalMinutes: world.calendar.totalMinutes + 480,
       },
     };
     const chestTile = getTile(world.zones.homestead, 15, 12)!;

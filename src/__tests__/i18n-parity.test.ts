@@ -214,4 +214,21 @@ describe('i18n parity', () => {
       expect(DICTIONARIES[locale].mastery.pillars.ranching.title.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('provides all M15-A day rhythm, 15-dish starter, and rest bench keys in both zh-CN and en', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      expect(DICTIONARIES[locale].landmarks.restBench.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].prompts.sitRestBench.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].dishes.roasted_brook_fish.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].dishes.wild_berry_tea.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].dishes.forager_flower_salad.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].almanac.sources.roasted_brook_fish.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].almanac.sources.wild_berry_tea.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].almanac.sources.forager_flower_salad.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.tooLateToRest.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].toasts.restedOnBench.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restBench.advanceBtn.trim().length).toBeGreaterThan(0);
+      expect(DICTIONARIES[locale].restBench.standBtn.trim().length).toBeGreaterThan(0);
+    }
+  });
 });
