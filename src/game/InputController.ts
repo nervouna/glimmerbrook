@@ -7,6 +7,42 @@ import { ELEVATION_HEIGHT, PORCH_HEIGHT, computeHoverTileInRange } from './colli
 export const WALK_SPEED_TILES_PER_SEC = 4.4;
 export const STROLL_SPEED_TILES_PER_SEC = 2.1;
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'range',
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+]);
+
+export function isEditableContextMenuTarget(target: EventTarget | null): boolean {
+  if (!target) {
+    return false;
+  }
+  if (typeof HTMLTextAreaElement !== 'undefined' && target instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  if (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has((target.type || 'text').toLowerCase());
+  }
+  if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+    if (target.isContentEditable) {
+      return true;
+    }
+    const tag = target.tagName?.toUpperCase();
+    if (tag === 'TEXTAREA') {
+      return true;
+    }
+    if (tag === 'INPUT') {
+      const inputType = ((target as { type?: string }).type || 'text').toLowerCase();
+      return !NON_TEXT_INPUT_TYPES.has(inputType);
+    }
+    return false;
+  }
+  return false;
+}
+
 export interface HoveredTileResult {
   x: number;
   y: number;
@@ -67,11 +103,21 @@ export class InputController {
     window.addEventListener('blur', this.onWindowBlur);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('contextmenu', this.onContextMenu, true);
     this.domElement.addEventListener('pointermove', this.onPointerMove);
     this.domElement.addEventListener('pointerleave', this.onPointerLeave);
     this.domElement.addEventListener('pointerdown', this.onPointerDown);
-    this.domElement.addEventListener('contextmenu', this.onContextMenu);
     this.domElement.addEventListener('wheel', this.onWheel, { passive: false });
+  }
+
+  getHeldPrimarySource(): 'pointer' | 'keyboard' | null {
+    if (this.pointerPrimaryHeld) {
+      return 'pointer';
+    }
+    if (this.spacePrimaryHeld || this.virtualPrimaryHeld) {
+      return 'keyboard';
+    }
+    return null;
   }
 
   clearHeldKeys(): void {
@@ -280,12 +326,19 @@ export class InputController {
     window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('contextmenu', this.onContextMenu, true);
     this.domElement.removeEventListener('pointermove', this.onPointerMove);
     this.domElement.removeEventListener('pointerleave', this.onPointerLeave);
     this.domElement.removeEventListener('pointerdown', this.onPointerDown);
-    this.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.domElement.removeEventListener('wheel', this.onWheel);
     this.heldKeys.clear();
+    this.pointerPrimaryHeld = false;
+    this.spacePrimaryHeld = false;
+    this.virtualPrimaryHeld = false;
+  }
+
+  private isEditableContextMenuTarget(target: EventTarget | null): boolean {
+    return isEditableContextMenuTarget(target);
   }
 
   private isTypingTarget(target: EventTarget | null): boolean {
@@ -482,7 +535,9 @@ export class InputController {
   };
 
   private readonly onContextMenu = (event: MouseEvent): void => {
-    event.preventDefault();
+    if (!this.isEditableContextMenuTarget(event.target)) {
+      event.preventDefault();
+    }
   };
 
   private readonly onWheel = (event: WheelEvent): void => {
