@@ -19,6 +19,7 @@ import {
   isWithinTileReach,
 } from './grid';
 import {
+  INVENTORY_SIZE,
   addItemToInventory,
   consumeSelectedItem,
   deliverDropToPlayer,
@@ -33,6 +34,12 @@ export const PATH_SPEED_MULTIPLIER = 1.12;
 
 export interface MachineInteractResult extends SimActionResult {
   openChest?: { zone: ZoneId; x: number; y: number };
+}
+
+export interface QuickStackResult extends SimActionResult {
+  movedCount: number;
+  movedStacks: number;
+  hadMatchingItems: boolean;
 }
 
 export function countTotalItem(
@@ -559,6 +566,100 @@ export function withdrawFromChest(
   }
 
   return { changed: true, events: [] };
+}
+
+export function countQuickStackableItems(
+  playerInventory: ReadonlyArray<ItemStack | null>,
+  chestInventory: readonly ItemStack[],
+): number {
+  if (chestInventory.length === 0) {
+    return 0;
+  }
+  const existingItemIds = new Set(chestInventory.map((stack) => stack.itemId));
+  let total = 0;
+  for (const stack of playerInventory) {
+    if (!stack || stack.count <= 0) continue;
+    if (!existingItemIds.has(stack.itemId)) continue;
+    if (getItemDef(stack.itemId)?.category === 'tool') continue;
+    total += stack.count;
+  }
+  return total;
+}
+
+export function quickStackToChest(
+  world: WorldState,
+  zoneId: ZoneId,
+  x: number,
+  y: number,
+): QuickStackResult {
+  const chest = getChestAt(world, zoneId, x, y);
+  if (!chest || chest.inventory.length === 0) {
+    return {
+      changed: false,
+      events: [],
+      movedCount: 0,
+      movedStacks: 0,
+      hadMatchingItems: false,
+      toastKey: 'chest.quickStackNone',
+    };
+  }
+
+  const existingItemIds = new Set(chest.inventory.map((stack) => stack.itemId));
+  const slotLimit = Math.min(INVENTORY_SIZE, world.player.inventory.length);
+  let movedCount = 0;
+  let movedStacks = 0;
+  let hadMatchingItems = false;
+
+  for (let i = 0; i < slotLimit; i += 1) {
+    const slot = world.player.inventory[i];
+    if (!slot || slot.count <= 0) continue;
+    if (!existingItemIds.has(slot.itemId)) continue;
+    if (getItemDef(slot.itemId)?.category === 'tool') continue;
+
+    hadMatchingItems = true;
+    const inserted = insertStackIntoContainer(
+      chest.inventory,
+      slot.itemId,
+      slot.count,
+      slot.quality,
+      CHEST_CAPACITY,
+    );
+    if (inserted > 0) {
+      removeItemFromInventory(world.player.inventory, i, inserted);
+      movedCount += inserted;
+      movedStacks += 1;
+    }
+  }
+
+  if (movedCount > 0) {
+    return {
+      changed: true,
+      events: [],
+      movedCount,
+      movedStacks,
+      hadMatchingItems: true,
+    };
+  }
+
+  if (hadMatchingItems) {
+    return {
+      changed: false,
+      events: [],
+      movedCount: 0,
+      movedStacks: 0,
+      hadMatchingItems: true,
+      toastKey: 'toasts.chestFull',
+    };
+  }
+
+  return {
+    changed: false,
+    events: [],
+    movedCount: 0,
+    movedStacks: 0,
+    hadMatchingItems: false,
+    toastKey: 'chest.quickStackNone',
+  };
 }
 
 export function setChestColorTag(

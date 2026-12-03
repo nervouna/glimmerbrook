@@ -64,6 +64,7 @@ export interface InputCallbacks {
   onTogglePhotoMode?: () => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
+  onCycleHotbarRow?: (direction: 1 | -1) => void;
   onToggleMute?: () => void;
   onTogglePause?: () => void;
   onToggleWorldMap?: () => void;
@@ -473,6 +474,12 @@ export class InputController {
 
     if (event.code === 'KeyF' && !event.repeat) {
       this.callbacks.onSecondaryInteract?.(event.shiftKey);
+      return;
+    }
+
+    if (event.code === 'KeyR' && !event.repeat) {
+      event.preventDefault();
+      this.callbacks.onCycleHotbarRow?.(event.shiftKey ? -1 : 1);
       return;
     }
 

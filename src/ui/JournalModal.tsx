@@ -10,7 +10,7 @@ import { getHeartEventsForNpc } from '../content/heartEvents';
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { MASTERY_PILLARS } from '../content/mastery';
 import { NPCS, NPC_IDS } from '../content/npcs';
-import { CRAFTING_RECIPES, RESTORATION_REQUIREMENTS } from '../content/recipes';
+import { CRAFTING_RECIPES, type CraftingRecipe, RESTORATION_REQUIREMENTS } from '../content/recipes';
 import {
   type JournalTabKind,
   type NpcFriendshipSummary,
@@ -59,6 +59,26 @@ function formatFishTimeWindow(entry: AlmanacEntry): string | null {
   return `${start}–${end}`;
 }
 
+export function isRecipeCraftable(
+  recipe: CraftingRecipe,
+  inventory: ReadonlyArray<ItemStack | null>,
+): boolean {
+  return recipe.ingredients.every(
+    (ing) => countTotalItem(inventory, ing.itemId) >= ing.count,
+  );
+}
+
+export function filterCraftingRecipes(
+  recipes: readonly CraftingRecipe[],
+  inventory: ReadonlyArray<ItemStack | null>,
+  craftableOnly: boolean,
+): CraftingRecipe[] {
+  if (!craftableOnly) {
+    return [...recipes];
+  }
+  return recipes.filter((recipe) => isRecipeCraftable(recipe, inventory));
+}
+
 export interface JournalModalProps {
   open: boolean;
   tab: JournalTabKind;
@@ -92,6 +112,8 @@ export interface JournalModalProps {
   onSetTab: (tab: JournalTabKind) => void;
   onClose: () => void;
   onSwapInventorySlots: (fromIndex: number, toIndex: number) => void;
+  onSortInventory?: () => void;
+  initialCraftableOnly?: boolean;
   onCraftItem: (recipeId: string) => void;
   onStartHeartEvent: (eventId: string, isReplay: boolean) => void;
   onClaimMasteryPillar?: (pillarId: MasteryPillarId) => void;
@@ -131,12 +153,15 @@ export function JournalModal({
   onSetTab,
   onClose,
   onSwapInventorySlots,
+  onSortInventory,
+  initialCraftableOnly = false,
   onCraftItem,
   onStartHeartEvent,
   onClaimMasteryPillar,
   onPlayUiClick,
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
+  const [craftableOnly, setCraftableOnly] = useState(initialCraftableOnly);
   const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>('crops');
   const [selectedAlmanacId, setSelectedAlmanacId] = useState<string | null>(null);
 
@@ -255,162 +280,230 @@ export function JournalModal({
 
         <div className="glimmer-journal-body">
           {tab === 'inventory' && (
-            <div className="glimmer-inventory-layout" data-testid="journal-inventory-panel">
-              <div className="glimmer-inv-grid" role="grid">
-                {inventory.map((stack, idx) => {
-                  const def = stack ? getItemDef(stack.itemId) : undefined;
-                  const tier =
-                    def?.toolKind === 'hoe'
-                      ? toolTiers.hoe
-                      : def?.toolKind === 'watering_can'
-                        ? toolTiers.wateringCan
-                        : def?.toolKind === 'axe'
-                          ? toolTiers.axe
-                          : def?.toolKind === 'pickaxe'
-                            ? toolTiers.pickaxe
-                            : def?.toolKind === 'fishing_rod'
-                              ? toolTiers.fishingRod
-                              : 0;
-                  const isHotbar = idx < 9;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`glimmer-inv-slot${selectedSlotIdx === idx ? ' is-selected' : ''}${isHotbar ? ' is-hotbar' : ''}`}
-                      data-testid={`journal-slot-${idx}`}
-                      title={def ? translateKey(locale, def.nameKey) : undefined}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        handleInventoryClick(idx);
-                      }}
-                    >
-                      {isHotbar && <span className="glimmer-slot-key">{idx + 1}</span>}
-                      {stack && (
-                        <>
-                          <ItemIcon
-                            itemId={stack.itemId}
-                            size={28}
-                            toolTier={tier}
-                            quality={stack.quality}
-                          />
-                          {stack.quality === 1 && <span className="glimmer-slot-star">★</span>}
-                          {(stack.count > 1 || def?.stackable) && (
-                            <span className="glimmer-slot-count">{stack.count}</span>
-                          )}
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+            <div className="glimmer-inventory-panel" data-testid="journal-inventory-panel">
+              <div className="glimmer-inventory-toolbar" data-testid="inventory-action-bar">
+                <span className="glimmer-shop-item-sub">{t(locale, 'journal.swapHint')}</span>
+                <button
+                  type="button"
+                  className="glimmer-secondary-btn glimmer-btn-compact glimmer-inventory-sort-btn"
+                  data-testid="inventory-sort-btn"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setSelectedSlotIdx(null);
+                    onSortInventory?.();
+                  }}
+                >
+                  {t(locale, 'journal.sortByTypeBtn')}
+                </button>
               </div>
+              <div className="glimmer-inventory-layout">
+                <div className="glimmer-inv-grid" role="grid">
+                  {inventory.map((stack, idx) => {
+                    const def = stack ? getItemDef(stack.itemId) : undefined;
+                    const tier =
+                      def?.toolKind === 'hoe'
+                        ? toolTiers.hoe
+                        : def?.toolKind === 'watering_can'
+                          ? toolTiers.wateringCan
+                          : def?.toolKind === 'axe'
+                            ? toolTiers.axe
+                            : def?.toolKind === 'pickaxe'
+                              ? toolTiers.pickaxe
+                              : def?.toolKind === 'fishing_rod'
+                                ? toolTiers.fishingRod
+                                : 0;
+                    const isHotbar = idx < 9;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={`glimmer-inv-slot${selectedSlotIdx === idx ? ' is-selected' : ''}${isHotbar ? ' is-hotbar' : ''}`}
+                        data-testid={`journal-slot-${idx}`}
+                        title={def ? translateKey(locale, def.nameKey) : undefined}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          handleInventoryClick(idx);
+                        }}
+                      >
+                        {isHotbar && <span className="glimmer-slot-key">{idx + 1}</span>}
+                        {stack && (
+                          <>
+                            <ItemIcon
+                              itemId={stack.itemId}
+                              size={28}
+                              toolTier={tier}
+                              quality={stack.quality}
+                            />
+                            {stack.quality === 1 && <span className="glimmer-slot-star">★</span>}
+                            {(stack.count > 1 || def?.stackable) && (
+                              <span className="glimmer-slot-count">{stack.count}</span>
+                            )}
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <aside className="glimmer-inv-inspector">
-                {inspectedSlot && inspectedDef ? (
-                  <>
-                    <div className="glimmer-inv-inspector-top">
-                      <span className="glimmer-ledger-icon-box">
-                        <ItemIcon
-                          itemId={inspectedSlot.itemId}
-                          size={40}
-                          quality={inspectedSlot.quality}
-                        />
-                      </span>
-                      <div>
-                        <strong>
-                          {translateKey(locale, inspectedDef.nameKey)}
-                          {inspectedSlot.quality === 1 ? ' ★' : ''}
-                        </strong>
-                        <div className="glimmer-shop-item-sub">×{inspectedSlot.count}</div>
+                <aside className="glimmer-inv-inspector">
+                  {inspectedSlot && inspectedDef ? (
+                    <>
+                      <div className="glimmer-inv-inspector-top">
+                        <span className="glimmer-ledger-icon-box">
+                          <ItemIcon
+                            itemId={inspectedSlot.itemId}
+                            size={40}
+                            quality={inspectedSlot.quality}
+                          />
+                        </span>
+                        <div>
+                          <strong>
+                            {translateKey(locale, inspectedDef.nameKey)}
+                            {inspectedSlot.quality === 1 ? ' ★' : ''}
+                          </strong>
+                          <div className="glimmer-shop-item-sub">×{inspectedSlot.count}</div>
+                        </div>
                       </div>
-                    </div>
-                    {inspectedDef.sellable && (
-                      <div className="glimmer-inv-stat">
-                        <span>{t(locale, 'fishing.sellValue')}:</span>
-                        <strong>
-                          {getItemSellPrice(inspectedSlot.itemId, inspectedSlot.quality)} g
-                        </strong>
-                      </div>
-                    )}
-                    {typeof inspectedDef.edibleStamina === 'number' && (
-                      <div className="glimmer-inv-stat">
-                        <span>{t(locale, 'hud.stamina')}:</span>
-                        <strong>+{inspectedDef.edibleStamina}</strong>
-                      </div>
-                    )}
-                    <p className="glimmer-shop-item-sub">{t(locale, 'journal.swapHint')}</p>
-                  </>
-                ) : (
-                  <p className="glimmer-shop-item-sub">{t(locale, 'journal.inspectPrompt')}</p>
-                )}
-              </aside>
+                      {inspectedDef.sellable && (
+                        <div className="glimmer-inv-stat">
+                          <span>{t(locale, 'fishing.sellValue')}:</span>
+                          <strong>
+                            {getItemSellPrice(inspectedSlot.itemId, inspectedSlot.quality)} g
+                          </strong>
+                        </div>
+                      )}
+                      {typeof inspectedDef.edibleStamina === 'number' && (
+                        <div className="glimmer-inv-stat">
+                          <span>{t(locale, 'hud.stamina')}:</span>
+                          <strong>+{inspectedDef.edibleStamina}</strong>
+                        </div>
+                      )}
+                      <p className="glimmer-shop-item-sub">{t(locale, 'journal.swapHint')}</p>
+                    </>
+                  ) : (
+                    <p className="glimmer-shop-item-sub">{t(locale, 'journal.inspectPrompt')}</p>
+                  )}
+                </aside>
+              </div>
             </div>
           )}
 
-          {tab === 'crafting' && (
-            <div className="glimmer-crafting-grid" data-testid="journal-crafting-panel">
-              {CRAFTING_RECIPES.map((recipe) => {
-                const craftable = recipe.ingredients.every(
-                  (ing) => countTotalItem(inventory, ing.itemId) >= ing.count,
-                );
-                return (
-                  <article
-                    key={recipe.id}
-                    className="glimmer-recipe-card"
-                    data-testid={`recipe-card-${recipe.id}`}
+          {tab === 'crafting' && (() => {
+            const totalCount = CRAFTING_RECIPES.length;
+            const craftableCount = CRAFTING_RECIPES.filter((recipe) =>
+              isRecipeCraftable(recipe, inventory),
+            ).length;
+            const visibleRecipes = filterCraftingRecipes(
+              CRAFTING_RECIPES,
+              inventory,
+              craftableOnly,
+            );
+
+            return (
+              <div className="glimmer-crafting-panel" data-testid="journal-crafting-panel">
+                <div className="glimmer-crafting-toolbar" data-testid="crafting-filter-bar">
+                  <button
+                    type="button"
+                    className={`glimmer-filter-pill${craftableOnly ? ' is-active' : ''}`}
+                    data-testid="crafting-filter-craftable"
+                    aria-pressed={craftableOnly}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onPlayUiClick();
+                      setCraftableOnly((prev) => !prev);
+                    }}
                   >
-                    <div className="glimmer-recipe-header">
-                      <span className="glimmer-ledger-icon-box">
-                        <ItemIcon itemId={recipe.id} size={28} />
-                      </span>
-                      <div className="glimmer-recipe-title-col">
-                        <strong>
-                          {translateKey(locale, recipe.nameKey)}
-                          {recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
-                        </strong>
-                        <span className="glimmer-shop-item-sub">
-                          {translateKey(locale, recipe.descKey)}
-                        </span>
-                      </div>
-                    </div>
+                    <span>{t(locale, 'journal.craftableOnlyFilter')}</span>
+                    <span className="glimmer-filter-count">
+                      ({craftableCount}/{totalCount})
+                    </span>
+                  </button>
+                </div>
 
-                    <div className="glimmer-recipe-ingredients">
-                      {recipe.ingredients.map((ing) => {
-                        const owned = countTotalItem(inventory, ing.itemId);
-                        const ok = owned >= ing.count;
-                        const ingDef = getItemDef(ing.itemId);
-                        return (
-                          <span
-                            key={ing.itemId}
-                            className={`glimmer-ingredient-chip${ok ? ' is-ready' : ' is-missing'}`}
-                            title={ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}
-                          >
-                            <ItemIcon itemId={ing.itemId} size={15} />
-                            <span>
-                              {ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}{' '}
-                              {owned}/{ing.count}
-                            </span>
-                          </span>
-                        );
-                      })}
-                    </div>
-
+                {visibleRecipes.length === 0 ? (
+                  <div className="glimmer-crafting-empty" data-testid="crafting-empty-state">
+                    <p className="glimmer-crafting-empty-text">
+                      {t(locale, 'journal.craftableEmpty')}
+                    </p>
                     <button
                       type="button"
-                      className="glimmer-primary-btn glimmer-btn-compact"
-                      disabled={!craftable}
-                      data-testid={`craft-btn-${recipe.id}`}
+                      className="glimmer-secondary-btn glimmer-btn-compact"
+                      data-testid="crafting-show-all-btn"
                       onClick={(e) => {
                         e.currentTarget.blur();
-                        onCraftItem(recipe.id);
+                        onPlayUiClick();
+                        setCraftableOnly(false);
                       }}
                     >
-                      {t(locale, 'journal.craftBtn')}
+                      {t(locale, 'journal.showAllRecipesBtn')}
                     </button>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                  </div>
+                ) : (
+                  <div className="glimmer-crafting-grid">
+                    {visibleRecipes.map((recipe) => {
+                      const craftable = isRecipeCraftable(recipe, inventory);
+                      return (
+                        <article
+                          key={recipe.id}
+                          className="glimmer-recipe-card"
+                          data-testid={`recipe-card-${recipe.id}`}
+                        >
+                          <div className="glimmer-recipe-header">
+                            <span className="glimmer-ledger-icon-box">
+                              <ItemIcon itemId={recipe.id} size={28} />
+                            </span>
+                            <div className="glimmer-recipe-title-col">
+                              <strong>
+                                {translateKey(locale, recipe.nameKey)}
+                                {recipe.outputCount > 1 ? ` ×${recipe.outputCount}` : ''}
+                              </strong>
+                              <span className="glimmer-shop-item-sub">
+                                {translateKey(locale, recipe.descKey)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="glimmer-recipe-ingredients">
+                            {recipe.ingredients.map((ing) => {
+                              const owned = countTotalItem(inventory, ing.itemId);
+                              const ok = owned >= ing.count;
+                              const ingDef = getItemDef(ing.itemId);
+                              return (
+                                <span
+                                  key={ing.itemId}
+                                  className={`glimmer-ingredient-chip${ok ? ' is-ready' : ' is-missing'}`}
+                                  title={ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}
+                                >
+                                  <ItemIcon itemId={ing.itemId} size={15} />
+                                  <span>
+                                    {ingDef ? translateKey(locale, ingDef.nameKey) : ing.itemId}{' '}
+                                    {owned}/{ing.count}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+
+                          <button
+                            type="button"
+                            className="glimmer-primary-btn glimmer-btn-compact"
+                            disabled={!craftable}
+                            data-testid={`craft-btn-${recipe.id}`}
+                            onClick={(e) => {
+                              e.currentTarget.blur();
+                              onCraftItem(recipe.id);
+                            }}
+                          >
+                            {t(locale, 'journal.craftBtn')}
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {tab === 'almanac' && (
             <div className="glimmer-almanac-wrap" data-testid="journal-almanac-panel">
@@ -1217,6 +1310,7 @@ export function ConnectedJournalModal() {
       onSetTab={(nextTab) => actions?.setJournalTab(nextTab)}
       onClose={() => actions?.closeJournal()}
       onSwapInventorySlots={(from, to) => actions?.swapInventorySlots(from, to)}
+      onSortInventory={() => actions?.sortInventory()}
       onCraftItem={(recipeId) => actions?.craftItem(recipeId)}
       onStartHeartEvent={(eventId, isReplay) => actions?.startHeartEvent(eventId, isReplay)}
       onClaimMasteryPillar={(pillarId) => actions?.claimMasteryPillar(pillarId)}

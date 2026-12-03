@@ -51,6 +51,8 @@ export interface Dictionary {
     photoBtn: string;
     controlsShow: string;
     controlsHide: string;
+    cycleHotbarRow: string;
+    cycleHotbarRowHint: string;
   };
   prompts: {
     harvest: string;
@@ -407,6 +409,12 @@ export interface Dictionary {
     swapHint: string;
     inspectPrompt: string;
     craftBtn: string;
+    sortByTypeBtn: string;
+    inventorySorted: string;
+    inventoryAlreadySorted: string;
+    craftableOnlyFilter: string;
+    craftableEmpty: string;
+    showAllRecipesBtn: string;
     almanacProgress: string;
     coopRosterTitle: string;
     coopChickensLabel: string;
@@ -509,6 +517,10 @@ export interface Dictionary {
     subtitle: string;
     autoCollectorSubtitle: string;
     colorTagLabel: string;
+    quickStackBtn: string;
+    quickStackHint: string;
+    quickStackDone: string;
+    quickStackNone: string;
     colors: {
       cedar: string;
       terracotta: string;
@@ -1284,6 +1296,8 @@ export const zh: Dictionary = {
     photoBtn: '拍照',
     controlsShow: '展开操作提示',
     controlsHide: '收起操作提示',
+    cycleHotbarRow: '切换快捷栏行',
+    cycleHotbarRowHint: '循环切换背包行到快捷栏（R 下一行 / Shift+R 上一行）',
   },
   prompts: {
     harvest: '采摘 {item}',
@@ -1640,6 +1654,12 @@ export const zh: Dictionary = {
     swapHint: '点击两个格子即可互换物品位置',
     inspectPrompt: '点击左侧任意物品格子查看价值与体力加成，再次点击目标格子互换位置。',
     craftBtn: '立即制作',
+    sortByTypeBtn: '按类别整理',
+    inventorySorted: '已按类别整理背包',
+    inventoryAlreadySorted: '背包已经整理完毕',
+    craftableOnlyFilter: '仅显示可制作',
+    craftableEmpty: '当前材料暂不足以制作任何配方，先去收集一些素材吧。',
+    showAllRecipesBtn: '显示全部配方',
     almanacProgress: '溪谷收集图鉴进度',
     coopRosterTitle: '鸡舍近况',
     coopChickensLabel: '鸡群数量',
@@ -1754,6 +1774,10 @@ export const zh: Dictionary = {
     subtitle: '点击箱格或背包格存取物品（按住 Shift 每次存取 1 个）',
     autoCollectorSubtitle: '自动汇集鸡舍与畜棚清晨产出的蛋、奶与羊毛（按住 Shift 每次存取 1 个）',
     colorTagLabel: '箱盖色标',
+    quickStackBtn: '一键堆叠',
+    quickStackHint: '将背包中与箱内相同的物品自动归入木箱',
+    quickStackDone: '已一键存入 {count} 件物品',
+    quickStackNone: '背包中没有与箱内匹配的物品可存入',
     colors: {
       cedar: '雪松原木',
       terracotta: '赤陶暖红',

@@ -159,6 +159,14 @@ function CameraGlyph() {
   );
 }
 
+function RowCycleGlyph() {
+  return (
+    <svg className="glimmer-hud-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M2 4h9V2l3 3-3 3V6H2V4zm12 8H5v2l-3-3 3-3v2h9v2z" />
+    </svg>
+  );
+}
+
 function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): ToolTier {
   switch (toolKind) {
     case 'hoe':
@@ -642,6 +650,10 @@ export function HUD() {
                     <kbd className="glimmer-kbd">Tab / I / C</kbd>
                     <span>{t(locale, 'hud.journalBtn')}</span>
                   </span>
+                  <span className="glimmer-control-item">
+                    <kbd className="glimmer-kbd">R</kbd>
+                    <span>{t(locale, 'hud.cycleHotbarRow')}</span>
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -717,68 +729,85 @@ export function HUD() {
               </div>
             )}
 
-            <nav
-              className="glimmer-hotbar"
-              aria-label={t(locale, 'hud.slotSelect')}
-              data-testid="hotbar"
-            >
-              {Array.from({ length: 9 }, (_, index) => {
-                const stack = hotbar[index] ?? null;
-                const def = stack ? getItemDef(stack.itemId) : undefined;
-                const isSelected = index === selectedSlot;
-                const tier = resolveToolTier(def?.toolKind, toolTiers);
-                const isWateringCan = def?.toolKind === 'watering_can';
-                const waterPct =
-                  wateringCanMax > 0
-                    ? Math.max(0, Math.min(100, (wateringCanWater / wateringCanMax) * 100))
-                    : 0;
-                const showCount =
-                  stack !== null &&
-                  (stack.count > 1 || (def !== undefined && def.stackable));
+            <div className="glimmer-hotbar-wrap">
+              <span className="glimmer-hotbar-balance-spacer" aria-hidden="true" />
+              <nav
+                className="glimmer-hotbar"
+                aria-label={t(locale, 'hud.slotSelect')}
+                data-testid="hotbar"
+              >
+                {Array.from({ length: 9 }, (_, index) => {
+                  const stack = hotbar[index] ?? null;
+                  const def = stack ? getItemDef(stack.itemId) : undefined;
+                  const isSelected = index === selectedSlot;
+                  const tier = resolveToolTier(def?.toolKind, toolTiers);
+                  const isWateringCan = def?.toolKind === 'watering_can';
+                  const waterPct =
+                    wateringCanMax > 0
+                      ? Math.max(0, Math.min(100, (wateringCanWater / wateringCanMax) * 100))
+                      : 0;
+                  const showCount =
+                    stack !== null &&
+                    (stack.count > 1 || (def !== undefined && def.stackable));
 
-                return (
-                  <button
-                    key={index}
-                    type="button"
-                    className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}`}
-                    data-testid={`hotbar-slot-${index}`}
-                    aria-pressed={isSelected}
-                    title={def ? translateKey(locale, def.nameKey) : `${index + 1}`}
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      actions?.selectHotbarSlot(index);
-                    }}
-                  >
-                    <span className="glimmer-slot-key">{index + 1}</span>
-                    {stack && (
-                      <>
-                        <ItemIcon
-                          itemId={stack.itemId}
-                          size={32}
-                          toolTier={tier}
-                          quality={stack.quality}
-                          className="glimmer-slot-icon"
-                        />
-                        {stack.quality === 1 && (
-                          <span className="glimmer-slot-star" aria-label={t(locale, 'hud.starQuality')}>
-                            ★
-                          </span>
-                        )}
-                        {showCount && <span className="glimmer-slot-count">{stack.count}</span>}
-                        {isWateringCan && (
-                          <span className="glimmer-can-meter" aria-hidden="true">
-                            <span
-                              className="glimmer-can-meter-fill"
-                              style={{ width: `${waterPct}%` }}
-                            />
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}`}
+                      data-testid={`hotbar-slot-${index}`}
+                      aria-pressed={isSelected}
+                      title={def ? translateKey(locale, def.nameKey) : `${index + 1}`}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        actions?.selectHotbarSlot(index);
+                      }}
+                    >
+                      <span className="glimmer-slot-key">{index + 1}</span>
+                      {stack && (
+                        <>
+                          <ItemIcon
+                            itemId={stack.itemId}
+                            size={32}
+                            toolTier={tier}
+                            quality={stack.quality}
+                            className="glimmer-slot-icon"
+                          />
+                          {stack.quality === 1 && (
+                            <span className="glimmer-slot-star" aria-label={t(locale, 'hud.starQuality')}>
+                              ★
+                            </span>
+                          )}
+                          {showCount && <span className="glimmer-slot-count">{stack.count}</span>}
+                          {isWateringCan && (
+                            <span className="glimmer-can-meter" aria-hidden="true">
+                              <span
+                                className="glimmer-can-meter-fill"
+                                style={{ width: `${waterPct}%` }}
+                              />
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+              <button
+                type="button"
+                className="glimmer-hotbar-cycle-btn"
+                data-testid="hotbar-cycle-row-btn"
+                title={t(locale, 'hud.cycleHotbarRowHint')}
+                aria-label={t(locale, 'hud.cycleHotbarRow')}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  actions?.cycleHotbarRow(e.shiftKey ? -1 : 1);
+                }}
+              >
+                <RowCycleGlyph />
+                <span className="glimmer-hotbar-cycle-key">R</span>
+              </button>
+            </div>
           </div>
 
           {/* Right-Side Vertical Cozy Stamina Bar */}

@@ -58,6 +58,7 @@ import {
   isMachinePlaceableId,
   isPlayerOnSpeedPath,
   placeCraftableOnTile,
+  quickStackToChest,
   setChestColorTag,
   withdrawFromChest,
 } from '../sim/crafting';
@@ -122,7 +123,9 @@ import {
   eatSelectedItem,
   getSelectedItem,
   recordItemDiscovery,
+  rotateInventoryRows,
   selectHotbarSlot,
+  sortInventoryByCategory,
 } from '../sim/inventory';
 import { claimMasteryPillar } from '../sim/mastery';
 import {
@@ -399,6 +402,7 @@ export class GameApp {
         onTogglePhotoMode: () => this.togglePhotoMode(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
+        onCycleHotbarRow: (direction) => this.cycleHotbarRow(direction),
         onToggleMute: () => this.toggleMute(),
         onTogglePause: () => this.togglePauseModal(),
         onToggleWorldMap: () => this.toggleWorldMap(),
@@ -1111,6 +1115,7 @@ export class GameApp {
   private registerStoreActions(): void {
     gameStore.getState().setActions({
       selectHotbarSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
+      cycleHotbarRow: (direction = 1) => this.cycleHotbarRow(direction),
       togglePauseModal: () => this.togglePauseModal(),
       toggleWorldMap: () => this.toggleWorldMap(),
       closeWorldMap: () => this.closeWorldMap(),
@@ -1189,6 +1194,7 @@ export class GameApp {
       },
       closeJournal: () => this.closeJournal(),
       swapInventorySlots: (fromIndex, toIndex) => this.swapInventorySlots(fromIndex, toIndex),
+      sortInventory: () => this.sortInventory(),
       craftItem: (recipeId) => {
         this.sceneManager.foleySynth.playUiClick();
         const res = craftRecipe(this.world, recipeId);
@@ -1245,6 +1251,7 @@ export class GameApp {
         );
         this.applySimResult(res);
       },
+      quickStackChest: () => this.quickStackChest(),
       setChestColor: (colorTag) => {
         if (!this.chestModal) return;
         this.sceneManager.foleySynth.playUiClick();
@@ -2569,6 +2576,26 @@ export class GameApp {
     this.selectHotbarSlot(next);
   }
 
+  private cycleHotbarRow(direction: 1 | -1 = 1): void {
+    if (this.isGameplayPaused()) return;
+    if (this.fishingState.phase !== 'idle' && this.fishingState.phase !== 'charging') {
+      return;
+    }
+    if (this.fishingState.phase === 'charging') {
+      cancelFishing(this.fishingState, this.world);
+    }
+    this.toolChargeState = null;
+    this.primaryHoldRepeat = null;
+    if (rotateInventoryRows(this.world.player.inventory, direction)) {
+      void this.sceneManager.audioEngine.unlock();
+      this.sceneManager.foleySynth.playUiClick();
+      const zone = getActiveZone(this.world);
+      const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
+      this.syncStore(hovered);
+      this.syncQATelemetry(true);
+    }
+  }
+
   private toggleMute(): void {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.audioEngine.toggleMute();
@@ -3146,6 +3173,34 @@ export class GameApp {
     this.world.player.inventory[fromIndex] = b;
     this.world.player.inventory[toIndex] = a;
     this.syncStore(null);
+  }
+
+  private sortInventory(): void {
+    const changed = sortInventoryByCategory(this.world.player.inventory);
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    this.syncStore(null);
+    this.syncQATelemetry(true);
+    this.showToast(changed ? 'journal.inventorySorted' : 'journal.inventoryAlreadySorted');
+  }
+
+  private quickStackChest(): void {
+    if (!this.chestModal) return;
+    const res = quickStackToChest(
+      this.world,
+      this.chestModal.zone,
+      this.chestModal.x,
+      this.chestModal.y,
+    );
+    void this.sceneManager.audioEngine.unlock();
+    this.sceneManager.foleySynth.playUiClick();
+    if (res.movedCount > 0) {
+      this.syncStore(null);
+      this.syncQATelemetry(true);
+      this.showToast('chest.quickStackDone', { count: res.movedCount });
+      return;
+    }
+    this.applySimResult(res);
   }
 
   private async refreshSlotList(): Promise<void> {
