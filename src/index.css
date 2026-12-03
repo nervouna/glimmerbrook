@@ -578,6 +578,21 @@ body,
   font-weight: 800;
 }
 
+.glimmer-hotbar-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.glimmer-hotbar-balance-spacer {
+  width: 44px;
+  height: 1px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
 .glimmer-hotbar {
   pointer-events: auto;
   display: inline-flex;
@@ -591,6 +606,52 @@ body,
     inset 0 0 0 2px #c98850,
     0 4px 0 #4f3222,
     0 12px 24px rgba(44, 34, 28, 0.35);
+}
+
+.glimmer-hotbar-cycle-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  width: 44px;
+  height: 52px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 2px solid #6e442c;
+  background-color: #efe4cf;
+  color: #4f3222;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  box-shadow:
+    inset 0 0 0 1px #fffaf0,
+    0 4px 0 #4f3222,
+    0 10px 20px rgba(44, 34, 28, 0.28);
+  transition: transform 90ms ease, background-color 90ms ease;
+}
+
+.glimmer-hotbar-cycle-btn:hover {
+  background-color: #fff7e6;
+  transform: translateY(-1px);
+}
+
+.glimmer-hotbar-cycle-btn:active {
+  transform: translateY(1px);
+}
+
+.glimmer-hotbar-cycle-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #6e442c;
+}
+
+@media (max-width: 720px) {
+  .glimmer-hotbar-balance-spacer {
+    display: none;
+  }
 }
 
 .glimmer-hotbar-slot {
@@ -2330,6 +2391,25 @@ body,
   font-weight: 800;
 }
 
+.glimmer-inventory-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-inventory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.glimmer-inventory-sort-btn {
+  pointer-events: auto;
+  margin-left: auto;
+}
+
 .glimmer-inventory-layout {
   display: grid;
   grid-template-columns: 1fr 220px;
@@ -2412,6 +2492,72 @@ body,
   text-align: right;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+.glimmer-crafting-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glimmer-crafting-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.glimmer-filter-pill {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #a86a3d;
+  background-color: #fffaf0;
+  color: #4f3222;
+  font-size: 12px;
+  font-weight: 800;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.glimmer-filter-pill:hover {
+  background-color: #fff4db;
+}
+
+.glimmer-filter-pill.is-active {
+  border-color: #4f3222;
+  background-color: #6e442c;
+  color: #fffaf0;
+}
+
+.glimmer-filter-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.glimmer-crafting-empty {
+  padding: 24px 16px;
+  border-radius: 8px;
+  border: 1.5px dashed #a86a3d;
+  background-color: #fffaf0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.glimmer-crafting-empty-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4f3222;
 }
 
 .glimmer-crafting-grid {
@@ -2773,6 +2919,27 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.glimmer-chest-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.glimmer-chest-quick-stack-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.glimmer-quick-stack-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .glimmer-section-heading {
@@ -5287,11 +5454,18 @@ body,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-hud-icon-btn,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-locale-btn,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-hotbar-slot,
+.glimmer-viewport[data-high-contrast='true'] .glimmer-hotbar-cycle-btn,
+.glimmer-viewport[data-high-contrast='true'] .glimmer-filter-pill,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-tag-gold,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-tag-neutral,
 .glimmer-viewport[data-high-contrast='true'] .glimmer-gold-pill {
   border-color: #16100c;
   color: #140d09;
+}
+
+.glimmer-viewport[data-high-contrast='true'] .glimmer-filter-pill.is-active {
+  background-color: #16100c;
+  color: #fffdf5;
 }
 
 .glimmer-viewport[data-high-contrast='true'] .glimmer-hotbar-slot.is-selected {

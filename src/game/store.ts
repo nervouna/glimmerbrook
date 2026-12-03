@@ -134,6 +134,7 @@ export interface ChestModalTarget {
 
 export interface GameUIActions {
   selectHotbarSlot: (slotIndex: number) => void;
+  cycleHotbarRow: (direction?: 1 | -1) => void;
   togglePauseModal: () => void;
   toggleWorldMap: () => void;
   closeWorldMap: () => void;
@@ -163,11 +164,13 @@ export interface GameUIActions {
   setJournalTab: (tab: JournalTabKind) => void;
   closeJournal: () => void;
   swapInventorySlots: (fromIndex: number, toIndex: number) => void;
+  sortInventory: () => void;
   craftItem: (recipeId: string) => void;
   claimMasteryPillar: (pillarId: MasteryPillarId) => void;
   closeChest: () => void;
   depositChestSlot: (playerSlotIndex: number, count?: number) => void;
   withdrawChestSlot: (chestIndex: number, count?: number) => void;
+  quickStackChest: () => void;
   setChestColor: (colorTag: string) => void;
   closeBulletin: () => void;
   acceptBulletinRequest: (requestId: string) => void;

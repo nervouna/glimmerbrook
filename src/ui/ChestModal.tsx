@@ -2,7 +2,7 @@ import { getItemDef } from '../content/items';
 import { CHEST_COLOR_TAGS } from '../content/recipes';
 import { useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
-import { CHEST_CAPACITY } from '../sim/crafting';
+import { CHEST_CAPACITY, countQuickStackableItems } from '../sim/crafting';
 import { ItemIcon } from './ItemIcon';
 
 export function ConnectedChestModal() {
@@ -21,6 +21,9 @@ export function ConnectedChestModal() {
   const isAutoCollector = chestPlaceableId === 'auto_collector';
   const titleKey = isAutoCollector ? 'craftables.auto_collector' : 'craftables.chest';
   const subtitleKey = isAutoCollector ? 'chest.autoCollectorSubtitle' : 'chest.subtitle';
+  const quickStackableCount = !isAutoCollector
+    ? countQuickStackableItems(playerInventory, chestInventory)
+    : 0;
 
   return (
     <div
@@ -113,7 +116,27 @@ export function ConnectedChestModal() {
           </section>
 
           <section className="glimmer-chest-section">
-            <h3 className="glimmer-section-heading">{t(locale, 'journal.tabs.inventory')}</h3>
+            <div className="glimmer-chest-section-head">
+              <h3 className="glimmer-section-heading">{t(locale, 'journal.tabs.inventory')}</h3>
+              {!isAutoCollector && (
+                <button
+                  type="button"
+                  className="glimmer-secondary-btn glimmer-btn-compact glimmer-chest-quick-stack-btn"
+                  data-testid="chest-quick-stack-btn"
+                  disabled={chestInventory.length === 0 || quickStackableCount === 0}
+                  title={t(locale, 'chest.quickStackHint')}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    actions?.quickStackChest();
+                  }}
+                >
+                  <span>{t(locale, 'chest.quickStackBtn')}</span>
+                  {quickStackableCount > 0 && (
+                    <span className="glimmer-quick-stack-badge">({quickStackableCount})</span>
+                  )}
+                </button>
+              )}
+            </div>
             <div className="glimmer-inv-grid">
               {playerInventory.map((stack, idx) => {
                 const def = stack ? getItemDef(stack.itemId) : undefined;
