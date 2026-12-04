@@ -65,11 +65,14 @@ export interface HoveredTileSnapshot {
   inRange: boolean;
 }
 
+export type ToastTone = 'default' | 'warn' | 'danger';
+
 export interface ActiveToast {
   id: number;
   messageKey: string;
   params?: Record<string, string | number>;
   titleKey?: string;
+  tone?: ToastTone;
 }
 
 export interface ContextualPromptState {
@@ -272,6 +275,7 @@ export interface GameUIState {
   gold: number;
   stamina: number;
   maxStamina: number;
+  staminaGuardPulse: number;
   selectedSlot: number;
   hotbar: Array<ItemStack | null>;
   inventory: Array<ItemStack | null>;
@@ -382,6 +386,7 @@ export interface GameUIState {
   setQATelemetry: (enabled: boolean, telemetry: QATelemetry | null) => void;
   setActions: (actions: GameUIActions | null) => void;
   setToast: (toast: ActiveToast | null) => void;
+  bumpStaminaGuardPulse: () => void;
   setMorningNoteKey: (key: string | null) => void;
   setTitleScreenOpen: (open: boolean) => void;
   setArrivalLetterOpen: (open: boolean, fromDesk?: boolean) => void;
@@ -716,6 +721,7 @@ export function createGameStore() {
     gold: 150,
     stamina: 100,
     maxStamina: 100,
+    staminaGuardPulse: 0,
     selectedSlot: 0,
     hotbar: createStarterInventory().slice(0, HOTBAR_SIZE),
     inventory: createStarterInventory(),
@@ -845,6 +851,8 @@ export function createGameStore() {
       set({ qaTelemetryEnabled, qaTelemetry }),
     setActions: (actions) => set({ actions }),
     setToast: (toast) => set({ toast }),
+    bumpStaminaGuardPulse: () =>
+      set((state) => ({ staminaGuardPulse: state.staminaGuardPulse + 1 })),
     setMorningNoteKey: (morningNoteKey) => set({ morningNoteKey }),
     setTitleScreenOpen: (titleScreenOpen) => set({ titleScreenOpen }),
     setArrivalLetterOpen: (arrivalLetterOpen, fromDesk = false) =>

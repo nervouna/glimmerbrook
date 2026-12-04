@@ -1038,6 +1038,35 @@ export class FoleySynth {
     }
   }
 
+  playStaminaLowWarn(): void {
+    this.lastPlayedSound = 'stamina_low_warn';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest || ctx.state === 'suspended' || ctx.state === 'closed') {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.14, 'triangle', 329.63, 329.63, 0.065);
+    this.triggerTone(ctx, dest, now, 0.14, 'sine', 329.63, 329.63, 0.055);
+    this.triggerTone(ctx, dest, now + 0.11, 0.22, 'triangle', 261.63, 258.0, 0.06);
+    this.triggerTone(ctx, dest, now + 0.11, 0.22, 'sine', 261.63, 258.0, 0.055);
+  }
+
+  playStaminaCriticalWarn(): void {
+    this.lastPlayedSound = 'stamina_critical_warn';
+    const ctx = this.engine.getContext();
+    const dest = this.engine.getSfxInput();
+    if (!ctx || !dest || ctx.state === 'suspended' || ctx.state === 'closed') {
+      return;
+    }
+    const now = ctx.currentTime;
+    this.triggerTone(ctx, dest, now, 0.08, 'sine', 132, 68, 0.13);
+    this.triggerTone(ctx, dest, now + 0.11, 0.09, 'sine', 118, 62, 0.12);
+    this.triggerTone(ctx, dest, now + 0.03, 0.14, 'triangle', 293.66, 293.66, 0.075);
+    this.triggerTone(ctx, dest, now + 0.14, 0.2, 'triangle', 246.94, 242.0, 0.075);
+    this.triggerTone(ctx, dest, now + 0.14, 0.2, 'sine', 246.94, 242.0, 0.06);
+  }
+
   private triggerTone(
     ctx: AudioContext,
     dest: AudioNode,

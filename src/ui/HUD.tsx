@@ -11,6 +11,7 @@ import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { getCavernStratum } from '../sim/cavern';
 import { getFestivalParticipationKey } from '../sim/festivals';
+import { findBestHotbarEdible, getStaminaWarningTier } from '../sim/stamina';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
 import { ItemIcon } from './ItemIcon';
@@ -336,6 +337,7 @@ export function HUD() {
   const gold = useGameStore((s) => s.gold);
   const stamina = useGameStore((s) => s.stamina);
   const maxStamina = useGameStore((s) => s.maxStamina);
+  const staminaGuardPulse = useGameStore((s) => s.staminaGuardPulse);
   const selectedSlot = useGameStore((s) => s.selectedSlot);
   const hotbar = useGameStore((s) => s.hotbar);
   const toolTiers = useGameStore((s) => s.toolTiers);
@@ -397,8 +399,20 @@ export function HUD() {
       : (`weather.${weather}` as const);
   const dayText = translateKey(locale, 'hud.dayLabel', { day });
   const staminaPct = maxStamina > 0 ? Math.max(0, Math.min(100, (stamina / maxStamina) * 100)) : 0;
+  const staminaTier = getStaminaWarningTier(stamina, maxStamina);
   const staminaLevelClass =
-    staminaPct <= 25 ? 'is-low' : staminaPct <= 50 ? 'is-mid' : 'is-high';
+    staminaTier === 'critical'
+      ? 'is-critical'
+      : staminaTier === 'low'
+        ? 'is-low'
+        : staminaPct <= 50
+          ? 'is-mid'
+          : 'is-high';
+  const bestEdible = findBestHotbarEdible(hotbar);
+  const bestEdibleDef = bestEdible ? getItemDef(bestEdible.itemId) : undefined;
+  const showEdibleSlotHint = staminaTier === 'low' || staminaTier === 'critical';
+  const toastToneClass =
+    toast?.tone === 'warn' ? ' is-warn' : toast?.tone === 'danger' ? ' is-danger' : '';
 
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
@@ -420,6 +434,7 @@ export function HUD() {
     dialogueOpen ||
     sleepConfirmOpen ||
     restBenchOpen;
+  const showFatigueCue = showGameplayHud && staminaTier === 'critical' && !modalOpen;
   const hideBottomLeftLegend = shouldShowTouchControls({
     mode: touchControlsMode,
     coarsePointer: detectCoarsePointerEnvironment(),
@@ -429,6 +444,13 @@ export function HUD() {
 
   return (
     <>
+      {showFatigueCue && (
+        <div
+          className="glimmer-fatigue-vignette"
+          data-testid="stamina-fatigue-vignette"
+          aria-hidden="true"
+        />
+      )}
       <div className="glimmer-ui-overlay">
         {showGameplayHud && (
         <>
@@ -466,7 +488,11 @@ export function HUD() {
           {/* Top-Center Floating Toasts & Morning Note Banner */}
           <div className="glimmer-hud-top-center">
             {toast && (
-              <div className="glimmer-toast-pill" role="status" data-testid="hud-toast">
+              <div
+                className={`glimmer-toast-pill${toastToneClass}`}
+                role="status"
+                data-testid="hud-toast"
+              >
                 {toast.titleKey && (
                   <div className="glimmer-toast-title">
                     {translateKey(locale, toast.titleKey)}
@@ -752,12 +778,16 @@ export function HUD() {
                   const showCount =
                     stack !== null &&
                     (stack.count > 1 || (def !== undefined && def.stackable));
+                  const isEdibleHint =
+                    showEdibleSlotHint &&
+                    typeof def?.edibleStamina === 'number' &&
+                    def.edibleStamina > 0;
 
                   return (
                     <button
                       key={index}
                       type="button"
-                      className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}`}
+                      className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}${isEdibleHint ? ' is-edible-hint' : ''}`}
                       data-testid={`hotbar-slot-${index}`}
                       aria-pressed={isSelected}
                       title={def ? translateKey(locale, def.nameKey) : `${index + 1}`}
@@ -819,8 +849,50 @@ export function HUD() {
             className="glimmer-hud-bottom-right"
             aria-label={t(locale, 'hud.stamina')}
             data-testid="stamina-bar"
+            data-stamina-tier={staminaTier}
+            title={
+              staminaTier === 'critical'
+                ? t(locale, 'hud.staminaCritical')
+                : staminaTier === 'low'
+                  ? t(locale, 'hud.staminaLow')
+                  : t(locale, 'hud.stamina')
+            }
           >
-            <div className="glimmer-stamina-frame">
+            {showFatigueCue && (
+              <div
+                className="glimmer-stamina-warning-chip"
+                data-testid="stamina-warning-chip"
+                role="status"
+              >
+                <div className="glimmer-stamina-warning-title">
+                  {t(locale, 'hud.staminaCritical')}
+                </div>
+                {bestEdible && bestEdibleDef ? (
+                  <button
+                    type="button"
+                    className="glimmer-stamina-eat-btn"
+                    data-testid="stamina-eat-hint-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      actions?.selectHotbarSlot(bestEdible.slotIndex);
+                    }}
+                  >
+                    {translateKey(locale, 'hud.staminaEatHint', {
+                      key: bestEdible.slotIndex + 1,
+                      item: translateKey(locale, bestEdibleDef.nameKey),
+                    })}
+                  </button>
+                ) : (
+                  <div className="glimmer-stamina-rest-hint">
+                    {t(locale, 'hud.staminaRestHint')}
+                  </div>
+                )}
+              </div>
+            )}
+            <div
+              key={staminaGuardPulse > 0 ? staminaGuardPulse : 0}
+              className={`glimmer-stamina-frame${staminaTier === 'low' ? ' is-low' : staminaTier === 'critical' ? ' is-critical' : ''}${staminaGuardPulse > 0 ? ' is-guard-shake' : ''}`}
+            >
               <div className="glimmer-stamina-label">{t(locale, 'hud.stamina')}</div>
               <div className="glimmer-stamina-track">
                 <div

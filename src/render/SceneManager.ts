@@ -9,7 +9,7 @@ import type { WorldCritterInstance } from '../sim/critters';
 import type { SimEvent } from '../sim/events';
 import { getCavernStratum } from '../sim/cavern';
 import type { FishingSessionState } from '../sim/fishing';
-import { ensureZone, getTile } from '../sim/grid';
+import { ensureZone, getActiveZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
@@ -533,6 +533,11 @@ export class SceneManager {
     const safeSec = Number.isFinite(durationSec) ? Math.max(0, durationSec) : 14.0;
     this.lanternBurstRemainingSec = Math.max(this.lanternBurstRemainingSec, safeSec);
     this.skyLanternFX.setActive(true);
+  }
+
+  spawnFatigueSweat(world: WorldState, worldX: number, worldZ: number): void {
+    const groundY = samplePlayerGroundY(getActiveZone(world), worldX, worldZ);
+    this.juiceFX.spawnFatigueSweat(worldX, groundY, worldZ);
   }
 
   handleSimEvents(events: readonly SimEvent[], world: WorldState): void {

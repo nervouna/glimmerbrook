@@ -53,6 +53,10 @@ export interface Dictionary {
     controlsHide: string;
     cycleHotbarRow: string;
     cycleHotbarRowHint: string;
+    staminaLow: string;
+    staminaCritical: string;
+    staminaEatHint: string;
+    staminaRestHint: string;
   };
   prompts: {
     harvest: string;
@@ -807,6 +811,9 @@ export interface Dictionary {
     nightForageBloomed: string;
     companionshipAlreadyDone: string;
     companionshipUnavailable: string;
+    lowStaminaWarn: string;
+    criticalStaminaWarn: string;
+    staminaExhaustionGuard: string;
   };
   dialogue: {
     heartsLabel: string;
@@ -1492,6 +1499,10 @@ export const zh: Dictionary = {
     controlsHide: '收起操作提示',
     cycleHotbarRow: '切换快捷栏行',
     cycleHotbarRowHint: '循环切换背包行到快捷栏（R 下一行 / Shift+R 上一行）',
+    staminaLow: '体力偏低',
+    staminaCritical: '体力告急',
+    staminaEatHint: '按 {key} 吃{item}',
+    staminaRestHint: '进食或长椅歇息',
   },
   prompts: {
     harvest: '采摘 {item}',
@@ -2258,6 +2269,9 @@ export const zh: Dictionary = {
     nightForageBloomed: '夜色降临，溪谷角落悄然绽放出荧荧发亮的夜采珍品！',
     companionshipAlreadyDone: '今天已经和这位乡邻共度过暮光时刻啦',
     companionshipUnavailable: '暮光同行仅在每日 16:30 至 20:30 开放',
+    lowStaminaWarn: '体力偏低，记得吃点食物或在长椅歇息',
+    criticalStaminaWarn: '体力告急！再继续干活就要累倒了',
+    staminaExhaustionGuard: '体力即将耗尽，已暂缓挥动！请先补充体力（4秒内再次点击将强行透支昏倒）',
   },
   dialogue: {
     heartsLabel: '好感度',
