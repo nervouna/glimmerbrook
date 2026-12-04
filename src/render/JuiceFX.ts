@@ -722,6 +722,25 @@ export class JuiceFX {
     this.syncInstancedBuffers();
   }
 
+  spawnFatigueSweat(worldX: number, groundY: number, worldZ: number): void {
+    this.eventSeq += 1;
+    this.spawnBurst(
+      this.particles,
+      MAX_PARTICLES,
+      worldX,
+      groundY + 1.08,
+      worldZ,
+      6,
+      [PALETTE.waterShallow, PALETTE.iceBlue, PALETTE.snowHighlight],
+      1.35,
+      2.35,
+      8.5,
+      0.52,
+      0.85,
+    );
+    this.syncInstancedBuffers();
+  }
+
   clear(): void {
     this.particles.length = 0;
     this.sparkles.length = 0;

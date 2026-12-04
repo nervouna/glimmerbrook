@@ -122,7 +122,11 @@ export function ConnectedTitleDiorama() {
 
       {toast && (
         <div className="glimmer-hud-top-center">
-          <div className="glimmer-toast-pill" role="status" data-testid="title-toast">
+          <div
+            className={`glimmer-toast-pill${toast.tone === 'warn' ? ' is-warn' : toast.tone === 'danger' ? ' is-danger' : ''}`}
+            role="status"
+            data-testid="title-toast"
+          >
             {toast.titleKey && (
               <div className="glimmer-toast-title">{translateKey(locale, toast.titleKey)}</div>
             )}

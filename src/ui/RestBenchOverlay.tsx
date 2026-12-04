@@ -1,4 +1,4 @@
-import { useGameStore } from '../game/store';
+import { type ToastTone, useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import type { ZoneId } from '../sim/state';
 import { REST_BENCH_MAX_MINUTE, formatClock } from '../sim/time';
@@ -37,7 +37,12 @@ export interface RestBenchOverlayProps {
   zoneId: ZoneId;
   minuteOfDay: number;
   restFadePulse: number;
-  toast: { messageKey: string; params?: Record<string, string | number>; titleKey?: string } | null;
+  toast: {
+    messageKey: string;
+    params?: Record<string, string | number>;
+    titleKey?: string;
+    tone?: ToastTone;
+  } | null;
   onRestAdvance: () => void;
   onStandUp: () => void;
 }
@@ -69,7 +74,11 @@ export function RestBenchOverlay({
 
       {toast && (
         <div className="glimmer-hud-top-center">
-          <div className="glimmer-toast-pill" role="status" data-testid="rest-bench-toast">
+          <div
+            className={`glimmer-toast-pill${toast.tone === 'warn' ? ' is-warn' : toast.tone === 'danger' ? ' is-danger' : ''}`}
+            role="status"
+            data-testid="rest-bench-toast"
+          >
             {toast.titleKey && (
               <div className="glimmer-toast-title">{translateKey(locale, toast.titleKey)}</div>
             )}

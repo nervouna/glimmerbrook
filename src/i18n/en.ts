@@ -55,6 +55,10 @@ export const en: Dictionary = {
     controlsHide: 'Hide Controls',
     cycleHotbarRow: 'Cycle Hotbar Row',
     cycleHotbarRowHint: 'Cycle backpack rows onto hotbar (R Next / Shift+R Prev)',
+    staminaLow: 'Low Stamina',
+    staminaCritical: 'Exhausted!',
+    staminaEatHint: 'Key {key}: {item}',
+    staminaRestHint: 'Eat or rest',
   },
   prompts: {
     harvest: 'Harvest {item}',
@@ -825,6 +829,9 @@ export const en: Dictionary = {
     nightForageBloomed: 'Dusk has fallen — bioluminescent night forage blooms across the valley!',
     companionshipAlreadyDone: 'You already shared today’s dusk ritual with this villager',
     companionshipUnavailable: 'Dusk companionship rituals are available from 16:30 to 20:30',
+    lowStaminaWarn: 'Stamina is running low. Eat a snack or rest on a bench soon.',
+    criticalStaminaWarn: 'Stamina critical! Eat or rest before you pass out.',
+    staminaExhaustionGuard: 'Almost out of stamina! Swing paused (act again within 4s to push through).',
   },
   dialogue: {
     heartsLabel: 'Friendship',

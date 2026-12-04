@@ -1,6 +1,5 @@
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
-import { getBuffStaminaReduction } from './buffs';
 import { tryRevealCavernLadder } from './cavern';
 import { pickupEmptyPlaceable } from './crafting';
 import { excavateDigSpot } from './curios';
@@ -10,8 +9,10 @@ import { harvestCropOnTile } from './farming';
 import { getActiveZone, getTile, isBlockedByProp, isWithinTileReach } from './grid';
 import { deliverDropToPlayer, getSelectedItem } from './inventory';
 import { createRng, hashSeed } from './rng';
+import { TOOL_STAMINA_COST, getEffectiveToolStaminaCost } from './stamina';
 import {
   type Direction,
+  type PlaceableState,
   type PlayerState,
   type ToolTier,
   WATERING_CAN_CAPACITY,
@@ -19,9 +20,8 @@ import {
   type ZoneState,
 } from './state';
 
-export { WATERING_CAN_CAPACITY };
+export { TOOL_STAMINA_COST, WATERING_CAN_CAPACITY };
 export const MAX_TOOL_REACH = 2.25;
-export const TOOL_STAMINA_COST = 2;
 
 export function getWateringCanCapacity(tier: ToolTier): number {
   return WATERING_CAN_CAPACITY[tier];
@@ -103,15 +103,40 @@ function isStoneWellTile(zone: ZoneState, x: number, y: number): boolean {
 }
 
 function spendStaminaAndCheckPassOut(world: WorldState, amount: number, events: SimEvent[]): void {
-  if (amount <= 0) {
+  const effectiveCost = getEffectiveToolStaminaCost(world, amount);
+  if (effectiveCost <= 0) {
     return;
   }
-  const effectiveCost = Math.max(1, amount - getBuffStaminaReduction(world));
   world.player.stamina = Math.max(0, world.player.stamina - effectiveCost);
   if (world.player.stamina <= 0) {
     const passOut = triggerPassOutIfNeeded(world, 'stamina');
     events.push(...passOut.events);
   }
+}
+
+function resolveChargeTier(actualTier: ToolTier, charge: boolean | ToolTier): ToolTier {
+  if (typeof charge === 'number') {
+    return Math.min(actualTier, charge) as ToolTier;
+  }
+  return charge ? actualTier : 0;
+}
+
+function isTillableTile(zone: ZoneState, x: number, y: number): boolean {
+  const tile = getTile(zone, x, y);
+  return Boolean(
+    tile &&
+      !tile.tilled &&
+      !tile.obstacle &&
+      !tile.placeable &&
+      !tile.forage &&
+      !tile.digSpot &&
+      !isBlockedByProp(zone, x, y) &&
+      (tile.ground === 'grass' || tile.ground === 'dirt'),
+  );
+}
+
+function isPickupableEmptyPlaceable(placeable: PlaceableState): boolean {
+  return !placeable.processing && !(placeable.inventory && placeable.inventory.length > 0);
 }
 
 export function refillWateringCan(
@@ -151,6 +176,116 @@ function isRockKind(kind: string): kind is RockKind {
   );
 }
 
+export function estimateToolActionStaminaCost(
+  world: WorldState,
+  targetX: number,
+  targetY: number,
+  charge: boolean | ToolTier = true,
+): number {
+  if (!isWithinToolReach(world.player, targetX, targetY)) {
+    return 0;
+  }
+
+  const selected = getSelectedItem(world.player);
+  if (!selected) {
+    return 0;
+  }
+
+  const itemDef = getItemDef(selected.itemId);
+  if (!itemDef || itemDef.category !== 'tool' || !itemDef.toolKind) {
+    return 0;
+  }
+
+  const toolKind = itemDef.toolKind;
+  if (toolKind === 'sickle' || toolKind === 'bug_net' || toolKind === 'fishing_rod') {
+    return 0;
+  }
+
+  const actualTier = getTierForToolKind(world.player, toolKind);
+  const chargeTier = resolveChargeTier(actualTier, charge);
+  const footprintCharged = chargeTier > 0;
+  const zone = getActiveZone(world);
+  const targetTile = getTile(zone, targetX, targetY);
+
+  if (toolKind === 'hoe') {
+    if (zone.id === 'farmhouse') {
+      return 0;
+    }
+    if (targetTile?.digSpot) {
+      return targetTile.digSpot.kind === 'sparkle_soil' ? 1 : 0;
+    }
+    const footprint = getToolFootprint(
+      targetX,
+      targetY,
+      world.player.facing,
+      toolKind,
+      chargeTier,
+      footprintCharged,
+    );
+    return footprint.some((pos) => isTillableTile(zone, pos.x, pos.y))
+      ? getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST)
+      : 0;
+  }
+
+  if (toolKind === 'watering_can') {
+    if (targetTile?.ground === 'water' || isStoneWellTile(zone, targetX, targetY)) {
+      return 0;
+    }
+    if (zone.id === 'farmhouse' || world.player.wateringCanWater <= 0) {
+      return 0;
+    }
+    const footprint = getToolFootprint(
+      targetX,
+      targetY,
+      world.player.facing,
+      toolKind,
+      chargeTier,
+      footprintCharged,
+    );
+    return footprint.some((pos) => {
+      const tile = getTile(zone, pos.x, pos.y);
+      return Boolean(tile && tile.tilled && !tile.watered);
+    })
+      ? getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST)
+      : 0;
+  }
+
+  if (toolKind === 'axe') {
+    const obstacle = targetTile?.obstacle;
+    if (
+      !targetTile ||
+      !obstacle ||
+      (obstacle.kind !== 'twig' && obstacle.kind !== 'tree' && obstacle.kind !== 'hardwood')
+    ) {
+      return 0;
+    }
+    if (obstacle.kind === 'hardwood' && actualTier === 0) {
+      return 0;
+    }
+    return getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST);
+  }
+
+  if (toolKind === 'pickaxe') {
+    if (!targetTile) {
+      return 0;
+    }
+    if (targetTile.obstacle && isRockKind(targetTile.obstacle.kind)) {
+      return getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST);
+    }
+    if (targetTile.placeable) {
+      return isPickupableEmptyPlaceable(targetTile.placeable)
+        ? getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST)
+        : 0;
+    }
+    if (targetTile.tilled && !targetTile.crop) {
+      return getEffectiveToolStaminaCost(world, TOOL_STAMINA_COST);
+    }
+    return 0;
+  }
+
+  return 0;
+}
+
 export function useToolOnFootprint(
   world: WorldState,
   targetX: number,
@@ -173,12 +308,7 @@ export function useToolOnFootprint(
 
   const toolKind = itemDef.toolKind;
   const actualTier = getTierForToolKind(world.player, toolKind);
-  const chargeTier: ToolTier =
-    typeof charge === 'number'
-      ? (Math.min(actualTier, charge) as ToolTier)
-      : charge
-        ? actualTier
-        : 0;
+  const chargeTier = resolveChargeTier(actualTier, charge);
   const footprintCharged = chargeTier > 0;
   const tier = actualTier;
   const zone = getActiveZone(world);
@@ -222,16 +352,7 @@ export function useToolOnFootprint(
 
     for (const pos of footprint) {
       const tile = getTile(zone, pos.x, pos.y);
-      if (
-        tile &&
-        !tile.tilled &&
-        !tile.obstacle &&
-        !tile.placeable &&
-        !tile.forage &&
-        !tile.digSpot &&
-        !isBlockedByProp(zone, pos.x, pos.y) &&
-        (tile.ground === 'grass' || tile.ground === 'dirt')
-      ) {
+      if (tile && isTillableTile(zone, pos.x, pos.y)) {
         tile.tilled = true;
         tilledCount += 1;
         events.push({ type: 'TILE_TILLED', zone: zone.id, x: pos.x, y: pos.y });

@@ -40,6 +40,7 @@ export interface QAHarnessBridge {
   setPaused(paused: boolean): void;
   stepFrames(n: number): void;
   setHudVisible(visible: boolean): void;
+  setStamina(value: number, triggerWarnings?: boolean): void;
   setLocale(locale: Locale): void;
   applyPreset(name: QAPresetName): void;
   triggerSleep(passedOut?: boolean): void;
@@ -193,6 +194,10 @@ export class QAHarness implements QAHarnessBridge {
 
   setHudVisible(visible: boolean): void {
     this.host.setHudVisible(visible);
+  }
+
+  setStamina(value: number, triggerWarnings = false): void {
+    this.host.setStamina(value, triggerWarnings);
   }
 
   setLocale(locale: Locale): void {

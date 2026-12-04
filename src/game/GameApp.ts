@@ -207,7 +207,9 @@ import {
   getCrossedLateNightWarning,
   shouldConfirmBedSleep,
 } from '../sim/time';
+import { getCrossedStaminaWarning } from '../sim/stamina';
 import {
+  estimateToolActionStaminaCost,
   getToolFootprint,
   isWithinToolReach,
   refillWateringCan,
@@ -221,6 +223,11 @@ import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
 import {
+  createExhaustionGuardState,
+  evaluateExhaustionGuard,
+  resetExhaustionGuard,
+} from './staminaGuard';
+import {
   type ActiveHeartEventState,
   type ChestModalTarget,
   type ContextualPromptState,
@@ -228,6 +235,7 @@ import {
   type FestivalAudioCue,
   type JournalTabKind,
   type ShopModalKind,
+  type ToastTone,
   gameStore,
 } from './store';
 
@@ -383,6 +391,7 @@ export class GameApp {
     tier: ToolTier;
     targetX: number;
     targetY: number;
+    exhaustionOverrideConfirmed?: boolean;
   } | null = null;
   private primaryHoldRepeat: {
     source: 'pointer' | 'keyboard';
@@ -390,6 +399,7 @@ export class GameApp {
     itemId: string;
     cooldown: number;
   } | null = null;
+  private readonly exhaustionGuard = createExhaustionGuardState();
   private activeSaveSlot: SaveSlotId = 'slot-1';
   private zonePortalCooldown = 0;
   private bridgeToastCooldown = 0;
@@ -482,6 +492,7 @@ export class GameApp {
       setPaused: (paused) => this.setPaused(paused),
       stepFrames: (n) => this.stepFrames(n),
       setHudVisible: (visible) => gameStore.getState().setHudVisible(visible),
+      setStamina: (value, triggerWarnings) => this.setStamina(value, triggerWarnings),
       setLocale: (locale) => gameStore.getState().setLocale(locale),
       applyPreset: (name) => this.applyPreset(name),
       triggerSleep: (passedOut) => this.triggerSleep(passedOut),
@@ -647,6 +658,19 @@ export class GameApp {
     gameStore.getState().setLocale(locale);
   }
 
+  setStamina(value: number, triggerWarnings = false): void {
+    const prev = this.world.player.stamina;
+    const max = Math.max(0, this.world.player.maxStamina);
+    const safeValue = Number.isFinite(value) ? value : prev;
+    const next = Math.max(0, Math.min(max, safeValue));
+    this.world.player.stamina = next;
+    resetExhaustionGuard(this.exhaustionGuard);
+    if (triggerWarnings) {
+      this.checkStaminaWarningTransition(prev, next);
+    }
+    this.renderSingleFrame(0);
+  }
+
   enterZone(zoneId: ZoneId): void {
     if (this.restingBench !== null) {
       this.exitRestBench(false, true);
@@ -702,8 +726,10 @@ export class GameApp {
     perfect = true,
   ): { fishId: string; quality: Quality; perfect: boolean } | null {
     this.syncPlayerPositionToWorld();
+    const prevStamina = this.world.player.stamina;
     const res = completeFishingCatchNow(this.fishingState, this.world, perfect);
     this.applySimResult(res);
+    this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
     this.renderSingleFrame(0);
     if (!this.fishingState.caughtFishId) {
       return null;
@@ -753,6 +779,7 @@ export class GameApp {
     this.sceneManager.setTitleScreenActive(false);
     this.sceneManager.setPhotoModeActive(false);
     this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
+    resetExhaustionGuard(this.exhaustionGuard);
     this.applyLoadedWorld(res.saveData.world);
     this.pauseModalOpen = false;
     this.dayEndLedgerOpen = false;
@@ -775,6 +802,7 @@ export class GameApp {
     this.fishingState = createFishingState();
     this.toolChargeState = null;
     this.primaryHoldRepeat = null;
+    resetExhaustionGuard(this.exhaustionGuard);
     this.sceneManager.fishingFX.clear();
     this.titleScreenOpen = false;
     this.arrivalLetterOpen = false;
@@ -1601,6 +1629,7 @@ export class GameApp {
   openTitleDiorama(refreshSlots = true): void {
     this.fishingState = createFishingState();
     this.toolChargeState = null;
+    resetExhaustionGuard(this.exhaustionGuard);
     this.sceneManager.fishingFX.clear();
     this.pauseModalOpen = false;
     this.worldMapOpen = false;
@@ -1711,6 +1740,7 @@ export class GameApp {
 
     this.titleScreenOpen = false;
     gameStore.getState().setTitleScreenOpen(false);
+    resetExhaustionGuard(this.exhaustionGuard);
     this.applyLoadedWorld(freshWorld, { skipCameraSnap: true });
     this.sceneManager.beginTitleSwoopToPlayer(this.world, this.playerX, this.playerZ);
     gameStore.getState().setSaveSlots(slots, targetSlot);
@@ -1962,6 +1992,7 @@ export class GameApp {
     this.sceneManager.setTitleScreenActive(false);
     this.sceneManager.setPhotoModeActive(false);
     this.sceneManager.cameraRig.setZoom(DEFAULT_CAMERA_WORLD_HEIGHT, true);
+    resetExhaustionGuard(this.exhaustionGuard);
     this.applyLoadedWorld(res.saveData.world);
     gameStore.getState().setTitleScreenOpen(false);
     gameStore.getState().setArrivalLetterOpen(false);
@@ -2030,6 +2061,7 @@ export class GameApp {
   ): void {
     this.fishingState = createFishingState();
     this.toolChargeState = null;
+    resetExhaustionGuard(this.exhaustionGuard);
     this.sceneManager.fishingFX.clear();
     this.world = loaded;
     this.resetLateNightWarnState();
@@ -2734,6 +2766,7 @@ export class GameApp {
       cancelFishing(this.fishingState, this.world);
     }
     if (selectHotbarSlot(this.world.player, slotIndex)) {
+      resetExhaustionGuard(this.exhaustionGuard);
       void this.sceneManager.audioEngine.unlock();
       this.sceneManager.foleySynth.playUiClick();
       const zone = getActiveZone(this.world);
@@ -2763,6 +2796,7 @@ export class GameApp {
     this.toolChargeState = null;
     this.primaryHoldRepeat = null;
     if (rotateInventoryRows(this.world.player.inventory, direction)) {
+      resetExhaustionGuard(this.exhaustionGuard);
       void this.sceneManager.audioEngine.unlock();
       this.sceneManager.foleySynth.playUiClick();
       const zone = getActiveZone(this.world);
@@ -3029,6 +3063,7 @@ export class GameApp {
     if (!this.restingBench) return;
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
+    const prevStamina = this.world.player.stamina;
     const res = restOnBench(this.world, REST_BENCH_ADVANCE_MINUTES);
     if (!res.changed) {
       this.sceneManager.foleySynth.playUiClick();
@@ -3043,6 +3078,7 @@ export class GameApp {
     this.sceneManager.syncPlaceablesAndCoop(this.world);
     this.refreshZoneCritters(true);
     this.applySimResult(res);
+    this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
     gameStore.getState().triggerRestFadePulse();
     this.renderSingleFrame(0);
   }
@@ -3502,17 +3538,46 @@ export class GameApp {
     if (level === 'urgent' && !this.lateNightWarnState.urgent) {
       this.lateNightWarnState.urgent = true;
       this.lateNightWarnState.warned = true;
-      this.showToast('toasts.lateNightUrgent');
+      this.showToast('toasts.lateNightUrgent', undefined, undefined, 'danger');
     } else if (level === 'warn' && !this.lateNightWarnState.warned) {
       this.lateNightWarnState.warned = true;
-      this.showToast('toasts.lateNightWarn');
+      this.showToast('toasts.lateNightWarn', undefined, undefined, 'warn');
     }
+  }
+
+  private checkStaminaWarningTransition(prevStamina: number, nextStamina: number): void {
+    if (nextStamina > prevStamina) {
+      resetExhaustionGuard(this.exhaustionGuard);
+    }
+    const crossed = getCrossedStaminaWarning(
+      prevStamina,
+      nextStamina,
+      this.world.player.maxStamina,
+    );
+    if (crossed === 'low') {
+      this.sceneManager.foleySynth.playStaminaLowWarn();
+      this.showToast('toasts.lowStaminaWarn', undefined, undefined, 'warn');
+    } else if (crossed === 'critical') {
+      this.primaryHoldRepeat = null;
+      this.sceneManager.foleySynth.playStaminaCriticalWarn();
+      this.sceneManager.spawnFatigueSweat(this.world, this.playerX, this.playerZ);
+      this.showToast('toasts.criticalStaminaWarn', undefined, undefined, 'danger');
+    }
+  }
+
+  private triggerExhaustionGuardFeedback(): void {
+    this.primaryHoldRepeat = null;
+    this.sceneManager.foleySynth.playStaminaCriticalWarn();
+    this.sceneManager.spawnFatigueSweat(this.world, this.playerX, this.playerZ);
+    gameStore.getState().bumpStaminaGuardPulse();
+    this.showToast('toasts.staminaExhaustionGuard', undefined, undefined, 'danger');
   }
 
   private showToast(
     messageKey: string,
     params?: Record<string, string | number>,
     titleKey?: string,
+    tone: ToastTone = 'default',
   ): void {
     this.toastSeq += 1;
     const toastId = this.toastSeq;
@@ -3521,6 +3586,7 @@ export class GameApp {
       messageKey,
       ...(params ? { params } : {}),
       ...(titleKey ? { titleKey } : {}),
+      ...(tone !== 'default' ? { tone } : {}),
     });
 
     if (this.toastTimerId !== null) {
@@ -3621,8 +3687,10 @@ export class GameApp {
     }
 
     if (isEdibleItem(selected.itemId)) {
+      const prevStamina = this.world.player.stamina;
       const res = eatSelectedItem(this.world);
       this.applySimResult(res);
+      this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
       return;
     }
 
@@ -3778,6 +3846,27 @@ export class GameApp {
           if (isRepeat) {
             return;
           }
+          const chargeCost = estimateToolActionStaminaCost(
+            this.world,
+            effectiveTarget.x,
+            effectiveTarget.y,
+            tier,
+          );
+          let exhaustionOverrideConfirmed = false;
+          if (chargeCost > 0 && this.world.player.stamina <= chargeCost) {
+            const decision = evaluateExhaustionGuard({
+              currentStamina: this.world.player.stamina,
+              actionStaminaCost: chargeCost,
+              isRepeat: false,
+              nowMs: Date.now(),
+              state: this.exhaustionGuard,
+            });
+            if (!decision.allow) {
+              this.triggerExhaustionGuardFeedback();
+              return;
+            }
+            exhaustionOverrideConfirmed = true;
+          }
           this.facePlayerTowardTile(effectiveTarget.x, effectiveTarget.y);
           this.toolChargeState = {
             active: true,
@@ -3786,11 +3875,34 @@ export class GameApp {
             tier,
             targetX: effectiveTarget.x,
             targetY: effectiveTarget.y,
+            exhaustionOverrideConfirmed,
           };
           return;
         }
       }
 
+      const actionCost = estimateToolActionStaminaCost(
+        this.world,
+        effectiveTarget.x,
+        effectiveTarget.y,
+        0,
+      );
+      const decision = evaluateExhaustionGuard({
+        currentStamina: this.world.player.stamina,
+        actionStaminaCost: actionCost,
+        isRepeat,
+        nowMs: Date.now(),
+        state: this.exhaustionGuard,
+      });
+      if (!decision.allow) {
+        this.triggerExhaustionGuardFeedback();
+        return;
+      }
+      if (decision.stopHoldRepeat) {
+        this.primaryHoldRepeat = null;
+      }
+
+      const prevStamina = this.world.player.stamina;
       const res = useToolOnFootprint(this.world, effectiveTarget.x, effectiveTarget.y, 0);
       if (isRepeat && !res.changed) {
         return;
@@ -3812,7 +3924,7 @@ export class GameApp {
           this.showToast('toasts.wateringCanRefilled');
         }
       }
-      if (!isRefillTarget) {
+      if (!isRefillTarget && !decision.stopHoldRepeat) {
         this.maybeStartPrimaryHoldRepeat(
           source,
           isRepeat,
@@ -3821,6 +3933,7 @@ export class GameApp {
           repeatInterval,
         );
       }
+      this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
     }
   }
 
@@ -3835,7 +3948,27 @@ export class GameApp {
           : charge.elapsed >= AOE_CHARGE_COPPER_SEC
             ? 1
             : 0;
+      if (!charge.exhaustionOverrideConfirmed) {
+        const releaseCost = estimateToolActionStaminaCost(
+          this.world,
+          charge.targetX,
+          charge.targetY,
+          chargeTier,
+        );
+        const decision = evaluateExhaustionGuard({
+          currentStamina: this.world.player.stamina,
+          actionStaminaCost: releaseCost,
+          isRepeat: false,
+          nowMs: Date.now(),
+          state: this.exhaustionGuard,
+        });
+        if (!decision.allow) {
+          this.triggerExhaustionGuardFeedback();
+          return;
+        }
+      }
       this.facePlayerTowardTile(charge.targetX, charge.targetY);
+      const prevStamina = this.world.player.stamina;
       const res = useToolOnFootprint(this.world, charge.targetX, charge.targetY, chargeTier);
       if (!res.changed && !res.toastKey) {
         this.sceneManager.characterRig.triggerToolSwing(
@@ -3847,6 +3980,7 @@ export class GameApp {
         return;
       }
       this.applySimResult(res);
+      this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
       return;
     }
     if (this.fishingState.phase === 'charging') {
@@ -5020,6 +5154,7 @@ export class GameApp {
     const npcId = this.activeDialogue.npcId;
     void this.sceneManager.audioEngine.unlock();
     this.syncPlayerPositionToWorld();
+    const prevStamina = this.world.player.stamina;
     const res = performDuskCompanionship(this.world, npcId);
     if (!res.changed) {
       this.sceneManager.foleySynth.playUiClick();
@@ -5063,6 +5198,7 @@ export class GameApp {
       buff: translateKey(locale, `kitchen.buffs.${res.buffKind}`),
     });
     this.applySimResult({ ...res, toastKey: undefined });
+    this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
   }
 
   openBulletin(): void {
@@ -5144,6 +5280,7 @@ export class GameApp {
     this.clearOverlayModals();
     this.toolChargeState = null;
     this.primaryHoldRepeat = null;
+    resetExhaustionGuard(this.exhaustionGuard);
     this.inputController.clearHeldKeys();
 
     const summary = this.world.lastDaySummary ?? {
@@ -5152,8 +5289,14 @@ export class GameApp {
       totalGold: 0,
     };
 
+    if (this.toastTimerId !== null) {
+      window.clearTimeout(this.toastTimerId);
+      this.toastTimerId = null;
+    }
+
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setMorningNoteKey(null);
+    gameStore.getState().setToast(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);
@@ -5272,12 +5415,14 @@ export class GameApp {
         const cancelRes = cancelFishing(this.fishingState, this.world);
         this.applySimResult(cancelRes);
       } else {
+        const prevStamina = this.world.player.stamina;
         const fishRes = stepFishing(
           this.fishingState,
           this.world,
           dt,
           this.accessibility.fishingAssist,
         );
+        this.checkStaminaWarningTransition(prevStamina, this.world.player.stamina);
         if (fishRes.events.length > 0) {
           for (const ev of fishRes.events) {
             if (ev.type === 'FISH_ESCAPED') {
