@@ -400,6 +400,7 @@ export function HUD() {
   const dayText = translateKey(locale, 'hud.dayLabel', { day });
   const staminaPct = maxStamina > 0 ? Math.max(0, Math.min(100, (stamina / maxStamina) * 100)) : 0;
   const staminaTier = getStaminaWarningTier(stamina, maxStamina);
+  const showGuardShake = staminaGuardPulse > 0 && staminaTier === 'critical';
   const staminaLevelClass =
     staminaTier === 'critical'
       ? 'is-critical'
@@ -890,8 +891,8 @@ export function HUD() {
               </div>
             )}
             <div
-              key={staminaGuardPulse > 0 ? staminaGuardPulse : 0}
-              className={`glimmer-stamina-frame${staminaTier === 'low' ? ' is-low' : staminaTier === 'critical' ? ' is-critical' : ''}${staminaGuardPulse > 0 ? ' is-guard-shake' : ''}`}
+              key={showGuardShake ? staminaGuardPulse : 0}
+              className={`glimmer-stamina-frame${staminaTier === 'low' ? ' is-low' : staminaTier === 'critical' ? ' is-critical' : ''}${showGuardShake ? ' is-guard-shake' : ''}`}
             >
               <div className="glimmer-stamina-label">{t(locale, 'hud.stamina')}</div>
               <div className="glimmer-stamina-track">

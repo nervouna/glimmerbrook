@@ -5289,8 +5289,14 @@ export class GameApp {
       totalGold: 0,
     };
 
+    if (this.toastTimerId !== null) {
+      window.clearTimeout(this.toastTimerId);
+      this.toastTimerId = null;
+    }
+
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setMorningNoteKey(null);
+    gameStore.getState().setToast(null);
     gameStore.getState().setDayEndLedger(true, summary, passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);

@@ -2271,7 +2271,7 @@ export const zh: Dictionary = {
     companionshipUnavailable: '暮光同行仅在每日 16:30 至 20:30 开放',
     lowStaminaWarn: '体力偏低，记得吃点食物或在长椅歇息',
     criticalStaminaWarn: '体力告急！再继续干活就要累倒了',
-    staminaExhaustionGuard: '体力即将耗尽，已暂缓挥动！请先补充体力（4秒内再次点击将强行透支昏倒）',
+    staminaExhaustionGuard: '体力即将耗尽，已暂缓挥动！4秒内再次挥动将强行透支昏倒',
   },
   dialogue: {
     heartsLabel: '好感度',

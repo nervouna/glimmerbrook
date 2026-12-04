@@ -522,10 +522,12 @@ describe('stamina warnings, tool cost estimation, exhaustion guard & cues', () =
         stamina: 80,
         maxStamina: 100,
         hotbar: withEdibleHotbar,
+        staminaGuardPulse: 2,
       });
       const normalHtml = renderToStaticMarkup(createElement(HUD));
       expect(normalHtml).toContain('data-stamina-tier="normal"');
       expect(normalHtml).toContain('glimmer-stamina-fill is-high');
+      expect(normalHtml).not.toContain('is-guard-shake');
       expect(normalHtml).not.toContain('stamina-fatigue-vignette');
       expect(normalHtml).not.toContain('stamina-warning-chip');
       expect(normalHtml).not.toContain('is-edible-hint');

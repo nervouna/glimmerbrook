@@ -831,7 +831,7 @@ export const en: Dictionary = {
     companionshipUnavailable: 'Dusk companionship rituals are available from 16:30 to 20:30',
     lowStaminaWarn: 'Stamina is running low. Eat a snack or rest on a bench soon.',
     criticalStaminaWarn: 'Stamina critical! Eat or rest before you pass out.',
-    staminaExhaustionGuard: 'Almost out of stamina! Swing paused. Eat or rest first (click again within 4s to push through).',
+    staminaExhaustionGuard: 'Almost out of stamina! Swing paused (act again within 4s to push through).',
   },
   dialogue: {
     heartsLabel: 'Friendship',
