@@ -46,6 +46,19 @@ const TITLE_DIORAMA_FOCUS_Y = 0.45;
 const TITLE_DIORAMA_FOCUS_Z = 12.2;
 export const TITLE_DIORAMA_WORLD_HEIGHT = 17.8;
 
+export interface SceneManagerOptions {
+  logicalHeight?: number;
+  maxWorldHeight?: number;
+}
+
+export interface WallpaperView {
+  focusX: number;
+  focusY: number;
+  focusZ: number;
+  worldHeight: number;
+  drift: boolean;
+}
+
 const FANFARE_PRIORITY: Record<FanfareKind, number> = {
   star_harvest: 1,
   rare_fish: 2,
@@ -153,6 +166,7 @@ export class SceneManager {
   private lastGrandMaster: boolean;
   private celebrationActive = false;
   private titleScreenActive = false;
+  private wallpaperView: WallpaperView | null = null;
   private photoModeActive = false;
   private lanternBurstRemainingSec = 0;
   private irisTransition: IrisTransitionState | null = null;
@@ -163,7 +177,7 @@ export class SceneManager {
   private lastTriangles = 0;
   private lastJsFrameMs = 0;
 
-  constructor(container: HTMLElement, world: WorldState) {
+  constructor(container: HTMLElement, world: WorldState, options: SceneManagerOptions = {}) {
     this.container = container;
     this.currentSeason = world.calendar.season;
     this.currentWeather = world.weather;
@@ -196,6 +210,8 @@ export class SceneManager {
       worldHeight: 15,
       elevationDeg: 38,
       azimuthIndex: 0,
+      logicalHeight: options.logicalHeight,
+      maxWorldHeight: options.maxWorldHeight,
     });
 
     this.lightingController = new LightingController();
@@ -319,6 +335,21 @@ export class SceneManager {
         TITLE_DIORAMA_FOCUS_Z,
       );
     }
+  }
+
+  setWallpaperView(view: WallpaperView | null): void {
+    this.wallpaperView = view;
+    if (view) {
+      this.titleScreenActive = false;
+      this.photoModeActive = false;
+      this.cameraRig.setAzimuthIndex(0, true);
+      this.cameraRig.setZoom(view.worldHeight, true);
+      this.cameraRig.snapToTarget(view.focusX, view.focusY, view.focusZ);
+    }
+  }
+
+  private get cinematicCameraActive(): boolean {
+    return this.titleScreenActive || this.wallpaperView !== null;
   }
 
   setPhotoModeActive(active: boolean): void {
@@ -728,7 +759,7 @@ export class SceneManager {
     }
     if (world.activeZone !== this.currentZone) {
       this.syncWorldVisuals(world);
-      if (!this.titleScreenActive && !this.cameraRig.isSwooping) {
+      if (!this.cinematicCameraActive && !this.cameraRig.isSwooping) {
         this.snapCameraToPlayer(world, playerX, playerZ);
       }
     }
@@ -811,6 +842,11 @@ export class SceneManager {
         TITLE_DIORAMA_FOCUS_Y,
         TITLE_DIORAMA_FOCUS_Z + driftZ,
       );
+    } else if (this.wallpaperView) {
+      const view = this.wallpaperView;
+      const driftX = view.drift ? Math.sin(this.elapsedSeconds * 0.031) * 1.6 : 0;
+      const driftZ = view.drift ? Math.cos(this.elapsedSeconds * 0.023) * 1.1 : 0;
+      this.cameraRig.setFocusTarget(view.focusX + driftX, view.focusY, view.focusZ + driftZ);
     } else if (!this.cameraRig.isSwooping) {
       this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
     }
@@ -865,7 +901,8 @@ export class SceneManager {
       inScreen,
     );
 
-    const effectiveHover = this.titleScreenActive || this.photoModeActive ? null : hoveredTile;
+    const effectiveHover =
+      this.cinematicCameraActive || this.photoModeActive ? null : hoveredTile;
     if (isIndoor && this.farmhouseObjects) {
       this.farmhouseObjects.update(
         safeDt,
@@ -878,7 +915,7 @@ export class SceneManager {
     }
     this.updateAoePreview(
       zone,
-      !isIndoor && !this.titleScreenActive && !this.photoModeActive ? aoePreviewTiles : undefined,
+      !isIndoor && !this.cinematicCameraActive && !this.photoModeActive ? aoePreviewTiles : undefined,
     );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();

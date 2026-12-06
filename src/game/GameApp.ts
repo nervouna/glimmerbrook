@@ -1,6 +1,6 @@
 import { COOKING_RECIPES } from '../content/cooking';
 import { getCritterDef, getEligibleCritters } from '../content/critters';
-import { CROP_LIST, getCropDef } from '../content/crops';
+import { CROP_LIST, type CropId, getCropDef } from '../content/crops';
 import {
   FESTIVAL_DAY,
   FESTIVAL_START_MINUTE,
@@ -228,6 +228,13 @@ import {
   resetExhaustionGuard,
 } from './staminaGuard';
 import {
+  WALLPAPER_FOCUS,
+  type WallpaperConfig,
+  type WallpaperScene,
+  resolveWallpaperConfig,
+  resolveWallpaperScene,
+} from './wallpaperConfig';
+import {
   type ActiveHeartEventState,
   type ChestModalTarget,
   type ContextualPromptState,
@@ -333,6 +340,16 @@ function isInteractivePropKind(kind: ZoneLayoutProp['kind']): boolean {
   );
 }
 
+const HOMESTEAD_WALLPAPER_PLAYER = { x: 18.5, z: 7.5 } as const;
+const WALLPAPER_BED_CROPS: Record<
+  Exclude<Season, 'winter'>,
+  readonly [CropId, CropId, CropId, CropId]
+> = {
+  spring: ['tulip', 'strawberry', 'turnip', 'potato'],
+  summer: ['sunburst_melon', 'blueberry', 'sweet_corn', 'golden_wheat'],
+  autumn: ['golden_pumpkin', 'cranberry', 'sweet_yam', 'golden_wheat'],
+};
+
 export class GameApp {
   world: WorldState;
   readonly sceneManager: SceneManager;
@@ -346,6 +363,8 @@ export class GameApp {
   private readonly resizeObserver: ResizeObserver | null;
   private readonly qaActive: boolean;
   private readonly qaTelemetryBadge: boolean;
+  private readonly wallpaperConfig: WallpaperConfig | null;
+  private wallpaperScene: WallpaperScene | null = null;
 
   private playerX: number;
   private playerZ: number;
@@ -427,7 +446,17 @@ export class GameApp {
 
     this.persistence = new PersistenceDriver();
     this.accessibility = this.persistence.loadAccessibilitySettings();
-    this.sceneManager = new SceneManager(container, this.world);
+    this.wallpaperConfig = resolveWallpaperConfig(window.location.search);
+    this.sceneManager = new SceneManager(
+      container,
+      this.world,
+      this.wallpaperConfig
+        ? {
+            logicalHeight: this.wallpaperConfig.logicalHeight,
+            maxWorldHeight: this.wallpaperConfig.worldHeight,
+          }
+        : {},
+    );
     this.inputController = new InputController(
       this.sceneManager.domElement,
       this.sceneManager.cameraRig,
@@ -539,6 +568,8 @@ export class GameApp {
 
     if (this.qaActive) {
       this.qaHarness.applyUrlParams(window.location.search);
+    } else if (this.wallpaperConfig) {
+      this.enterWallpaperMode(this.wallpaperConfig);
     } else {
       this.openTitleDiorama(false);
       void this.bootNormalTitlePersistence();
@@ -551,6 +582,7 @@ export class GameApp {
 
   isGameplayPaused(): boolean {
     return (
+      this.wallpaperConfig !== null ||
       this.paused ||
       this.titleScreenOpen ||
       this.arrivalLetterOpen ||
@@ -2540,6 +2572,122 @@ export class GameApp {
         { itemId: 'wool', count: 3, quality: 0 },
       ],
     };
+  }
+
+  private enterWallpaperMode(config: WallpaperConfig): void {
+    const scene = resolveWallpaperScene(config, new Date());
+    this.wallpaperScene = scene;
+    this.clearOverlayModals();
+    this.inputController.clearHeldKeys();
+
+    this.world = createInitialWorldState(1024);
+    this.world.calendar = createCalendarState(2, scene.season, scene.day, scene.minuteOfDay);
+    this.world.weather = scene.weather;
+    this.world.activeZone = 'homestead';
+    this.world.arrivalLetterRead = true;
+    this.setupWallpaperWorld(scene.season);
+    this.setPlayerPosition(HOMESTEAD_WALLPAPER_PLAYER.x, HOMESTEAD_WALLPAPER_PLAYER.z);
+    this.world.player.facing = 'south';
+    this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
+    syncNpcsToScheduleImmediate(this.world);
+    this.syncBrokenBridgeWalkability();
+    refreshTimedWorldDiscoveries(this.world);
+
+    this.sceneManager.syncSeasonAndWeather(scene.season, scene.weather);
+    this.sceneManager.syncZoneState(this.world);
+    this.sceneManager.setWallpaperView({
+      focusX: WALLPAPER_FOCUS.x,
+      focusY: WALLPAPER_FOCUS.y,
+      focusZ: WALLPAPER_FOCUS.z,
+      worldHeight: config.worldHeight,
+      drift: config.drift,
+    });
+    this.refreshZoneCritters(true);
+    this.renderSingleFrame(0);
+  }
+
+  private setupWallpaperWorld(season: Season): void {
+    if (season === 'winter') {
+      this.setupWinterAutomationShowcaseWorld();
+    } else {
+      this.setupWallpaperCropBed(WALLPAPER_BED_CROPS[season]);
+    }
+    this.setupRanchBarnShowcaseWorld();
+    addChickenToCoop(this.world, 'golden', 'Buttercup');
+    addChickenToCoop(this.world, 'chestnut', 'Pebble');
+    this.world.coop.hayInTrough = 10;
+    this.world.restorationStage = 4;
+    this.world.objectiveDismissed = true;
+  }
+
+  private setupWallpaperCropBed(crops: readonly [CropId, CropId, CropId, CropId]): void {
+    const zone = this.world.zones.homestead;
+    for (let y = 11; y <= 18; y += 1) {
+      for (let x = 9; x <= 16; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        delete tile.obstacle;
+        delete tile.crop;
+        delete tile.forage;
+        delete tile.placeable;
+        delete tile.fertilized;
+        tile.ground = 'grass';
+        tile.tilled = false;
+        tile.watered = false;
+      }
+    }
+    const [back, middle, frontLeft, frontRight] = crops;
+    for (let y = 12; y <= 16; y += 1) {
+      for (let x = 11; x <= 15; x += 1) {
+        const tile = getTile(zone, x, y);
+        if (!tile) continue;
+        if (x === 13 && y === 14) {
+          tile.placeable = { id: 'sprinkler_glimmer' };
+          continue;
+        }
+        const cropId = y <= 13 ? back : y === 14 ? middle : x >= 14 ? frontRight : frontLeft;
+        const def = getCropDef(cropId);
+        tile.tilled = true;
+        tile.watered = true;
+        tile.fertilized = true;
+        tile.crop = {
+          id: cropId,
+          growthDays: def?.daysToGrow ?? 6,
+          harvestable: true,
+          regrowCountdown: 0,
+        };
+      }
+    }
+  }
+
+  private syncWallpaperClock(): void {
+    const config = this.wallpaperConfig;
+    const current = this.wallpaperScene;
+    if (!config || !current) return;
+    const next = resolveWallpaperScene(config, new Date());
+
+    if (next.season !== current.season) {
+      this.enterWallpaperMode(config);
+      return;
+    }
+    if (next.day !== current.day || next.minuteOfDay !== current.minuteOfDay) {
+      this.world.calendar = createCalendarState(
+        this.world.calendar.year,
+        next.season,
+        next.day,
+        next.minuteOfDay,
+      );
+      syncNpcsToScheduleImmediate(this.world);
+      const discoveryEvents = refreshTimedWorldDiscoveries(this.world);
+      if (discoveryEvents.length > 0) {
+        this.sceneManager.handleSimEvents(discoveryEvents, this.world);
+      }
+    }
+    if (next.weather !== current.weather) {
+      this.world.weather = next.weather;
+    }
+    this.wallpaperScene = next;
+    this.refreshZoneCritters(false);
   }
 
   private setupMasteryShowcaseWorld(): void {
@@ -5353,8 +5501,20 @@ export class GameApp {
   }
 
   private startLoop(): void {
+    const minFrameMs = this.wallpaperConfig ? 1000 / this.wallpaperConfig.fps - 1 : 0;
     const tick = (timestampMs: number) => {
       if (this.disposed) return;
+      if (
+        minFrameMs > 0 &&
+        this.lastTimestampMs !== null &&
+        timestampMs - this.lastTimestampMs < minFrameMs
+      ) {
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      if (this.wallpaperConfig) {
+        this.syncWallpaperClock();
+      }
       const dt =
         this.lastTimestampMs === null
           ? 1 / 60
