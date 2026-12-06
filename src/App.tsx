@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
 import { useGameStore } from './game/store';
+import { resolveWallpaperConfig } from './game/wallpaperConfig';
 import { ConnectedArrivalLetterModal } from './ui/ArrivalLetterModal';
 import { ConnectedBulletinModal } from './ui/BulletinModal';
 import { ConnectedCavernElevatorModal } from './ui/CavernElevatorModal';
@@ -25,6 +26,9 @@ import { ConnectedTitleDiorama } from './ui/TitleDiorama';
 import { ConnectedTouchControls } from './ui/TouchControls';
 import { ConnectedWindmillModal } from './ui/WindmillModal';
 import { ConnectedWorldMapModal } from './ui/WorldMapModal';
+
+const WALLPAPER_MODE =
+  typeof window !== 'undefined' && resolveWallpaperConfig(window.location.search) !== null;
 
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -50,6 +54,14 @@ export function App() {
       style={{ backgroundColor: PALETTE.nightAmbient }}
     >
       <div ref={mountRef} id="glimmer-canvas-mount" className="glimmer-canvas-mount" />
+      {!WALLPAPER_MODE && <GameOverlays />}
+    </div>
+  );
+}
+
+function GameOverlays() {
+  return (
+    <>
       <HUD />
       <ConnectedTouchControls />
       <ConnectedTitleDiorama />
@@ -73,6 +85,6 @@ export function App() {
       <DayEndLedger />
       <PauseSaveModal />
       <ConnectedWorldMapModal />
-    </div>
+    </>
   );
 }
