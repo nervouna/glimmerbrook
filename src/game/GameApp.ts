@@ -228,9 +228,12 @@ import {
   resetExhaustionGuard,
 } from './staminaGuard';
 import {
+  MAX_SIM_DT_SEC,
   WALLPAPER_FOCUS,
   type WallpaperConfig,
   type WallpaperScene,
+  advanceWallpaperCalendar,
+  computeWallpaperFrameDelta,
   resolveWallpaperConfig,
   resolveWallpaperScene,
 } from './wallpaperConfig';
@@ -2671,12 +2674,7 @@ export class GameApp {
       return;
     }
     if (next.day !== current.day || next.minuteOfDay !== current.minuteOfDay) {
-      this.world.calendar = createCalendarState(
-        this.world.calendar.year,
-        next.season,
-        next.day,
-        next.minuteOfDay,
-      );
+      this.world.calendar = advanceWallpaperCalendar(this.world.calendar, next);
       syncNpcsToScheduleImmediate(this.world);
       const discoveryEvents = refreshTimedWorldDiscoveries(this.world);
       if (discoveryEvents.length > 0) {
@@ -5515,19 +5513,25 @@ export class GameApp {
       if (this.wallpaperConfig) {
         this.syncWallpaperClock();
       }
-      const dt =
+      const rawDt =
         this.lastTimestampMs === null
           ? 1 / 60
-          : Math.min(0.05, Math.max(0, (timestampMs - this.lastTimestampMs) / 1000));
+          : Math.max(0, (timestampMs - this.lastTimestampMs) / 1000);
       this.lastTimestampMs = timestampMs;
+      const { simDt, renderDt } = this.wallpaperConfig
+        ? computeWallpaperFrameDelta(rawDt, this.wallpaperConfig.fps)
+        : {
+            simDt: Math.min(MAX_SIM_DT_SEC, rawDt),
+            renderDt: Math.min(MAX_SIM_DT_SEC, rawDt),
+          };
 
-      this.stepSimulation(dt);
+      this.stepSimulation(simDt, renderDt);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
-  private stepSimulation(dt: number): void {
+  private stepSimulation(dt: number, renderDt = dt): void {
     this.gamepadController.poll(dt);
     this.zonePortalCooldown = Math.max(0, this.zonePortalCooldown - dt);
     this.bridgeToastCooldown = Math.max(0, this.bridgeToastCooldown - dt);
@@ -5718,7 +5722,7 @@ export class GameApp {
       actualVz,
       isStrolling,
       renderHovered,
-      dt,
+      renderDt,
       this.fishingState,
       aoePreviewTiles,
       this.paused,

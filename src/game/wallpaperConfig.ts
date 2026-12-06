@@ -1,7 +1,7 @@
 import { FESTIVAL_DAY } from '../content/festivals';
 import { DEFAULT_CAMERA_WORLD_HEIGHT, DEFAULT_LOGICAL_HEIGHT } from '../render/CameraRig';
-import type { Season, Weather } from '../sim/state';
-import { DAYS_PER_SEASON } from '../sim/time';
+import type { CalendarState, Season, Weather } from '../sim/state';
+import { DAYS_PER_SEASON, MINUTES_PER_DAY } from '../sim/time';
 import { parseQAQueryParams } from './qaConfig';
 
 export const WALLPAPER_DEFAULT_WORLD_HEIGHT = 24;
@@ -10,6 +10,7 @@ export const WALLPAPER_MAX_WORLD_HEIGHT = 40;
 export const WALLPAPER_DEFAULT_FPS = 30;
 export const WALLPAPER_MIN_FPS = 5;
 export const WALLPAPER_MAX_FPS = 60;
+export const MAX_SIM_DT_SEC = 0.05;
 export const WALLPAPER_FOCUS = { x: 14.5, y: 0.45, z: 12.5 } as const;
 
 export type WallpaperSeasonMode = Season | 'auto';
@@ -142,5 +143,37 @@ export function resolveWallpaperScene(config: WallpaperConfig, now: Date): Wallp
         ? config.clock.minuteOfDay
         : now.getHours() * 60 + now.getMinutes(),
     weather: config.weather === 'auto' ? weatherForDate(now) : config.weather,
+  };
+}
+
+export function advanceWallpaperCalendar(
+  current: CalendarState,
+  next: WallpaperScene,
+): CalendarState {
+  const dayChanged = next.day !== current.day;
+  const totalDay = dayChanged ? current.totalDay + 1 : current.totalDay;
+  const minuteDelta = dayChanged
+    ? MINUTES_PER_DAY - current.minuteOfDay + next.minuteOfDay
+    : Math.max(0, next.minuteOfDay - current.minuteOfDay);
+
+  return {
+    year: current.year,
+    season: next.season,
+    day: next.day,
+    minuteOfDay: next.minuteOfDay,
+    totalDay,
+    totalMinutes: current.totalMinutes + minuteDelta,
+  };
+}
+
+export function computeWallpaperFrameDelta(
+  rawDeltaSec: number,
+  fps: number,
+): { simDt: number; renderDt: number } {
+  const clampedRaw = Math.max(0, rawDeltaSec);
+  const maxRenderDt = Math.max(MAX_SIM_DT_SEC, 2 / Math.max(1, fps));
+  return {
+    simDt: Math.min(MAX_SIM_DT_SEC, clampedRaw),
+    renderDt: Math.min(maxRenderDt, clampedRaw),
   };
 }

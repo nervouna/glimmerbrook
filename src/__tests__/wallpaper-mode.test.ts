@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FESTIVAL_DAY } from '../content/festivals';
 import {
+  MAX_SIM_DT_SEC,
   WALLPAPER_DEFAULT_FPS,
   WALLPAPER_DEFAULT_WORLD_HEIGHT,
   WALLPAPER_MAX_WORLD_HEIGHT,
+  advanceWallpaperCalendar,
+  computeWallpaperFrameDelta,
   dayForDate,
   logicalHeightForWorldHeight,
   parseWallpaperParams,
@@ -13,6 +16,7 @@ import {
   weatherForDate,
 } from '../game/wallpaperConfig';
 import { DEFAULT_CAMERA_WORLD_HEIGHT, DEFAULT_LOGICAL_HEIGHT } from '../render/CameraRig';
+import { createCalendarState } from '../sim/time';
 
 describe('wallpaper mode URL parsing', () => {
   it('stays off unless ?wallpaper=1 is present', () => {
@@ -94,5 +98,46 @@ describe('wallpaper real-world calendar mapping', () => {
     );
     expect(fixed.minuteOfDay).toBe(390);
     expect(fixed.season).toBe('summer');
+  });
+
+  it('keeps totalDay and totalMinutes monotonic when the cyclic day wraps from 13 to 1', () => {
+    const start = createCalendarState(2, 'spring', 13, 23 * 60 + 59);
+    const wrapped = advanceWallpaperCalendar(start, {
+      season: 'spring',
+      day: 1,
+      minuteOfDay: 0,
+      weather: 'sunny',
+    });
+    expect(wrapped.day).toBe(1);
+    expect(wrapped.minuteOfDay).toBe(0);
+    expect(wrapped.totalDay).toBe(start.totalDay + 1);
+    expect(wrapped.totalMinutes).toBe(start.totalMinutes + 1);
+
+    const sameDayForward = advanceWallpaperCalendar(wrapped, {
+      season: 'spring',
+      day: 1,
+      minuteOfDay: 45,
+      weather: 'sunny',
+    });
+    expect(sameDayForward.totalDay).toBe(wrapped.totalDay);
+    expect(sameDayForward.totalMinutes).toBe(wrapped.totalMinutes + 45);
+
+    const sameDayDstBack = advanceWallpaperCalendar(sameDayForward, {
+      season: 'spring',
+      day: 1,
+      minuteOfDay: 15,
+      weather: 'sunny',
+    });
+    expect(sameDayDstBack.totalMinutes).toBe(sameDayForward.totalMinutes);
+  });
+
+  it('preserves elapsed render time at low wallpaper FPS while clamping simulation dt', () => {
+    const lowFps = computeWallpaperFrameDelta(0.2, 5);
+    expect(lowFps.simDt).toBe(MAX_SIM_DT_SEC);
+    expect(lowFps.renderDt).toBeCloseTo(0.2);
+
+    const resumedAfterSleep = computeWallpaperFrameDelta(10, 5);
+    expect(resumedAfterSleep.simDt).toBe(MAX_SIM_DT_SEC);
+    expect(resumedAfterSleep.renderDt).toBeCloseTo(0.4);
   });
 });
