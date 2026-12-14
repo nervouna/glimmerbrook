@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { SaveSlotSummary } from '../game/Persistence';
-import { createGameStore, type GameUIActions } from '../game/store';
+import { createGameStore, gameStore, type GameUIActions } from '../game/store';
 import { t } from '../i18n';
 import { createInitialWorldState } from '../sim/grid';
 import { serializeSave } from '../sim/save';
 import { createCalendarState } from '../sim/time';
+import { PauseSaveModal } from '../ui/PauseSaveModal';
 import { SaveConfirmation } from '../ui/SaveConfirmation';
 import { createSaveFlow } from '../ui/saveSafety';
 import { saveText } from '../ui/saveText';
@@ -31,6 +32,33 @@ const damaged = {
   slotId: 'slot-3', status: 'corrupt', meta: null, error: 'Broken data',
 } satisfies SaveSlotSummary;
 const slots = [empty, occupied, damaged];
+
+it.each(['zh-CN', 'en'] as const)('keeps all slot states and backup controls in the %s pause menu', locale => {
+  const snapshot = {
+    ...gameStore.getInitialState(), locale, pauseModalOpen: true, titleScreenOpen: false,
+    saveSlots: slots, activeSaveSlot: occupied.slotId,
+  };
+  const spy = vi.spyOn(gameStore, 'getInitialState').mockReturnValue(snapshot);
+  try {
+    const html = renderToStaticMarkup(<PauseSaveModal />);
+    const cards = html.split('data-testid="save-slot-').slice(1);
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toContain(t(locale, 'pause.emptySlot'));
+    expect(cards[1]).toContain(t(locale, 'pause.activeBadge'));
+    expect(cards[1]).toContain(t(locale, 'pause.midDayBadge'));
+    expect(cards[1]).toContain('4200 g');
+    expect(cards[2]).toContain(t(locale, 'pause.corruptSlot'));
+    for (const card of cards) {
+      expect(card).toContain(t(locale, 'pause.saveToSlot'));
+      expect(card).toContain(t(locale, 'pause.loadSlot'));
+    }
+    expect(html).toContain(t(locale, 'pause.exportJson'));
+    expect(html).toContain(t(locale, 'pause.importJson'));
+    expect(html.match(/type="range"/g)).toHaveLength(3);
+  } finally {
+    spy.mockRestore();
+  }
+});
 
 function backup(gold: number) {
   const world = createInitialWorldState(42);

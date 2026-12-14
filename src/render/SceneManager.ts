@@ -1,4 +1,5 @@
 import { BrooksideProjects } from './BrooksideProjects';
+import { frameGarden } from './gardenFraming';
 import { frameScore } from './ConcertRenderer';
 import type { ScorePulse } from '../sim/gardenScore';
 import { GuestRenderer } from './GuestRenderer';
@@ -9,6 +10,7 @@ import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { PALETTE } from '../content/palette';
 import type { GardenSnapshot } from '../game/GardenStudio';
+import { gardenLayout } from '../game/gardenLayout';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { WorldCritterInstance } from '../sim/critters';
 import type { SimEvent } from '../sim/events';
@@ -139,7 +141,7 @@ export class SceneManager {
   private readonly brookside: BrooksideProjects;
   private readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
-  private gardenOpen = false;
+  private gardenView: GardenSnapshot | null = null;
   readonly animalRenderer: AnimalRenderer;
   readonly critterRenderer: CritterRenderer;
   readonly discoveryRenderer: DiscoveryRenderer;
@@ -343,42 +345,17 @@ export class SceneManager {
   }
 
   setGardenPreview(world: WorldState, view: GardenSnapshot | null, reduced = false): void {
-    this.gardenOpen = view !== null;
+    this.gardenView = view;
     this.gardenRenderer.preview(view);
     if (!view) return;
 
-    const zone = world.zones.homestead;
-    const { right, forward } = this.cameraRig.getMovementAxes();
-    const px = world.player.subX ?? world.player.x + 0.5;
-    const pz = world.player.subY ?? world.player.y + 0.5;
-    const dx = view.focus.x + 0.5 - px;
-    const dz = view.focus.y + 0.5 - pz;
-    const across = Math.abs(dx * right.x + dz * right.z);
-    const along = Math.abs(dx * forward.x + dz * forward.z);
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     if (view.score?.sites.length) {
       frameScore(this.cameraRig, view.score.sites, view.score.mode === 'concert', width, height, reduced);
       return;
     }
-    const panel = Math.min(316, width * 0.4);
-    const ratio = (width - panel) / height;
-    if (view.guide && view.guests.today.some((v) => v.x === view.focus.x && v.y === view.focus.y)) {
-      const zoom = 10;
-      const offset = zoom * panel / (2 * height);
-      this.cameraRig.setZoom(zoom);
-      this.cameraRig.setFocusTarget(px + dx + right.x * offset, 0.9, pz + dz + right.z * offset);
-      return;
-    }
-    const diagonal = (zone.width + zone.height) * Math.SQRT1_2;
-    const zoom = view.overview
-      ? Math.max((diagonal + 3) / ratio, diagonal * 0.62 + 4)
-      : Math.max(11, (across + 5) / ratio, along * 0.62 + 5);
-    const offset = zoom * panel / (2 * height);
-    const centerX = view.overview ? zone.width / 2 : px + dx / 2;
-    const centerZ = view.overview ? zone.height / 2 : pz + dz / 2;
-    this.cameraRig.setZoom(zoom);
-    this.cameraRig.setFocusTarget(centerX + right.x * offset, 0.6, centerZ + right.z * offset);
+    frameGarden(this.cameraRig, world, view, width, height, reduced);
   }
 
   setCelebrationActive(active: boolean): void {
@@ -934,10 +911,17 @@ export class SceneManager {
       const driftX = view.drift ? Math.sin(this.elapsedSeconds * 0.031) * 1.6 : 0;
       const driftZ = view.drift ? Math.cos(this.elapsedSeconds * 0.023) * 1.1 : 0;
       this.cameraRig.setFocusTarget(view.focusX + driftX, view.focusY, view.focusZ + driftZ);
-    } else if (!this.gardenOpen && !this.cameraRig.isSwooping) {
+    } else if (!this.gardenView && !this.cameraRig.isSwooping) {
       this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
     }
+    const turning = this.cameraRig.isRotating;
     this.cameraRig.update(safeDt);
+    if (turning && this.gardenView && !this.gardenView.score) {
+      const { clientWidth, clientHeight } = this.container;
+      if (gardenLayout(clientWidth, clientHeight).compact) {
+        frameGarden(this.cameraRig, world, this.gardenView, clientWidth, clientHeight, reducedMotion);
+      }
+    }
     this.cameraRig.getFocusTarget(this.focusPos);
 
     if (fishingState && fishingState.phase !== 'idle') {
@@ -989,7 +973,7 @@ export class SceneManager {
     );
 
     const effectiveHover =
-      this.cinematicCameraActive || this.photoModeActive || this.gardenOpen ? null : hoveredTile;
+      this.cinematicCameraActive || this.photoModeActive || this.gardenView ? null : hoveredTile;
     if (isIndoor && this.farmhouseObjects) {
       this.farmhouseObjects.update(
         safeDt,
