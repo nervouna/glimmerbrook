@@ -1,3 +1,5 @@
+import { DEFAULT_APPEARANCE } from '../content/appearance';
+import { canWear } from './appearance';
 import { NPC_IDS } from '../content/npcs';
 import { PROJECTS } from '../content/projects';
 import { builtPlan, type Projects } from './projects';
@@ -1231,6 +1233,7 @@ function validateWorldState(raw: unknown): WorldState {
     activeZone: activeZoneId,
     zones,
     player: {
+      appearance: { ...DEFAULT_APPEARANCE },
       x: px,
       y: py,
       ...(subX !== undefined ? { subX } : {}),
@@ -1315,6 +1318,13 @@ function validateWorldState(raw: unknown): WorldState {
         };
       }),
     };
+  }
+
+  if (Object.hasOwn(raw.player, 'appearance')) {
+    if (!canWear(world, raw.player.appearance)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid or locked player appearance');
+    }
+    world.player.appearance = { ...raw.player.appearance };
   }
 
   if (raw.gardenScore !== undefined) {
@@ -1455,6 +1465,9 @@ export function serializeSave(
   slotName: string,
   savedAtIso = new Date().toISOString(),
 ): string {
+  if (!canWear(world, world.player.appearance)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid or locked player appearance');
+  }
   validateProjects(world.projects, world.ensemblePlayed);
   if (world.gardenScore !== undefined) validateGardenScore(world, world.gardenScore);
   const payload: SaveData = {

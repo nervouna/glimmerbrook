@@ -54,6 +54,50 @@ function measureUpperBodyDisplacement(rig: CharacterRig, originX: number, origin
 }
 
 describe('CharacterRig directional work facing and forward bend', () => {
+  it('glances occasionally without shifting the feet or lifting the head off its pivot', () => {
+    const lighting = new LightingController();
+    const rig = new CharacterRig(lighting.sharedUniforms);
+    const body = rig.root.children[0]!;
+    const head = body.children[1]!;
+    let glance = 0;
+    for (let frame = 0; frame < 540; frame++) {
+      rig.update(1 / 60);
+      expect(body.position.y).toBe(0);
+      expect(head.position.y).toBe(0.76);
+      glance = Math.max(glance, Math.abs(head.rotation.y));
+    }
+    expect(glance).toBeGreaterThan(0.08);
+    expect(Math.abs(head.rotation.y)).toBeLessThan(0.001);
+    rig.dispose();
+    lighting.dispose();
+  });
+
+  it('keeps the raised hoe and charged rod clear of the straw brim', () => {
+    const lighting = new LightingController();
+    const rig = new CharacterRig(lighting.sharedUniforms);
+    const body = rig.root.children[0]!;
+    const head = body.children[1]!;
+    const hand = body.children[3]!.children[1]!;
+    function checkClearance() {
+      rig.root.updateMatrixWorld();
+      const local = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(hand.matrixWorld);
+      const shaft = new THREE.Line3(
+        new THREE.Vector3().applyMatrix4(local),
+        new THREE.Vector3(0, 0, 0.46).applyMatrix4(local),
+      );
+      const across = shaft.at((0.36 - shaft.start.y) / (shaft.end.y - shaft.start.y), new THREE.Vector3());
+      expect(across.x).toBeGreaterThan(0.42);
+    }
+    rig.triggerToolSwing('tool_hoe');
+    rig.update(0.08);
+    checkClearance();
+    rig.setFishingPose('charging', 1);
+    rig.update(0.1);
+    checkClearance();
+    rig.dispose();
+    lighting.dispose();
+  });
+
   it('configures bodyPivot with YXZ Euler order for local pitch after yaw', () => {
     const lighting = new LightingController();
     const rig = new CharacterRig(lighting.sharedUniforms);
