@@ -1,3 +1,4 @@
+import { ScoreBox } from './ScoreBox';
 import { GuestGuide } from './GuestSong';
 import { GUEST_LIMIT } from '../sim/guests';
 import { GARDEN_COLORS, GARDEN_DESIGNS, GARDEN_TINTS } from '../content/garden';
@@ -12,6 +13,7 @@ export function GardenPalette() {
   const locale = useGameStore((s) => s.locale);
   if (!view || !send) return null;
   const guests = DICTIONARIES[locale].guests;
+  if (view.score) return <ScoreBox view={view.score} />;
   if (view.guide) return <GuestGuide view={view} send={send} copy={guests} />;
   const tomorrow = view.forecast.slice(0, GUEST_LIMIT);
   const names = tomorrow.map(({ id }) => guests.species[id].name);
@@ -45,6 +47,10 @@ export function GardenPalette() {
       >
         <span>♪ {guests.guide} <kbd>H</kbd></span>
         <span>{guests.next} {tomorrow.length}/{GUEST_LIMIT}</span>
+      </button>
+      <button type="button" className="garden-music" onClick={() => send('score')} data-testid="garden-score">
+        <GardenIcon design="reed_harp" tint="honey" />
+        {DICTIONARIES[locale].score.title} <kbd>L</kbd>
       </button>
       <section className="garden-progress">
         <strong>{copy.capacity} {used}/{capacity}</strong>

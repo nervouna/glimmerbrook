@@ -1,3 +1,4 @@
+import type { ConcertRenderer } from './ConcertRenderer';
 import * as THREE from 'three';
 import { GUEST_IDS, type GuestId } from '../content/guests';
 import { PALETTE as p } from '../content/palette';
@@ -126,7 +127,10 @@ export class GuestRenderer {
     }
   }
 
-  update(world: WorldState, elapsed: number, reduced: boolean, photo: boolean, yaw = Math.PI / 4): void {
+  update(
+    world: WorldState, elapsed: number, reduced: boolean, photo: boolean, yaw = Math.PI / 4,
+    concert?: ConcertRenderer,
+  ): void {
     const { today, records } = world.guests;
     this.group.visible = world.activeZone === 'homestead' && today.length > 0;
     if (!this.group.visible) {
@@ -148,7 +152,8 @@ export class GuestRenderer {
       const t = reduced ? 0 : elapsed + x * 1.3 + y;
       const age = elapsed - this.replyTime;
       const celebrating = this.reply === visit && age < 1.1;
-      const happy = celebrating && !reduced ? Math.abs(Math.sin(age * Math.PI / 0.55)) : 0;
+      const greeting = celebrating && !reduced ? Math.abs(Math.sin(age * Math.PI / 0.55)) : 0;
+      const happy = concert?.reply(visit) ?? greeting;
       this.frame.makeRotationY(angle + 0.24).scale(this.scale).setPosition(px, py, pz);
       this.pose(id, t, reduced ? 0 : 1, happy, record.trust);
       const blink = !reduced && Math.sin(1.83 * t) > 0.992;
@@ -165,7 +170,7 @@ export class GuestRenderer {
         this.animals.count++;
         top = Math.max(top, block.y + block.h / 2);
       }
-      if (!photo) {
+      if (!photo && !concert) {
         const rise = (top + happy * 5 + Math.sin(t * 2)) / 16;
         this.sign(px, py + rise + 1.05, pz, yaw, celebrating ||
           record.lastGreeting === world.calendar.totalDay, record.firstDay === world.calendar.totalDay);

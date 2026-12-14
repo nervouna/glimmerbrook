@@ -1,3 +1,4 @@
+import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
 import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
@@ -154,6 +155,7 @@ export interface GameUIActions {
   guestCommand: (view: GuestView, command: GuestCommand) => void;
   cycleView: () => void;
   gardenCommand: (command: GardenCommand) => void;
+  scoreCommand: (view: ScoreView, command: ScoreCommand) => Promise<void>;
   selectHotbarSlot: (slotIndex: number) => void;
   cycleHotbarRow: (direction?: 1 | -1) => void;
   togglePauseModal: () => void;

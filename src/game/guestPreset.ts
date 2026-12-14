@@ -1,3 +1,5 @@
+import { DUSK_DUET } from '../content/gardenScore';
+import { saveFavorite } from '../sim/gardenScore';
 import type { GardenDesign, GardenTint } from '../content/garden';
 import { GardenEdits } from '../sim/garden';
 import { getTile } from '../sim/grid';
@@ -24,4 +26,12 @@ export function setupGuestGarden(world: WorldState): void {
   welcomeGuests(world);
   world.guests.records.hare = { firstDay: 3, lastVisit: 6, lastGreeting: 4, trust: 2 };
   world.guests.records.mouse = { firstDay: 2, lastVisit: 6, lastGreeting: 5, trust: 3 };
+}
+
+export function setupScoreGarden(world: WorldState): void {
+  setupGuestGarden(world);
+  const wren = world.guests.records.wren!;
+  wren.trust = 1;
+  wren.lastGreeting = world.calendar.totalDay;
+  saveFavorite(world, { notes: DUSK_DUET, bpm: 96, voice: 'hare' });
 }
