@@ -12,6 +12,7 @@ import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { getCavernStratum } from '../sim/cavern';
 import { getFestivalParticipationKey } from '../sim/festivals';
+import { HOTBAR_SIZE } from '../sim/inventory';
 import { findBestHotbarEdible, getStaminaWarningTier } from '../sim/stamina';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
@@ -19,8 +20,9 @@ import { CropCue, FirstMorning } from './FieldNotes';
 import { GardenIcon } from './GardenIcon';
 import { ItemIcon } from './ItemIcon';
 import { getBuffBadgeToneClass } from './KitchenModal';
-import { detectCoarsePointerEnvironment, shouldShowTouchControls } from './TouchControls';
+import { isHudModalOpen, useTouchControlsVisible } from './TouchControls';
 import { shouldShowOnboardingPill } from './uiHelpers';
+import './compactHud.css';
 
 export function QATelemetryBadge({
   telemetry,
@@ -360,33 +362,18 @@ export function HUD() {
   const morningNoteKey = useGameStore((s) => s.morningNoteKey);
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
-  const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
+  const modalOpen = useGameStore(isHudModalOpen);
   const titleScreenOpen = useGameStore((s) => s.titleScreenOpen);
-  const arrivalLetterOpen = useGameStore((s) => s.arrivalLetterOpen);
   const photoModeOpen = useGameStore((s) => s.photoModeOpen);
   const restBenchOpen = useGameStore((s) => s.restBenchOpen);
-  const worldMapOpen = useGameStore((s) => s.worldMapOpen);
-  const bulletinOpen = useGameStore((s) => s.bulletinOpen);
-  const shopOpen = useGameStore((s) => s.shopModal !== null);
-  const journalOpen = useGameStore((s) => s.journalOpen);
-  const chestOpen = useGameStore((s) => s.chestModal !== null);
-  const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
-  const cavernElevatorOpen = useGameStore((s) => s.cavernElevatorOpen);
-  const windmillOpen = useGameStore((s) => s.windmillModalOpen);
-  const kitchenOpen = useGameStore((s) => s.kitchenModalOpen);
-  const celebrationOpen = useGameStore((s) => s.celebrationOpen);
-  const festivalModalOpen = useGameStore((s) => s.festivalModalOpen);
   const participatedFestivals = useGameStore((s) => s.participatedFestivals);
   const activeBuffs = useGameStore((s) => s.activeBuffs);
   const dialogueOpen = useGameStore((s) => s.dialogue !== null);
-  const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
-  const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
+  const touchControls = useTouchControlsVisible();
   const gamepad = useGameStore((s) => s.gamepadConnected);
-  const fieldAvailable = useGameStore((s) =>
-    s.fishing.phase === 'idle' && !s.curioDisplayModalOpen && !s.activeHeartEvent,
-  );
+  const fieldAvailable = useGameStore((s) => s.fishing.phase === 'idle');
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
@@ -423,24 +410,6 @@ export function HUD() {
 
   const selectedStack = hotbar[selectedSlot] ?? null;
   const selectedDef = selectedStack ? getItemDef(selectedStack.itemId) : undefined;
-  const modalOpen =
-    arrivalLetterOpen ||
-    pauseModalOpen ||
-    worldMapOpen ||
-    dayEndLedgerOpen ||
-    bulletinOpen ||
-    shopOpen ||
-    journalOpen ||
-    chestOpen ||
-    restorationOpen ||
-    cavernElevatorOpen ||
-    windmillOpen ||
-    kitchenOpen ||
-    celebrationOpen ||
-    festivalModalOpen ||
-    dialogueOpen ||
-    sleepConfirmOpen ||
-    restBenchOpen;
   const showField = showGameplayHud && fieldAvailable && !modalOpen;
   const showObjectivePill =
     showField &&
@@ -454,12 +423,10 @@ export function HUD() {
     });
 
   const showFatigueCue = showGameplayHud && staminaTier === 'critical' && !modalOpen;
-  const touchControls = shouldShowTouchControls({
-    mode: touchControlsMode,
-    coarsePointer: detectCoarsePointerEnvironment(),
-    hudVisible: showGameplayHud,
-    blockingOverlayOpen: modalOpen,
-  });
+
+  function shortcut(label: string, keys: string) {
+    return touchControls ? label : `${label} (${keys})`;
+  }
 
   return (
     <>
@@ -470,9 +437,9 @@ export function HUD() {
           aria-hidden="true"
         />
       )}
-      <div className="glimmer-ui-overlay">
-        {showGameplayHud && (
-        <>
+      <div className="glimmer-ui-overlay" data-touch={touchControls} inert={modalOpen}>
+      {showGameplayHud && (
+        <div className="hud-updates">
           {/* Top-Left Dismissible Day 1 Objective Pill */}
           {showObjectivePill && <FirstMorning touch={touchControls} />}
 
@@ -534,33 +501,42 @@ export function HUD() {
               </div>
             )}
           </div>
+        </div>
+      )}
 
+      {showGameplayHud && (
+        <>
           {/* Top-Right Cozy Pastoral Dial */}
           <aside className="glimmer-hud-top-right" aria-label={t(locale, `zones.${zone}`)}>
             <div className="glimmer-hud-pill">
-              <div className="glimmer-hud-row">
-                <span className="glimmer-zone-badge" data-testid="hud-zone">
-                  {t(locale, `zones.${zone}`)}
-                </span>
-                <span className="glimmer-season-chip">
-                  <SeasonGlyph season={season} />
-                  <span>{t(locale, `seasons.${season}`)}</span>
-                  <span>{dayText}</span>
-                </span>
-              </div>
+              <div className="hud-readings">
+                <div className="glimmer-hud-row">
+                  <span className="glimmer-zone-badge" data-testid="hud-zone">
+                    {t(locale, `zones.${zone}`)}
+                  </span>
+                  <span className="glimmer-season-chip">
+                    <SeasonGlyph season={season} />
+                    <span>{t(locale, `seasons.${season}`)}</span>
+                    <span>{dayText}</span>
+                    <span className="hud-short-date">
+                      {translateKey(locale, 'field.date', { season: t(locale, `seasons.${season}`), day })}
+                    </span>
+                  </span>
+                </div>
 
-              <div className="glimmer-hud-row glimmer-hud-row-bottom">
-                <span className="glimmer-clock-readout" data-testid="hud-clock">
-                  {formatClock(minuteOfDay)}
-                </span>
-                <span className="glimmer-weather-chip">
-                  <WeatherGlyph season={season} weather={weather} />
-                  <span>{t(locale, weatherKey)}</span>
-                </span>
-                <span className="glimmer-gold-pill" data-testid="hud-gold">
-                  <span className="glimmer-coin-dot" aria-hidden="true" />
-                  <span>{gold} g</span>
-                </span>
+                <div className="glimmer-hud-row glimmer-hud-row-bottom">
+                  <span className="glimmer-clock-readout" data-testid="hud-clock">
+                    {formatClock(minuteOfDay)}
+                  </span>
+                  <span className="glimmer-weather-chip" title={t(locale, weatherKey)}>
+                    <WeatherGlyph season={season} weather={weather} />
+                    <span>{t(locale, weatherKey)}</span>
+                  </span>
+                  <span className="glimmer-gold-pill" data-testid="hud-gold">
+                    <span className="glimmer-coin-dot" aria-hidden="true" />
+                    <span>{gold} g</span>
+                  </span>
+                </div>
               </div>
 
               <div className="glimmer-hud-row glimmer-hud-actions-row">
@@ -572,7 +548,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.toggleMute();
                   }}
-                  title={`${t(locale, audioMuted ? 'hud.unmute' : 'hud.mute')} (N)`}
+                  title={shortcut(t(locale, audioMuted ? 'hud.unmute' : 'hud.mute'), 'N')}
                   aria-label={t(locale, audioMuted ? 'hud.unmute' : 'hud.mute')}
                   data-testid="hud-mute-btn"
                 >
@@ -585,7 +561,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.openJournal('inventory');
                   }}
-                  title={`${t(locale, 'hud.journalBtn')} (Tab / I / C)`}
+                  title={shortcut(t(locale, 'hud.journalBtn'), 'Tab / I / C')}
                   aria-label={t(locale, 'hud.journalBtn')}
                   data-testid="hud-journal-btn"
                 >
@@ -598,7 +574,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.toggleWorldMap();
                   }}
-                  title={`${t(locale, 'hud.mapBtn')} (M)`}
+                  title={shortcut(t(locale, 'hud.mapBtn'), 'M')}
                   aria-label={t(locale, 'hud.mapBtn')}
                   data-testid="hud-map-btn"
                 >
@@ -611,7 +587,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.togglePhotoMode();
                   }}
-                  title={`${t(locale, 'hud.photoBtn')} (P)`}
+                  title={shortcut(t(locale, 'hud.photoBtn'), 'P')}
                   aria-label={t(locale, 'hud.photoBtn')}
                   data-testid="hud-photo-btn"
                 >
@@ -624,7 +600,7 @@ export function HUD() {
                     e.currentTarget.blur();
                     actions?.togglePauseModal();
                   }}
-                  title={`${t(locale, 'hud.pauseBtn')} (Esc)`}
+                  title={shortcut(t(locale, 'hud.pauseBtn'), 'Esc')}
                   aria-label={t(locale, 'hud.pauseBtn')}
                   data-testid="hud-pause-btn"
                 >
@@ -641,7 +617,7 @@ export function HUD() {
                   aria-keyshortcuts="V"
                   disabled={paused}
                   aria-label={t(locale, 'field.view')}
-                  title={`${t(locale, 'field.view')} (V)  ${t(locale, 'field.frames')}`}
+                  title={`${shortcut(t(locale, 'field.view'), 'V')}  ${t(locale, 'field.frames')}`}
                   data-testid="hud-view-btn"
                   onClick={(event) => {
                     event.currentTarget.blur();
@@ -649,7 +625,7 @@ export function HUD() {
                   }}
                 >
                   <ViewGlyph />
-                  <kbd>V</kbd>
+                  {!touchControls && <kbd>V</kbd>}
                 </button>
                 {zone === 'homestead' && (
                   <button
@@ -657,10 +633,12 @@ export function HUD() {
                     className="garden-toggle"
                     data-testid="hud-garden-btn"
                     aria-keyshortcuts="B"
+                    title={shortcut(t(locale, 'garden.title'), 'B')}
                     onClick={() => actions?.gardenCommand('toggle')}
                   >
                     <GardenIcon design="trellis" tint="honey" />
-                    {t(locale, 'garden.title')} <kbd>B</kbd>
+                    <span className="hud-garden-name">{t(locale, 'garden.title')}</span>
+                    {!touchControls && <kbd>B</kbd>}
                     {visitCount > 0 && <span>♪ {visitCount}</span>}
                   </button>
                 )}
@@ -786,13 +764,15 @@ export function HUD() {
 
             {selectedStack && selectedDef && !dialogueOpen && (
               <div className="glimmer-item-tooltip" data-testid="hotbar-tooltip">
-                <span>{translateKey(locale, selectedDef.nameKey)}</span>
+                <span className="hud-item-name">{translateKey(locale, selectedDef.nameKey)}</span>
                 {selectedStack.quality === 1 && (
                   <span className="glimmer-star-badge">★ {t(locale, 'hud.starQuality')}</span>
                 )}
                 {selectedDef.toolKind === 'watering_can' && (
                   <span className="glimmer-tooltip-meta">
-                    {t(locale, 'hud.waterCan')}: {wateringCanWater}/{wateringCanMax}
+                    <span className="hud-water-count">
+                      {t(locale, 'hud.waterCan')}: {wateringCanWater}/{wateringCanMax}
+                    </span>
                   </span>
                 )}
                 {typeof selectedDef.edibleStamina === 'number' && selectedDef.edibleStamina > 0 && (
@@ -812,7 +792,7 @@ export function HUD() {
                 aria-label={t(locale, 'hud.slotSelect')}
                 data-testid="hotbar"
               >
-                {Array.from({ length: 9 }, (_, index) => {
+                {Array.from({ length: HOTBAR_SIZE }, (_, index) => {
                   const stack = hotbar[index] ?? null;
                   const def = stack ? getItemDef(stack.itemId) : undefined;
                   const isSelected = index === selectedSlot;
@@ -830,6 +810,12 @@ export function HUD() {
                     typeof def?.edibleStamina === 'number' &&
                     def.edibleStamina > 0;
 
+                  const label = [String(index + 1)];
+                  if (def) label.push(translateKey(locale, def.nameKey));
+                  if (showCount) label.push(String(stack.count));
+                  if (stack?.quality === 1) label.push(t(locale, 'hud.starQuality'));
+                  if (isWateringCan) label.push(`${wateringCanWater}/${wateringCanMax}`);
+
                   return (
                     <button
                       key={index}
@@ -837,6 +823,7 @@ export function HUD() {
                       className={`glimmer-hotbar-slot${isSelected ? ' is-selected' : ''}${isEdibleHint ? ' is-edible-hint' : ''}`}
                       data-testid={`hotbar-slot-${index}`}
                       aria-pressed={isSelected}
+                      aria-label={label.join(' ')}
                       title={def ? translateKey(locale, def.nameKey) : `${index + 1}`}
                       onClick={(e) => {
                         e.currentTarget.blur();
@@ -877,7 +864,7 @@ export function HUD() {
                 type="button"
                 className="glimmer-hotbar-cycle-btn"
                 data-testid="hotbar-cycle-row-btn"
-                title={t(locale, 'hud.cycleHotbarRowHint')}
+                title={t(locale, touchControls ? 'hud.cycleHotbarRow' : 'hud.cycleHotbarRowHint')}
                 aria-label={t(locale, 'hud.cycleHotbarRow')}
                 onClick={(e) => {
                   e.currentTarget.blur();
@@ -885,7 +872,7 @@ export function HUD() {
                 }}
               >
                 <RowCycleGlyph />
-                <span className="glimmer-hotbar-cycle-key">R</span>
+                <span className="glimmer-hotbar-cycle-key">{touchControls ? t(locale, 'field.rows') : 'R'}</span>
               </button>
             </div>
           </div>
@@ -924,7 +911,7 @@ export function HUD() {
                       actions?.selectHotbarSlot(bestEdible.slotIndex);
                     }}
                   >
-                    {translateKey(locale, 'hud.staminaEatHint', {
+                    {translateKey(locale, touchControls ? 'field.selectFood' : 'hud.staminaEatHint', {
                       key: bestEdible.slotIndex + 1,
                       item: translateKey(locale, bestEdibleDef.nameKey),
                     })}
@@ -941,10 +928,14 @@ export function HUD() {
               className={`glimmer-stamina-frame${staminaTier === 'low' ? ' is-low' : staminaTier === 'critical' ? ' is-critical' : ''}${showGuardShake ? ' is-guard-shake' : ''}`}
             >
               <div className="glimmer-stamina-label">{t(locale, 'hud.stamina')}</div>
+              <svg className="hud-energy" width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+                <path fill="#4f3222" d="M7 0h6L9 6h5L5 16H3l3-7H2z" />
+                <path fill="#f2c144" d="M8 1h3L7 7h5l-7 7 3-6H4z" />
+              </svg>
               <div className="glimmer-stamina-track">
                 <div
                   className={`glimmer-stamina-fill ${staminaLevelClass}`}
-                  style={{ height: `${staminaPct}%` }}
+                  style={{ '--energy': `${staminaPct}%` } as React.CSSProperties}
                 />
               </div>
               <div className="glimmer-stamina-val">{Math.round(stamina)}</div>
