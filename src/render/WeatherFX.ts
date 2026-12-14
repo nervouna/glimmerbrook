@@ -7,6 +7,7 @@ import type { Season, Weather, ZoneId, ZoneState } from '../sim/state';
 import type { SharedLightingUniforms } from './LightingController';
 import { GeometryBuilder } from './MeshFactory';
 import { ARCH_ATLAS_SPEC, ARCH_SLOTS } from './PixelTextures';
+import { ScatteredInstances } from './ScatteredInstances';
 import { PixelToonMaterial } from './PixelToonMaterial';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, assignRenderLayers } from './layers';
 
@@ -166,8 +167,7 @@ export class WeatherFX {
       depthWrite: false,
     });
     this.materials.push(smokeMat);
-    this.smokeMesh = new THREE.InstancedMesh(smokeGeom, smokeMat, SMOKE_COUNT);
-    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh = new ScatteredInstances(smokeGeom, smokeMat, SMOKE_COUNT);
     assignRenderLayers(this.smokeMesh, [LAYER_FX]);
     for (let i = 0; i < SMOKE_COUNT; i += 1) {
       this.smokeParticles.push({
@@ -305,9 +305,8 @@ export class WeatherFX {
     bflyB.addTiledBox(0.08, 0.03, 0, 0.12, 0.02, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, 0xffffff);
     const bflyGeom = bflyB.build();
     this.geometries.push(bflyGeom);
-    this.butterflyMesh = new THREE.InstancedMesh(bflyGeom, makeFaunaMat(), BUTTERFLY_COUNT);
+    this.butterflyMesh = new ScatteredInstances(bflyGeom, makeFaunaMat(), BUTTERFLY_COUNT);
     this.butterflyMesh.castShadow = false;
-    this.butterflyMesh.frustumCulled = false;
     assignRenderLayers(this.butterflyMesh, [LAYER_OPAQUE]);
     this.group.add(this.butterflyMesh);
 
@@ -318,9 +317,8 @@ export class WeatherFX {
     dflyB.addTiledBox(0, 0.02, -0.04, 0.2, 0.015, 0.045, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterFoam);
     const dflyGeom = dflyB.build();
     this.geometries.push(dflyGeom);
-    this.dragonflyMesh = new THREE.InstancedMesh(dflyGeom, makeFaunaMat(), DRAGONFLY_COUNT);
+    this.dragonflyMesh = new ScatteredInstances(dflyGeom, makeFaunaMat(), DRAGONFLY_COUNT);
     this.dragonflyMesh.castShadow = false;
-    this.dragonflyMesh.frustumCulled = false;
     assignRenderLayers(this.dragonflyMesh, [LAYER_OPAQUE]);
     this.group.add(this.dragonflyMesh);
 
@@ -333,10 +331,9 @@ export class WeatherFX {
     rabB.addTiledBox(0, 0.1, -0.17, 0.08, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
     const rabGeom = rabB.build();
     this.geometries.push(rabGeom);
-    this.rabbitMesh = new THREE.InstancedMesh(rabGeom, makeFaunaMat(), RABBIT_COUNT);
+    this.rabbitMesh = new ScatteredInstances(rabGeom, makeFaunaMat(), RABBIT_COUNT);
     this.rabbitMesh.castShadow = false;
     this.rabbitMesh.receiveShadow = true;
-    this.rabbitMesh.frustumCulled = false;
     assignRenderLayers(this.rabbitMesh, [LAYER_OPAQUE]);
     this.group.add(this.rabbitMesh);
 
@@ -348,9 +345,8 @@ export class WeatherFX {
     birdB.addTiledBox(0, 0.1, -0.12, 0.08, 0.04, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, 0xe8e8e8);
     const birdGeom = birdB.build();
     this.geometries.push(birdGeom);
-    this.songbirdMesh = new THREE.InstancedMesh(birdGeom, makeFaunaMat(), SONGBIRD_COUNT);
+    this.songbirdMesh = new ScatteredInstances(birdGeom, makeFaunaMat(), SONGBIRD_COUNT);
     this.songbirdMesh.castShadow = false;
-    this.songbirdMesh.frustumCulled = false;
     assignRenderLayers(this.songbirdMesh, [LAYER_OPAQUE]);
     this.group.add(this.songbirdMesh);
   }
@@ -750,6 +746,9 @@ export class WeatherFX {
   }
 
   dispose(): void {
+    this.group.traverse(object => {
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+    });
     for (const geom of this.geometries) {
       geom.dispose();
     }
