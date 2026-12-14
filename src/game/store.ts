@@ -3,6 +3,7 @@ import type { Contribution, Projects } from '../sim/projects';
 import { knownVoices } from '../sim/gardenScore';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
+import type { GuestId } from '../content/guests';
 import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
@@ -270,11 +271,18 @@ export interface GameUIActions {
   triggerVirtualGift: () => void;
 }
 
+interface GuestReminder {
+  id: GuestId;
+  key: number;
+}
+
 export interface GameUIState {
   guest: GuestView | null;
   projects: Projects;
   learnedCalls: number;
   guestVisits: readonly GuestVisit[];
+  guestReminder: GuestReminder | null;
+  finishGuestReminder: (reminder: GuestReminder) => void;
   garden: GardenSnapshot | null;
   locale: Locale;
   hudVisible: boolean;
@@ -723,12 +731,43 @@ function areFishingSnapshotsEqual(
 }
 
 export function createGameStore() {
+  let guestWorld: WorldState | undefined;
+  let guestDay = 0;
+  let reminderKey = 0;
+  const announced = new Set<GuestId>();
+
+  function nextGuestReminder(world: WorldState, current: GuestReminder | null) {
+    const { totalDay } = world.calendar;
+    if (world !== guestWorld || totalDay !== guestDay) {
+      guestWorld = world;
+      guestDay = totalDay;
+      announced.clear();
+      current = null;
+    }
+    for (const { id } of world.guests.today) {
+      const record = world.guests.records[id];
+      if (record?.lastVisit !== totalDay || record.lastGreeting === totalDay) continue;
+      if (announced.has(id)) return null;
+      if (current?.id === id) return current;
+      reminderKey++;
+      return { id, key: reminderKey };
+    }
+    return null;
+  }
+
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
     guest: null,
     projects: {},
     learnedCalls: 0,
     guestVisits: [],
+    guestReminder: null,
+    finishGuestReminder: (reminder) =>
+      set((state) => {
+        if (state.guestReminder !== reminder) return state;
+        announced.add(reminder.id);
+        return { guestReminder: null };
+      }),
     garden: null,
     hudVisible: true,
     paused: false,
@@ -1116,6 +1155,7 @@ export function createGameStore() {
           Math.abs(state.photoFocus.x - nextFocus.x) < 0.05 &&
           Math.abs(state.photoFocus.y - nextFocus.y) < 0.05;
         const learnedCalls = knownVoices(world).length;
+        const guestReminder = nextGuestReminder(world, state.guestReminder);
         const nextDailySketch: DailySketchState = world.dailySketch ?? state.dailySketch;
         const sameDailySketch = areDailySketchesEqual(state.dailySketch, nextDailySketch);
         const nextPhotoAlbum = world.photoAlbum ?? [];
@@ -1138,6 +1178,7 @@ export function createGameStore() {
           state.projects === world.projects &&
           state.learnedCalls === learnedCalls &&
           state.guestVisits === world.guests.today &&
+          state.guestReminder === guestReminder &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -1195,6 +1236,7 @@ export function createGameStore() {
           projects: world.projects,
           learnedCalls,
           guestVisits: world.guests.today,
+          guestReminder,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,
