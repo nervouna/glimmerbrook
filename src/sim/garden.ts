@@ -1,7 +1,8 @@
 import { GARDEN_DESIGNS, GARDEN_TINTS, type GardenPiece } from '../content/garden';
 import { ITEMS } from '../content/items';
 import { HOMESTEAD_ZONE } from '../content/zones/homestead';
-import type { SimActionResult } from './events';
+import { GUESTS } from '../content/guests';
+import type { SimActionResult, SimEvent } from './events';
 import { getTile, isStairTile } from './grid';
 import type { PlaceableState, WorldState, ZoneState } from './state';
 
@@ -89,12 +90,18 @@ interface GardenEdit {
   after: PlaceableState | undefined;
 }
 
-function writeGarden(zone: ZoneState, x: number, y: number, value?: PlaceableState): SimActionResult {
-  const tile = getTile(zone, x, y)!;
+function writeGarden(world: WorldState, x: number, y: number, value?: PlaceableState): SimActionResult {
+  const tile = getTile(world.zones.homestead, x, y)!;
   if (value) tile.placeable = value;
   else delete tile.placeable;
   const piece = value?.garden ?? null;
-  return { changed: true, events: [{ type: 'GARDEN_CHANGED', zone: 'homestead', x, y, piece }] };
+  const events: SimEvent[] = [{ type: 'GARDEN_CHANGED', zone: 'homestead', x, y, piece }];
+  const visit = world.guests.today.find((v) => v.x === x && v.y === y);
+  if (visit && GUESTS[visit.id].perch !== piece?.design) {
+    world.guests.today = world.guests.today.filter((v) => v !== visit);
+    events.push({ type: 'GUEST_LEFT', ...visit });
+  }
+  return { changed: true, events };
 }
 
 export class GardenEdits {
@@ -128,7 +135,7 @@ export class GardenEdits {
         old.rotation === piece.rotation) return { changed: false, events: [] };
     const after = piece ? { id: 'garden', garden: { ...piece } } : undefined;
     this.history.push({ x, y, before, after });
-    return writeGarden(this.zone, x, y, after);
+    return writeGarden(world, x, y, after);
   }
 
   undo(world: WorldState): SimActionResult {
@@ -139,6 +146,6 @@ export class GardenEdits {
       return { changed: false, events: [] };
     }
     this.history.pop();
-    return writeGarden(this.zone, x, y, before);
+    return writeGarden(world, x, y, before);
   }
 }

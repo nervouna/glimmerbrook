@@ -1,3 +1,4 @@
+import { GUESTS } from '../content/guests';
 import { useState } from 'react';
 import {
   FESTIVAL_DAY,
@@ -346,6 +347,8 @@ export function HUD() {
   const wateringCanMax = useGameStore((s) => s.wateringCanMax);
   const objectiveStep = useGameStore((s) => s.objectiveStep);
   const objectiveDismissed = useGameStore((s) => s.objectiveDismissed);
+  const visits = useGameStore((s) => s.guestVisits);
+  const first = visits[0];
   const morningNoteKey = useGameStore((s) => s.morningNoteKey);
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
@@ -532,6 +535,16 @@ export function HUD() {
                 </p>
               </div>
             )}
+
+            {first && !toast && !modalOpen && (zone === 'farmhouse' || zone === 'homestead') && (
+              <div className="guest-arrival" key={zone + day} role="status">
+                <strong>♪ {translateKey(locale, 'guests.arrival', {
+                  name: t(locale, `guests.species.${first.id}.name`),
+                  perch: t(locale, `garden.designs.${GUESTS[first.id].perch}`),
+                })}</strong>
+                <span>{t(locale, 'guests.locate')}</span>
+              </div>
+            )}
           </div>
 
           {/* Top-Right Cozy Pastoral Dial */}
@@ -642,6 +655,7 @@ export function HUD() {
               >
                 <GardenIcon design="trellis" tint="honey" />
                 {t(locale, 'garden.title')} <kbd>B</kbd>
+                {first && <span>♪ {visits.length}</span>}
               </button>
             )}
 

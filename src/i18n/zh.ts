@@ -1,6 +1,8 @@
+import { guestsZh } from './guests';
 import type { GardenDesign, GardenTint } from '../content/garden';
 
 export interface Dictionary {
+  guests: typeof guestsZh;
   app: {
     title: string;
     subtitle: string;
@@ -1478,6 +1480,7 @@ export interface Dictionary {
 }
 
 export const zh: Dictionary = {
+  guests: guestsZh,
   app: {
     title: '微光溪谷',
     subtitle: '45° 等距 3D 像素田园物语',
