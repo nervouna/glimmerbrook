@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { createInitialWorldState } from '../sim/grid';
 import { serializeSave } from '../sim/save';
 import { createCalendarState } from '../sim/time';
+import { bindBackupInput } from '../ui/backupInput';
 import { PauseSaveModal } from '../ui/PauseSaveModal';
 import { SaveConfirmation } from '../ui/SaveConfirmation';
 import { createSaveFlow } from '../ui/saveSafety';
@@ -206,6 +207,150 @@ describe('valley actions', () => {
     expect(actions.deleteSaveSlot).toHaveBeenCalledTimes(2);
     expect(state().failed).toBe(false);
   });
+});
+
+function backupField(edit: (text: string) => void, value = '', start = 0, end = start) {
+  const listeners = new Map<string, (event: object) => void>();
+  const field = {
+    value,
+    selectionStart: start,
+    selectionEnd: end,
+    setSelectionRange: vi.fn(),
+    addEventListener(type: string, listener: (event: object) => void, options: AddEventListenerOptions) {
+      listeners.set(type, listener);
+      options.signal?.addEventListener('abort', () => listeners.delete(type));
+    },
+  };
+  const detach = bindBackupInput(field as unknown as HTMLTextAreaElement, edit);
+  function handle(type: string, props: object = {}) {
+    const preventDefault = vi.fn();
+    listeners.get(type)?.({ cancelable: true, preventDefault, ...props });
+    return preventDefault;
+  }
+  function paste(text: string) {
+    const getData = (format: string) => format === 'text/plain' ? text : '';
+    return handle('paste', { clipboardData: { getData } });
+  }
+  return { field, handle, paste, detach };
+}
+
+describe('bulk backup input', () => {
+  const large = '溪'.repeat(217_098);
+
+  it.each([
+    ['insertText', 0, 0, '', 'a\nbc'],
+    ['insertFromPaste', 1, 3, 'a', 'c'],
+    ['paste', 4, 4, 'a\nbc', ''],
+  ] as const)('places %s at the selected range and collapses the caret', (type, start, end, left, right) => {
+    const edit = vi.fn();
+    const { field, handle, paste } = backupField(edit, 'a\nbc', start, end);
+    const data = large + '\r\n🌱\r';
+    const inserted = large + '\n🌱\n';
+    const prevent = type === 'paste' ? paste(data) : handle('beforeinput', { inputType: type, data });
+    expect(prevent).toHaveBeenCalledOnce();
+    expect(field.value).toBe(left + inserted + right);
+    const caret = left.length + inserted.length;
+    expect(field.setSelectionRange).toHaveBeenCalledExactlyOnceWith(caret, caret);
+    expect(edit).toHaveBeenCalledExactlyOnceWith(field.value);
+  });
+
+  it('leaves small, missing, non-text, composing and opted-out edits to the browser', () => {
+    const edit = vi.fn();
+    const { field, handle, paste } = backupField(edit, 'keep', 1, 3);
+    const bulk = { inputType: 'insertText', data: large };
+    for (const change of [
+      { data: 'x' }, { data: null }, { data: undefined }, { inputType: 'insertFromDrop' },
+      { inputType: 'insertCompositionText' }, { isComposing: true },
+      { cancelable: false }, { defaultPrevented: true },
+    ]) {
+      expect(handle('beforeinput', { ...bulk, ...change })).not.toHaveBeenCalled();
+    }
+    expect(paste('{}')).not.toHaveBeenCalled();
+    expect(handle('paste', { clipboardData: null })).not.toHaveBeenCalled();
+    expect(handle('paste', { clipboardData: { getData: () => '' } })).not.toHaveBeenCalled();
+    expect(field.value).toBe('keep');
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it('resumes plain paste after composition and stops listening on detach', () => {
+    const edit = vi.fn();
+    const { handle, paste, detach } = backupField(edit, 'keep', 1, 3);
+    handle('compositionstart');
+    expect(paste(large)).not.toHaveBeenCalled();
+    expect(edit).not.toHaveBeenCalled();
+    handle('compositionend');
+    expect(paste(large)).toHaveBeenCalledOnce();
+    detach();
+    expect(handle('beforeinput', { inputType: 'insertText', data: large })).not.toHaveBeenCalled();
+    expect(paste(large)).not.toHaveBeenCalled();
+    expect(edit).toHaveBeenCalledExactlyOnceWith('k' + large + 'p');
+  });
+
+  it.each([[null, 2], [1, undefined], [-1, 2], [3, 1], [0, 5]])(
+    'keeps native paste when selection %s to %s is unusable',
+    (selectionStart, selectionEnd) => {
+      const edit = vi.fn();
+      const { field, paste } = backupField(edit, 'keep');
+      Object.assign(field, { selectionStart, selectionEnd });
+      expect(paste(large)).not.toHaveBeenCalled();
+      expect(field.value).toBe('keep');
+      expect(edit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('stages incomplete and malformed edits without accepting the previous review', async () => {
+    const { flow, draft, prompt, state, actions } = setup();
+    flow.openImport();
+    flow.edit(first);
+    flow.review(draft());
+    const stale = prompt();
+    for (const text of [second.slice(0, -1), large]) {
+      const { paste } = backupField(flow.edit, draft().text, 0, draft().text.length);
+      expect(paste(text)).toHaveBeenCalledOnce();
+      expect(draft().error).toBe('invalid');
+      expect(draft().text).toBe(text);
+      flow.review(draft());
+      expect(state().prompt).toBeNull();
+    }
+    await flow.confirm(stale, 1);
+    expect(actions.importSaveJsonToActiveSlot).not.toHaveBeenCalled();
+  });
+
+  it.each(['paste', 'insertText', 'typing'])(
+    'keeps %s after a late file read and requires a fresh confirmation after cancellation',
+    async (source) => {
+      const { flow, actions, draft, prompt, state } = setup();
+      flow.openImport();
+      const file = pendingFile();
+      const pending = flow.read(file);
+      const { handle, paste } = backupField(flow.edit);
+      if (source === 'paste') {
+        paste(second);
+      } else if (source === 'insertText') {
+        handle('beforeinput', { inputType: 'insertText', data: second });
+      } else {
+        expect(handle('beforeinput', { inputType: 'insertText', data: '{' })).not.toHaveBeenCalled();
+        flow.edit('{');
+        expect(draft().reading).toBeUndefined();
+        flow.edit(second);
+      }
+      expect(draft().summary?.gold).toBe(789);
+      flow.review(draft());
+      const cancelled = prompt();
+      flow.cancel(cancelled);
+      const edited = draft();
+      file.resolve(first);
+      await pending;
+      expect(draft()).toBe(edited);
+      expect(state().prompt).toBeNull();
+      flow.review(draft());
+      const active = prompt();
+      await flow.confirm(cancelled, 1);
+      expect(actions.importSaveJsonToActiveSlot).not.toHaveBeenCalled();
+      await flow.confirm(active, 1);
+      expect(actions.importSaveJsonToActiveSlot).toHaveBeenCalledExactlyOnceWith(second);
+    },
+  );
 });
 
 describe('backup staging', () => {
