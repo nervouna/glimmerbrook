@@ -6,7 +6,7 @@ import type { SimActionResult, SimEvent } from './events';
 import { getActiveZone, getTile, isWithinTileReach } from './grid';
 import { consumeSelectedItem, deliverDropToPlayer, getSelectedItem } from './inventory';
 import { createRng, hashSeed } from './rng';
-import type { Quality, Season, Weather, WorldState, ZoneState } from './state';
+import type { Quality, Season, TileState, Weather, WorldState, ZoneState } from './state';
 
 export const BASE_STAR_CHANCE = 0.15;
 export const SCARECROW_STAR_BONUS = 0.15;
@@ -71,6 +71,10 @@ function hasNearbyScarecrow(zone: ZoneState, targetX: number, targetY: number): 
   return false;
 }
 
+export function canSowOnTile(tile: TileState): boolean {
+  return tile.tilled && !tile.crop && !tile.obstacle && !tile.placeable && !tile.forage;
+}
+
 export function plantSeedOnTile(
   world: WorldState,
   targetX: number,
@@ -106,7 +110,7 @@ export function plantSeedOnTile(
 
   const tile = getTile(zone, targetX, targetY);
   if (tile?.placeable?.id === 'garden') return gardenHint();
-  if (!tile || !tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) {
+  if (!tile || !canSowOnTile(tile)) {
     return { changed: false, events: [], toastKey: 'toasts.needTilledSoil' };
   }
 
@@ -122,8 +126,9 @@ export function plantSeedOnTile(
     regrowCountdown: 0,
   };
 
-  if (world.objectiveStep === 1) {
-    world.objectiveStep = 2;
+  if (world.weather === 'rainy') tile.watered = true;
+  if (world.objectiveStep <= 2) {
+    world.objectiveStep = tile.watered ? 3 : 2;
   }
 
   return {

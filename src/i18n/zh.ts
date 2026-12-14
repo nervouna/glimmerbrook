@@ -1,7 +1,9 @@
+import { fieldZh } from './field';
 import { guestsZh } from './guests';
 import type { GardenDesign, GardenTint } from '../content/garden';
 
 export interface Dictionary {
+  field: typeof fieldZh;
   guests: typeof guestsZh;
   app: {
     title: string;
@@ -1480,6 +1482,7 @@ export interface Dictionary {
 }
 
 export const zh: Dictionary = {
+  field: fieldZh,
   guests: guestsZh,
   app: {
     title: '微光溪谷',
