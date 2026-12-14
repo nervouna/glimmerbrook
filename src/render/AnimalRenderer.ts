@@ -405,15 +405,13 @@ export class AnimalRenderer {
   private readonly barnGroup = new THREE.Group();
 
   private readonly coopStructMesh: THREE.Mesh;
-  private readonly coopWindowMesh: THREE.Mesh;
-  private readonly hayMesh: THREE.Mesh;
+  private readonly windows: THREE.InstancedMesh;
+  private readonly hay: THREE.InstancedMesh;
   private readonly nestEggsInst: THREE.InstancedMesh;
   private readonly chickenBodyInst: THREE.InstancedMesh;
   private readonly chickenDetailInst: THREE.InstancedMesh;
 
   private readonly barnStructMesh: THREE.Mesh;
-  private readonly barnWindowMesh: THREE.Mesh;
-  private readonly barnHayMesh: THREE.Mesh;
   private readonly barnGoodsInst: THREE.InstancedMesh;
   private readonly sheepBodyInst: THREE.InstancedMesh;
   private readonly sheepDetailInst: THREE.InstancedMesh;
@@ -454,8 +452,8 @@ export class AnimalRenderer {
     this.coopStructMesh.receiveShadow = true;
     assignRenderLayers(this.coopStructMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
 
-    const winGeom = new THREE.BoxGeometry(0.62, 0.44, 0.14);
-    this.geometries.push(winGeom);
+    const boxGeometry = new THREE.BoxGeometry();
+    this.geometries.push(boxGeometry);
     const winMat = new PixelToonMaterial({
       sharedUniforms,
       color: PALETTE.slate,
@@ -464,22 +462,17 @@ export class AnimalRenderer {
       emissiveNightScaled: true,
     });
     this.materials.push(winMat);
-    this.coopWindowMesh = new THREE.Mesh(winGeom, winMat);
-    this.coopWindowMesh.position.set(7.15, 0.92, 12.62);
-    assignRenderLayers(this.coopWindowMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
+    this.windows = new THREE.InstancedMesh(boxGeometry, winMat, 2);
+    assignRenderLayers(this.windows, [LAYER_OPAQUE, LAYER_EMISSIVE]);
 
-    const hayGeom = new THREE.BoxGeometry(0.66, 0.24, 0.34);
-    this.geometries.push(hayGeom);
     const hayMat = new PixelToonMaterial({
       sharedUniforms,
       color: PALETTE.sunflowerGold,
       outlineObjectId: 0,
     });
     this.materials.push(hayMat);
-    this.hayMesh = new THREE.Mesh(hayGeom, hayMat);
-    this.hayMesh.position.set(COOP_TROUGH_TILE.x + 0.45, 0.38, COOP_TROUGH_TILE.y + 0.15);
-    this.hayMesh.visible = false;
-    assignRenderLayers(this.hayMesh, [LAYER_OPAQUE]);
+    this.hay = new THREE.InstancedMesh(boxGeometry, hayMat, 2);
+    assignRenderLayers(this.hay, [LAYER_OPAQUE]);
 
     const eggGeom = new THREE.BoxGeometry(PX * 2.4, PX * 3.1, PX * 2.4);
     this.geometries.push(eggGeom);
@@ -537,8 +530,6 @@ export class AnimalRenderer {
 
     this.coopGroup.add(
       this.coopStructMesh,
-      this.coopWindowMesh,
-      this.hayMesh,
       this.nestEggsInst,
       this.chickenBodyInst,
       this.chickenDetailInst,
@@ -558,19 +549,6 @@ export class AnimalRenderer {
     this.barnStructMesh.castShadow = true;
     this.barnStructMesh.receiveShadow = true;
     assignRenderLayers(this.barnStructMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-
-    const barnWinGeom = new THREE.BoxGeometry(0.76, 0.44, 0.14);
-    this.geometries.push(barnWinGeom);
-    this.barnWindowMesh = new THREE.Mesh(barnWinGeom, winMat);
-    this.barnWindowMesh.position.set(7.1, 1.48, 20.48);
-    assignRenderLayers(this.barnWindowMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-
-    const barnHayGeom = new THREE.BoxGeometry(0.72, 0.24, 0.36);
-    this.geometries.push(barnHayGeom);
-    this.barnHayMesh = new THREE.Mesh(barnHayGeom, hayMat);
-    this.barnHayMesh.position.set(BARN_TROUGH_TILE.x + 0.48, 0.4, BARN_TROUGH_TILE.y + 0.16);
-    this.barnHayMesh.visible = false;
-    assignRenderLayers(this.barnHayMesh, [LAYER_OPAQUE]);
 
     const goodsGeom = new THREE.BoxGeometry(PX * 3.0, PX * 3.4, PX * 3.0);
     this.geometries.push(goodsGeom);
@@ -643,8 +621,6 @@ export class AnimalRenderer {
 
     this.barnGroup.add(
       this.barnStructMesh,
-      this.barnWindowMesh,
-      this.barnHayMesh,
       this.barnGoodsInst,
       this.sheepBodyInst,
       this.sheepDetailInst,
@@ -663,7 +639,7 @@ export class AnimalRenderer {
     this.heartsInst.count = 0;
     assignRenderLayers(this.heartsInst, [LAYER_FX]);
 
-    this.group.add(this.coopGroup, this.barnGroup, this.heartsInst);
+    this.group.add(this.coopGroup, this.barnGroup, this.windows, this.hay, this.heartsInst);
     this.group.visible = false;
   }
 
@@ -676,23 +652,45 @@ export class AnimalRenderer {
   }
 
   getMeshCount(): number {
-    if (!this.group.visible) return 0;
     let count = 0;
+    this.group.traverseVisible(object => {
+      if (object instanceof THREE.Mesh) count++;
+    });
+    return count;
+  }
+
+  private syncBuildingDetails(world: WorldState): void {
+    this.windows.count = 0;
+    this.hay.count = 0;
     if (this.coopGroup.visible) {
-      count += 2;
-      if (this.hayMesh.visible) count += 1;
-      if (this.nestEggsInst.visible && this.nestEggsInst.count > 0) count += 1;
-      if (this.chickenBodyInst.visible && this.chickenBodyInst.count > 0) count += 2;
+      this.tmpMatrix.makeScale(0.62, 0.44, 0.14).setPosition(7.15, 0.92, 12.62);
+      this.windows.setMatrixAt(this.windows.count, this.tmpMatrix);
+      this.windows.count++;
+      if (world.coop.hayInTrough > 0) {
+        const height = 0.24 * (0.28 + 0.72 * Math.min(1, world.coop.hayInTrough / MAX_TROUGH_HAY));
+        this.tmpMatrix.makeScale(0.66, height, 0.34);
+        this.tmpMatrix.setPosition(COOP_TROUGH_TILE.x + 0.45, 0.26 + height / 2, COOP_TROUGH_TILE.y + 0.15);
+        this.hay.setMatrixAt(this.hay.count, this.tmpMatrix);
+        this.hay.count++;
+      }
     }
     if (this.barnGroup.visible) {
-      count += 2;
-      if (this.barnHayMesh.visible) count += 1;
-      if (this.barnGoodsInst.visible && this.barnGoodsInst.count > 0) count += 1;
-      if (this.sheepBodyInst.visible && this.sheepBodyInst.count > 0) count += 2;
-      if (this.goatBodyInst.visible && this.goatBodyInst.count > 0) count += 2;
+      this.tmpMatrix.makeScale(0.76, 0.44, 0.14).setPosition(7.1, 1.48, 20.48);
+      this.windows.setMatrixAt(this.windows.count, this.tmpMatrix);
+      this.windows.count++;
+      if (world.barn.hayInTrough > 0) {
+        const height = 0.24 * (0.28 + 0.72 * Math.min(1, world.barn.hayInTrough / MAX_BARN_TROUGH_HAY));
+        this.tmpMatrix.makeScale(0.72, height, 0.36);
+        this.tmpMatrix.setPosition(BARN_TROUGH_TILE.x + 0.48, 0.28 + height / 2, BARN_TROUGH_TILE.y + 0.16);
+        this.hay.setMatrixAt(this.hay.count, this.tmpMatrix);
+        this.hay.count++;
+      }
     }
-    if (this.heartsInst.visible && this.heartsInst.count > 0) count += 1;
-    return count;
+    for (const mesh of [this.windows, this.hay]) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
   }
 
   syncFromWorld(world: WorldState): void {
@@ -702,6 +700,7 @@ export class AnimalRenderer {
     this.group.visible = visible;
     this.coopGroup.visible = visible && coopVisible;
     this.barnGroup.visible = visible && barnVisible;
+    this.syncBuildingDetails(world);
     if (!visible) {
       return;
     }
@@ -709,18 +708,6 @@ export class AnimalRenderer {
     this.outdoors = canChickensGrazeOutdoors(world.calendar.season, world.weather);
 
     if (coopVisible) {
-      const hayRatio = Math.max(0, Math.min(1, world.coop.hayInTrough / MAX_TROUGH_HAY));
-      this.hayMesh.visible = hayRatio > 0;
-      if (hayRatio > 0) {
-        const sy = 0.28 + hayRatio * 0.72;
-        this.hayMesh.scale.set(1, sy, 1);
-        this.hayMesh.position.set(
-          COOP_TROUGH_TILE.x + 0.45,
-          0.26 + sy * 0.12,
-          COOP_TROUGH_TILE.y + 0.15,
-        );
-      }
-
       const flatEggs: Array<{ itemId: string }> = [];
       for (const stack of world.coop.nestEggs) {
         for (let c = 0; c < stack.count && flatEggs.length < MAX_NEST_EGGS; c += 1) {
@@ -777,18 +764,6 @@ export class AnimalRenderer {
     }
 
     if (barnVisible) {
-      const barnHayRatio = Math.max(0, Math.min(1, world.barn.hayInTrough / MAX_BARN_TROUGH_HAY));
-      this.barnHayMesh.visible = barnHayRatio > 0;
-      if (barnHayRatio > 0) {
-        const sy = 0.28 + barnHayRatio * 0.72;
-        this.barnHayMesh.scale.set(1, sy, 1);
-        this.barnHayMesh.position.set(
-          BARN_TROUGH_TILE.x + 0.48,
-          0.28 + sy * 0.12,
-          BARN_TROUGH_TILE.y + 0.16,
-        );
-      }
-
       const flatGoods: Array<{ itemId: string }> = [];
       for (const stack of world.barn.collectedGoods) {
         for (let c = 0; c < stack.count && flatGoods.length < MAX_BARN_GOODS; c += 1) {
@@ -1105,6 +1080,9 @@ export class AnimalRenderer {
   }
 
   dispose(): void {
+    this.group.traverse(object => {
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+    });
     for (const g of this.geometries) {
       g.dispose();
     }
