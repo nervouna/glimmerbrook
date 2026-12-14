@@ -40,90 +40,113 @@ uniform vec3 uColorGradeTint;
 uniform float uNightFactor;
 uniform float uCameraNear;
 uniform float uCameraFar;
-uniform float uMistStart;
 uniform float uMistMax;
+uniform float uLowMist;
+uniform float uGradeStrength;
 uniform float uDepthEdgeWorld;
+uniform float uWorldPerPixel;
+uniform float uContactRadius;
+uniform float uContactStrength;
+uniform vec3 uShadowTint;
+uniform mat4 uClipToWorld;
+uniform vec3 uFocus;
 
 varying vec2 vUv;
+
+float contactShade(vec3 normC, vec3 normN, vec3 delta) {
+  float distanceSq = dot(delta, delta);
+  float proximity = 1.0 - smoothstep(0.0, uContactRadius * uContactRadius, distanceSq);
+  float rise = dot(normC, delta);
+  float facing = dot(normN, -delta);
+  float threshold = uWorldPerPixel * 0.09;
+  float corner = smoothstep(threshold, uWorldPerPixel * 0.68, rise);
+  float blocker = smoothstep(-threshold, uWorldPerPixel * 0.34, facing);
+  return proximity * corner * blocker;
+}
+
+float atmosphere(vec3 worldPos) {
+  vec2 away = normalize(uClipToWorld[2].xz);
+  float behind = dot(worldPos.xz - uFocus.xz, away);
+  float layers = smoothstep(1.5, 11.5, behind);
+  float distanceFog = 1.0 - exp(-max(behind, 0.0) * uFogDensity);
+  float height = worldPos.y + 0.22 * sin(worldPos.x * 0.83 + worldPos.z * 0.47);
+  float low = 1.0 - smoothstep(0.0, 1.6, height);
+  float groundMist = uLowMist * low * smoothstep(0.0, 6.5, behind);
+  return min(uMistMax, distanceFog * layers + groundMist);
+}
 
 void main() {
   vec4 baseColor = texture2D(uColorTex, vUv);
   float colorDepth = texture2D(uColorDepthTex, vUv).r;
+  if (colorDepth >= 0.9999) {
+    gl_FragColor = baseColor;
+    return;
+  }
+
   vec4 nidC = texture2D(uNormalIdTex, vUv);
   float depthC = texture2D(uOutlineDepthTex, vUv).r;
-
-  vec3 outColor = baseColor.rgb;
+  float depthRange = uCameraFar - uCameraNear;
   float idC = floor(nidC.a * 255.0 + 0.5);
-  vec3 rawNormC = nidC.rgb * 2.0 - 1.0;
-  vec3 normC = length(rawNormC) > 1e-4 ? normalize(rawNormC) : vec3(0.0, 0.0, 1.0);
+  vec3 outColor = baseColor.rgb;
 
-  bool isSilhouetteEdge = false;
-  float convexCrease = 0.0;
-
-  bool occludedByNonOutline = colorDepth + 0.0008 < depthC;
-  if (!occludedByNonOutline) {
-    float depthRange = max(uCameraFar - uCameraNear, 1.0);
-    float depthThresh = uDepthEdgeWorld / depthRange;
-
-    vec2 offsets[4] = vec2[4](
-      vec2(uTexelSize.x, 0.0),
-      vec2(-uTexelSize.x, 0.0),
-      vec2(0.0, uTexelSize.y),
-      vec2(0.0, -uTexelSize.y)
+  if (idC > 0.5 && abs(colorDepth - depthC) * depthRange < 0.002) {
+    vec3 normC = normalize(nidC.rgb * 2.0 - 1.0);
+    bool isSilhouetteEdge = false;
+    float convexCrease = 0.0;
+    float contact = 0.0;
+    const vec2 axes[4] = vec2[4](
+      vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)
     );
 
     for (int i = 0; i < 4; i++) {
-      vec2 nUv = clamp(vUv + offsets[i], vec2(0.0), vec2(1.0));
-      vec4 nidN = texture2D(uNormalIdTex, nUv);
-      float depthN = texture2D(uOutlineDepthTex, nUv).r;
-      float idN = floor(nidN.a * 255.0 + 0.5);
+      for (int radius = 1; radius <= 2; radius++) {
+        vec2 offset = axes[i] * float(radius);
+        vec2 nUv = vUv + offset * uTexelSize;
+        vec4 nidN = texture2D(uNormalIdTex, nUv);
+        float idN = floor(nidN.a * 255.0 + 0.5);
+        if (idN < 0.5) break;
+        float depthN = texture2D(uOutlineDepthTex, nUv).r;
+        float opaqueDepth = texture2D(uColorDepthTex, nUv).r;
+        if (abs(opaqueDepth - depthN) * depthRange >= 0.002) break;
 
-      if (idN > 0.5) {
-        if ((depthC - depthN) > depthThresh) {
-          isSilhouetteEdge = true;
-          break;
-        }
-        if (abs(idC - idN) > 0.5) {
-          if (idC < 0.5 || depthC > depthN + 0.0001 || (abs(depthC - depthN) <= 0.0001 && idC < idN)) {
+        float dz = (depthC - depthN) * depthRange;
+        vec3 normN = normalize(nidN.rgb * 2.0 - 1.0);
+        float alignment = dot(normC, normN);
+        if (radius == 1) {
+          bool differentId = abs(idC - idN) > 0.5;
+          bool behind = dz > 0.016 || (abs(dz) <= 0.016 && idC < idN);
+          if (dz > uDepthEdgeWorld || (differentId && behind)) {
             isSilhouetteEdge = true;
-            break;
+          } else if (!differentId && alignment < 0.65) {
+            vec3 turn = normC - normN;
+            if (turn.y + 0.5 * turn.z > 0.32) convexCrease = 0.42;
           }
-        } else if (idC > 0.5) {
-          vec3 rawNormN = nidN.rgb * 2.0 - 1.0;
-          vec3 normN = length(rawNormN) > 1e-4 ? normalize(rawNormN) : vec3(0.0, 0.0, 1.0);
-          if (dot(normC, normN) < 0.65) {
-            float facingScoreC = normC.y + normC.z * 0.5;
-            float facingScoreN = normN.y + normN.z * 0.5;
-            if (facingScoreC - facingScoreN > 0.32) {
-              convexCrease = max(convexCrease, 0.42);
-            }
-          }
+        }
+
+        if (abs(dz) >= uContactRadius) break;
+        if (alignment < 0.96) {
+          vec3 delta = vec3(offset * uWorldPerPixel, dz);
+          contact += contactShade(normC, normN, delta);
         }
       }
     }
 
+    float shade = min(contact * 0.55, 1.0) * uContactStrength;
+    outColor *= mix(vec3(1.0), uShadowTint, shade);
     if (isSilhouetteEdge) {
-      outColor = mix(outColor, uOutlineInkColor, 0.72);
+      outColor = mix(outColor, uOutlineInkColor, 0.62);
     } else if (convexCrease > 0.0) {
-      vec3 creaseHighlight = outColor * 1.18 + vec3(0.04, 0.035, 0.025);
-      outColor = mix(outColor, creaseHighlight, convexCrease * mix(1.0, 0.35, uNightFactor));
+      vec3 highlight = (1.0 - outColor) * (outColor * 0.22 + vec3(0.04, 0.035, 0.025));
+      outColor += highlight * convexCrease * mix(1.0, 0.35, uNightFactor) * (1.0 - shade);
     }
   }
 
-  if (colorDepth >= 0.9999 && nidC.a <= 0.001 && !isSilhouetteEdge) {
-    gl_FragColor = vec4(baseColor.rgb, 1.0);
-    return;
+  outColor = mix(outColor, outColor * uColorGradeTint, uGradeStrength);
+  if (uMistMax > 0.0) {
+    vec3 clip = vec3(vUv, colorDepth) * 2.0 - 1.0;
+    vec3 worldPos = (uClipToWorld * vec4(clip, 1.0)).xyz;
+    outColor = mix(outColor, uFogColor, atmosphere(worldPos));
   }
-
-  outColor = mix(outColor, outColor * uColorGradeTint, 0.32);
-
-  if (colorDepth < 0.9999) {
-    float viewDist = uCameraNear + colorDepth * max(uCameraFar - uCameraNear, 1.0);
-    float mistDist = max(0.0, viewDist - uMistStart);
-    float mistFactor = clamp(1.0 - exp(-mistDist * uFogDensity * 1.2), 0.0, uMistMax);
-    outColor = mix(outColor, uFogColor, mistFactor);
-  }
-
   gl_FragColor = vec4(outColor, baseColor.a);
 }
 `;
@@ -162,7 +185,7 @@ varying vec2 vUv;
 
 void main() {
   vec3 glow = texture2D(uGlowTex, vUv).rgb * uGlowStrength;
-  gl_FragColor = vec4(glow, 1.0);
+  gl_FragColor = vec4(min(glow * 0.58, vec3(1.0)), 1.0);
 }
 `;
 
@@ -334,7 +357,14 @@ export class PixelPipeline {
         uNightFactor: { value: 0 },
         uCameraNear: { value: 0.1 },
         uCameraFar: { value: 160 },
-        uMistStart: { value: 56 },
+        uClipToWorld: { value: new THREE.Matrix4() },
+        uFocus: { value: new THREE.Vector3() },
+        uWorldPerPixel: { value: 0 },
+        uLowMist: { value: 0 },
+        uGradeStrength: { value: 0 },
+        uContactRadius: { value: 0.25 },
+        uContactStrength: { value: 0 },
+        uShadowTint: { value: new THREE.Color() },
         uMistMax: { value: 0.22 },
         uDepthEdgeWorld: { value: 0.35 },
       },
@@ -374,7 +404,9 @@ export class PixelPipeline {
       vertexShader: FULLSCREEN_VERTEX,
       fragmentShader: GLOW_COMPOSITE_FRAGMENT,
       transparent: true,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneMinusDstColorFactor,
+      blendDst: THREE.OneFactor,
       depthTest: false,
       depthWrite: false,
     });
@@ -533,7 +565,7 @@ export class PixelPipeline {
     scene.overrideMaterial = null;
 
     // Pass 3: Edge Detection & Color Grade -> gradedRT
-    this.renderEdgeAndGradePass(camera, lightingController);
+    this.renderEdgeAndGradePass(cameraRig, lightingController);
 
     // Pass 4: Copy opaque depth + gradedRT into compositeRT, then Water, FX & Night Emissive Glow
     renderer.setRenderTarget(null);
@@ -605,9 +637,10 @@ export class PixelPipeline {
   }
 
   private renderEdgeAndGradePass(
-    camera: THREE.OrthographicCamera,
+    cameraRig: CameraRig,
     lightingController: LightingController,
   ): void {
+    const camera = cameraRig.camera;
     const u = lightingController.sharedUniforms;
     const eu = this.edgeGradeMaterial.uniforms;
     eu['uColorTex']!.value = this.colorRT.texture;
@@ -622,7 +655,14 @@ export class PixelPipeline {
     eu['uNightFactor']!.value = u.uNightFactor.value;
     eu['uCameraNear']!.value = camera.near;
     eu['uCameraFar']!.value = camera.far;
-    eu['uMistStart']!.value = u.uMistStart.value;
+    const clipToWorld = eu['uClipToWorld']!.value as THREE.Matrix4;
+    clipToWorld.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    cameraRig.getFocusTarget(eu['uFocus']!.value);
+    eu['uWorldPerPixel']!.value = cameraRig.getTexelWorldSize();
+    eu['uLowMist']!.value = u.uLowMist.value;
+    eu['uGradeStrength']!.value = u.uGradeStrength.value;
+    eu['uContactStrength']!.value = u.uContactStrength.value;
+    (eu['uShadowTint']!.value as THREE.Color).copy(u.uShadowTint.value);
     eu['uMistMax']!.value = u.uMistMax.value;
 
     this.quadMesh.material = this.edgeGradeMaterial;

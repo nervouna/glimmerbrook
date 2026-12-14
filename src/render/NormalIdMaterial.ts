@@ -4,7 +4,12 @@ import {
   createFallbackWhiteTexture,
   createSharedLightingUniforms,
 } from './LightingController';
-import { BAYER_4X4_GLSL, PixelToonMaterial, WIND_VERTEX_GLSL } from './PixelToonMaterial';
+import {
+  BAYER_4X4_GLSL,
+  PixelToonMaterial,
+  SAMPLE_PIXEL_SHARP_GLSL,
+  WIND_VERTEX_GLSL,
+} from './PixelToonMaterial';
 
 const NORMAL_ID_VERTEX = /* glsl */ `
 ${WIND_VERTEX_GLSL}
@@ -20,26 +25,28 @@ void main() {
   vec3 localPos = position + computeWindDisplacement(position);
 
   #ifdef USE_INSTANCING
-    mat4 instMv = modelViewMatrix * instanceMatrix;
-    vec4 mvPosition = instMv * vec4(localPos, 1.0);
-    mat3 instNormalMat = transpose(inverse(mat3(instMv)));
-    vViewNormal = normalize(instNormalMat * normal);
+    mat4 instWorld = modelMatrix * instanceMatrix;
+    vec4 worldPosition = instWorld * vec4(localPos, 1.0);
+    mat3 instNormalMat = transpose(inverse(mat3(instWorld)));
+    vViewNormal = normalize(mat3(viewMatrix) * instNormalMat * normal);
     vObjectId = 1.0 + mod(max(uObjectId - 1.0, 0.0) + float(gl_InstanceID) * uInstanceIdStride, 255.0);
   #else
-    vec4 mvPosition = modelViewMatrix * vec4(localPos, 1.0);
+    vec4 worldPosition = modelMatrix * vec4(localPos, 1.0);
     vViewNormal = normalize(normalMatrix * normal);
     vObjectId = clamp(uObjectId, 1.0, 255.0);
   #endif
 
   vUv = uv;
-  gl_Position = projectionMatrix * mvPosition;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }
 `;
 
 const NORMAL_ID_FRAGMENT = /* glsl */ `
 ${BAYER_4X4_GLSL}
+${SAMPLE_PIXEL_SHARP_GLSL}
 
 uniform sampler2D uMap;
+uniform vec2 uTexSize;
 uniform float uHasMap;
 uniform float uAlphaTest;
 
@@ -70,7 +77,7 @@ void main() {
   }
 
   if (uHasMap > 0.5 && uAlphaTest > 0.0) {
-    if (texture2D(uMap, vUv).a < uAlphaTest) {
+    if (samplePixelSharp(uMap, vUv, uTexSize).a < uAlphaTest) {
       discard;
     }
   }
@@ -111,6 +118,7 @@ export class NormalIdMaterial extends THREE.ShaderMaterial {
       uWindBaseY: { value: 0 },
       uUseWindAttr: { value: 0 },
       uMap: { value: fallbackTex },
+      uTexSize: { value: new THREE.Vector2(1, 1) },
       uHasMap: { value: 0 },
       uAlphaTest: { value: 0.5 },
       uOcclusionCutout: { value: 0 },
@@ -154,6 +162,7 @@ export class NormalIdMaterial extends THREE.ShaderMaterial {
       dst['uWindBaseY']!.value = src['uWindBaseY']!.value;
       dst['uUseWindAttr']!.value = src['uUseWindAttr']!.value;
       dst['uMap']!.value = src['uMap']!.value;
+      dst['uTexSize']!.value = src['uTexSize']!.value;
       dst['uHasMap']!.value = src['uHasMap']!.value;
       dst['uAlphaTest']!.value = src['uAlphaTest']!.value;
       dst['uOcclusionCutout']!.value = src['uOcclusionCutout']!.value;

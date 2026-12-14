@@ -155,14 +155,14 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     minuteOfDay: 360,
     sunAzimuthDeg: 78,
     sunElevationDeg: 20,
-    sunColor: '#ffcf9e',
+    sunColor: '#ffd1a2',
     sunIntensity: 1.15,
-    ambientColor: '#8d96c4',
-    ambientIntensity: 0.64,
-    shadowTint: '#56487a',
+    ambientColor: '#b6bce2',
+    ambientIntensity: 0.72,
+    shadowTint: '#796998',
     outlineInkColor: '#2e2438',
-    fogColor: '#e6cfc8',
-    fogDensity: 0.007,
+    fogColor: '#f0dcd4',
+    fogDensity: 0.011,
     skyColor: '#d9b2bd',
     colorGradeTint: '#fff0e6',
     lanternEmissiveIntensity: 0.3,
@@ -174,9 +174,9 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     sunElevationDeg: 38,
     sunColor: '#fff2d6',
     sunIntensity: 1.25,
-    ambientColor: '#8ba4cc',
-    ambientIntensity: 0.68,
-    shadowTint: '#485468',
+    ambientColor: '#a6bfdf',
+    ambientIntensity: 0.7,
+    shadowTint: '#585c90',
     outlineInkColor: '#2b2633',
     fogColor: '#d8eadf',
     fogDensity: 0.006,
@@ -191,9 +191,9 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     sunElevationDeg: 62,
     sunColor: '#fffaf0',
     sunIntensity: 1.4,
-    ambientColor: '#90add6',
+    ambientColor: '#a5c3e5',
     ambientIntensity: 0.72,
-    shadowTint: '#485468',
+    shadowTint: '#535989',
     outlineInkColor: '#2c2730',
     fogColor: '#ddeee8',
     fogDensity: 0.004,
@@ -206,16 +206,16 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     minuteOfDay: 1020,
     sunAzimuthDeg: 242,
     sunElevationDeg: 22,
-    sunColor: '#ffbe66',
+    sunColor: '#ffd086',
     sunIntensity: 1.38,
-    ambientColor: '#7c70a8',
-    ambientIntensity: 0.62,
+    ambientColor: '#a598c4',
+    ambientIntensity: 0.7,
     shadowTint: '#56487a',
     outlineInkColor: '#36232e',
     fogColor: '#ebc5a0',
     fogDensity: 0.007,
     skyColor: '#dea078',
-    colorGradeTint: '#ffe8cc',
+    colorGradeTint: '#fff1dc',
     lanternEmissiveIntensity: 0.72,
   },
   {
@@ -223,11 +223,11 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     minuteOfDay: 1170,
     sunAzimuthDeg: 268,
     sunElevationDeg: 10,
-    sunColor: '#ff7b3b',
+    sunColor: '#ffa875',
     sunIntensity: 0.68,
-    ambientColor: '#56487a',
-    ambientIntensity: 0.48,
-    shadowTint: '#362e59',
+    ambientColor: '#8985b3',
+    ambientIntensity: 0.64,
+    shadowTint: '#514275',
     outlineInkColor: '#241d36',
     fogColor: '#6d5c8c',
     fogDensity: 0.011,
@@ -240,16 +240,16 @@ export const LIGHTING_KEYFRAMES: readonly LightingKeyframe[] = [
     minuteOfDay: 1290,
     sunAzimuthDeg: 295,
     sunElevationDeg: 32,
-    sunColor: '#7a96cc',
-    sunIntensity: 0.32,
-    ambientColor: '#1f2747',
-    ambientIntensity: 0.42,
-    shadowTint: '#161c36',
+    sunColor: '#8cacf2',
+    sunIntensity: 0.38,
+    ambientColor: '#586da1',
+    ambientIntensity: 0.62,
+    shadowTint: '#384472',
     outlineInkColor: '#1a1e33',
     fogColor: '#263054',
     fogDensity: 0.014,
     skyColor: '#1f2747',
-    colorGradeTint: '#9fb4e0',
+    colorGradeTint: '#bfcef5',
     lanternEmissiveIntensity: 1.85,
   },
 ];
@@ -343,12 +343,14 @@ export function sampleLightingState(
   weather: Weather,
 ): LightingState {
   const { a, b, t } = resolveKeyframePair(minuteOfDay);
-  const base = interpolateKeyframes(a, b, t, minuteOfDay);
+  const eased = t * t * (3 - 2 * t);
+  const base = interpolateKeyframes(a, b, eased, minuteOfDay);
   const seasonal = SEASONAL_PRESETS[season];
 
   let sunIntensity = base.sunIntensity * seasonal.ambientBoost;
   let ambientIntensity = base.ambientIntensity;
-  let fogColor = lerpHex(base.fogColor, seasonal.fogTint, 0.22);
+  const daylight = 1 - base.lanternEmissiveIntensity / 1.85;
+  let fogColor = lerpHex(base.fogColor, seasonal.fogTint, 0.22 * daylight);
   let fogDensity = base.fogDensity;
   let skyColor = base.skyColor;
   let colorGradeTint = base.colorGradeTint;
@@ -364,12 +366,13 @@ export function sampleLightingState(
     sunIntensity *= 0.94;
     fogDensity += 0.002;
   } else if (weather === 'rainy') {
-    sunIntensity *= 0.56;
-    ambientIntensity *= 0.92;
-    fogColor = lerpHex(fogColor, '#73859c', 0.45);
-    skyColor = lerpHex(skyColor, '#5d6e85', 0.52);
-    colorGradeTint = lerpHex(colorGradeTint, '#b8c9db', 0.28);
-    fogDensity += 0.008;
+    const snow = season === 'winter';
+    sunIntensity *= snow ? 0.66 : 0.56;
+    ambientIntensity *= snow ? 1.13 : 1.02;
+    fogColor = lerpHex(fogColor, snow ? '#d4e6fa' : '#748fa9', 0.18 + 0.34 * daylight);
+    skyColor = lerpHex(skyColor, snow ? '#abc5df' : '#557490', 0.2 + 0.4 * daylight);
+    colorGradeTint = lerpHex(colorGradeTint, snow ? '#e0f2ff' : '#afc9e6', 0.32);
+    fogDensity += snow ? 0.01 : 0.008;
     lanternEmissiveIntensity = Math.max(lanternEmissiveIntensity, 0.85);
   }
 

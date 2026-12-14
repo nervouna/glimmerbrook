@@ -148,9 +148,12 @@ uniform float uAmbientIntensity;
 uniform vec3 uShadowTint;
 uniform float uTime;
 uniform float uCloudShadowStrength;
+uniform float uWindStrength;
+uniform float uNightFactor;
 
 uniform sampler2D uShadowMap;
 uniform vec2 uShadowMapSize;
+uniform float uShadowTexelDepth;
 uniform float uHasShadowMap;
 uniform float uReceiveShadow;
 
@@ -191,26 +194,57 @@ float sampleDirectionalShadow(vec4 shadowCoord, float ndotl) {
   if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0 || proj.z < 0.0) {
     return 1.0;
   }
-  float bias = max(0.0008 * (1.0 - ndotl), 0.00025);
-  vec2 texel = 1.0 / max(uShadowMapSize, vec2(1.0));
-  float shadow = 0.0;
+  float slope = sqrt(max(0.0, 1.0 - ndotl * ndotl)) / max(ndotl, 0.16);
+  float bias = uShadowTexelDepth * (0.35 + 1.35 * slope);
+  vec2 pixel = proj.xy * uShadowMapSize - 0.5;
+  vec2 fraction = fract(pixel);
+  vec2 origin = floor(pixel) + 0.5;
+  float visibility = 0.0;
   for (int x = 0; x <= 1; x++) {
     for (int y = 0; y <= 1; y++) {
-      vec2 offset = (vec2(float(x), float(y)) - 0.5) * texel;
-      float mapDepth = texture2D(uShadowMap, proj.xy + offset).r;
-      shadow += (proj.z - bias <= mapDepth) ? 1.0 : 0.0;
+      vec2 tap = vec2(float(x), float(y));
+      vec2 weight = mix(1.0 - fraction, fraction, tap);
+      float mapDepth = texture2D(uShadowMap, (origin + tap) / uShadowMapSize).r;
+      visibility += weight.x * weight.y * step(proj.z - bias, mapDepth);
     }
   }
-  return shadow * 0.25;
+  return visibility;
 }
 
-float computeCloudShadowMask(vec2 worldXZ, float time, float bayerVal) {
-  vec2 p = worldXZ * 0.082 + vec2(time * 0.036, time * 0.015);
-  float w1 = sin(p.x * 1.7 + p.y * 1.1 + cos(p.y * 1.3 - p.x * 0.6) * 0.85);
-  float w2 = cos(p.x * 0.9 - p.y * 1.9 + sin(p.x * 1.4 + p.y * 0.8) * 0.75);
-  float w3 = sin((p.x + p.y) * 2.3 + time * 0.02);
-  float field = w1 * 0.48 + w2 * 0.37 + w3 * 0.15;
-  return smoothstep(0.20, 0.66, field + (bayerVal - 0.5) * 0.08);
+float cloudSeed(vec2 cell) {
+  vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float cloudField(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+  float lower = mix(cloudSeed(cell), cloudSeed(cell + vec2(1.0, 0.0)), f.x);
+  float upper = mix(cloudSeed(cell + vec2(0.0, 1.0)), cloudSeed(cell + 1.0), f.x);
+  return mix(lower, upper, f.y);
+}
+
+float computeCloudShadowMask(vec2 worldXZ) {
+  vec2 p = worldXZ + vec2(0.34, 0.14) * (uTime * uWindStrength);
+  float broad = cloudField(p * 0.16);
+  float broken = cloudField(mat2(0.36, 0.27, -0.27, 0.36) * p + 8.4);
+  return smoothstep(0.34, 0.7, mix(broad, broken, 0.28));
+}
+
+float toonBands(float light, vec3 normalDir) {
+  float curved = smoothstep(0.02, 0.2, length(fwidth(normalDir)));
+  float value = light + (bayer4x4(gl_FragCoord.xy) - 0.5) * 0.016 * curved;
+  float bands = smoothstep(0.08, 0.22, value)
+              + smoothstep(0.36, 0.54, value)
+              + smoothstep(0.68, 0.84, value);
+  return mix(bands / 3.0, light, 0.15 + 0.28 * max(normalDir.y, 0.0));
+}
+
+vec3 compressHighlights(vec3 rgb) {
+  float peak = max(rgb.r, max(rgb.g, rgb.b));
+  float excess = max(peak - 0.72, 0.0);
+  return rgb * (1.0 - excess * excess / ((0.28 + excess) * max(peak, 0.001)));
 }
 
 void main() {
@@ -237,24 +271,20 @@ ${patch.resolveAlbedoGlsl ?? DEFAULT_PIXEL_TOON_ALBEDO_GLSL}
   float ndotl = clamp(dot(N, L), 0.0, 1.0);
   float shadowVis = uReceiveShadow > 0.5 ? sampleDirectionalShadow(vShadowCoord, ndotl) : 1.0;
 
-  float rawLight = ndotl * shadowVis;
-  float bayerVal = bayer4x4(gl_FragCoord.xy);
-  float upFace = smoothstep(0.86, 0.94, N.y);
-  float ditherSpread = mix(0.07, 0.0, upFace);
-  float dithered = clamp(rawLight + (bayerVal - 0.5) * ditherSpread, 0.0, 0.999);
-  float band = floor(dithered * 4.0) / 3.0;
-
+  float band = toonBands(ndotl, N);
   float hemi = N.y * 0.5 + 0.5;
-  vec3 shadowAmbient = mix(
-    uAmbientColor * uAmbientIntensity,
-    uShadowTint * (uAmbientIntensity + 0.25),
-    0.55
-  );
-  shadowAmbient *= mix(0.84, 1.06, hemi);
-  float cloudMask = uCloudShadowStrength > 0.001
-    ? computeCloudShadowMask(vWorldPos.xz, uTime, bayerVal) * uCloudShadowStrength
-    : 0.0;
-  vec3 sunContrib = uSunColor * uSunIntensity * band * (1.0 - cloudMask);
+  vec3 sky = mix(uAmbientColor, uShadowTint, 0.26);
+  vec3 earth = mix(uShadowTint, uAmbientColor * vec3(1.16, 0.86, 0.64), 0.46);
+  vec3 bounce = mix(earth, sky, hemi) * uAmbientIntensity;
+  vec3 shadowAmbient = bounce + uAmbientIntensity * vec3(0.082, 0.078, 0.084);
+  float cloudMask = 0.0;
+  if (uCloudShadowStrength > 0.001) {
+    cloudMask = computeCloudShadowMask(vWorldPos.xz) * uCloudShadowStrength;
+  }
+  float facing = abs((mat3(viewMatrix) * N).z);
+  float rim = (1.0 - smoothstep(0.04, 0.36, facing)) * smoothstep(0.1, 0.6, ndotl);
+  float direct = (0.76 * band + 0.085 * rim) * shadowVis * (1.0 - cloudMask);
+  vec3 sunContrib = uSunColor * uSunIntensity * direct;
 
   vec3 pointContrib = vec3(0.0);
   for (int i = 0; i < 8; i++) {
@@ -273,8 +303,11 @@ ${patch.resolveAlbedoGlsl ?? DEFAULT_PIXEL_TOON_ALBEDO_GLSL}
 
   vec3 emissiveTerm =
     uEmissiveColor * uEmissiveIntensity * mix(1.0, uLanternEmissiveIntensity, uEmissiveNightScaled);
-  vec3 finalRgb = albedo.rgb * (shadowAmbient + sunContrib + pointContrib) + emissiveTerm;
-  gl_FragColor = vec4(finalRgb, albedo.a);
+  float transmission = smoothstep(0.065, 0.42, dot(albedo.rgb, vec3(0.25, 0.6, 0.15)));
+  emissiveTerm *= mix(1.0, 0.035 + 0.79 * transmission, uHasMap);
+  vec3 pools = pointContrib * mix(0.64, 0.83, uNightFactor);
+  vec3 finalRgb = albedo.rgb * (shadowAmbient + sunContrib + pools) + emissiveTerm;
+  gl_FragColor = vec4(compressHighlights(finalRgb), albedo.a);
 }
 `;
 }
@@ -345,11 +378,13 @@ export class PixelToonMaterial extends THREE.ShaderMaterial {
       uAmbientIntensity: shared.uAmbientIntensity,
       uShadowTint: shared.uShadowTint,
       uTime: shared.uTime,
+      uNightFactor: shared.uNightFactor,
       uCloudShadowStrength: shared.uCloudShadowStrength,
       uWindStrength: shared.uWindStrength,
       uShadowMatrix: shared.uShadowMatrix,
       uShadowMap: shared.uShadowMap,
       uShadowMapSize: shared.uShadowMapSize,
+      uShadowTexelDepth: shared.uShadowTexelDepth,
       uHasShadowMap: shared.uHasShadowMap,
       uPointLightPos: shared.uPointLightPos,
       uPointLightColor: shared.uPointLightColor,
@@ -378,7 +413,7 @@ export class PixelToonMaterial extends THREE.ShaderMaterial {
       uOcclusionRadius: { value: options.occlusionRadius ?? 0.095 },
       uOcclusionInnerRadius: { value: options.occlusionInnerRadius ?? 0.052 },
       uReceiveShadow: { value: options.receiveShadow === false ? 0 : 1 },
-      uShadowNormalBias: { value: options.shadowNormalBias ?? 0.025 },
+      uShadowNormalBias: { value: options.shadowNormalBias ?? 0.012 },
     };
 
     super({
