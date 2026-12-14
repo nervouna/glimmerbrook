@@ -189,7 +189,7 @@ export function JournalModal({
   onPlayUiClick,
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
-  const fitting = useGameStore(s => s.wardrobeDraft !== null);
+  const fitting = useGameStore(s => tab === 'inventory' && s.wardrobeDraft !== null);
   const wardrobeEntry = useRef<HTMLButtonElement>(null);
   const wasFitting = useRef(false);
   useLayoutEffect(() => {
@@ -259,6 +259,7 @@ export function JournalModal({
       aria-modal="true"
       aria-labelledby="glimmer-journal-title"
       data-testid="journal-modal"
+      data-fitting={fitting || undefined}
       onKeyDown={(event) => {
         if ((tab === 'inventory' || tab === 'almanac') && event.key === 'Tab') event.stopPropagation();
       }}
@@ -272,7 +273,12 @@ export function JournalModal({
         <header className="glimmer-pause-header">
           <div className="glimmer-ledger-title-group">
             <h2 id="glimmer-journal-title" className="glimmer-pause-title">
-              {t(locale, 'journal.title')}
+              {fitting ? (
+                <>
+                  <span className="wardrobe-journal-title">{t(locale, 'journal.title')}</span>
+                  <span className="wardrobe-compact-title">{t(locale, 'wardrobe.title')}</span>
+                </>
+              ) : t(locale, 'journal.title')}
             </h2>
             <span className="glimmer-ledger-subtitle">{t(locale, 'journal.subtitle')}</span>
           </div>
@@ -335,7 +341,7 @@ export function JournalModal({
         </div>
 
         <div className="glimmer-journal-body">
-          {tab === 'inventory' && fitting && <Wardrobe locale={locale} />}
+          {fitting && <Wardrobe locale={locale} />}
           {tab === 'inventory' && !fitting && (
             <div className="glimmer-inventory-panel" data-testid="journal-inventory-panel">
               <div className="glimmer-inventory-toolbar" data-testid="inventory-action-bar">

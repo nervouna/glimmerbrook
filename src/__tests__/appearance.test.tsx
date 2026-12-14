@@ -149,10 +149,22 @@ describe('illustrated fitting mirror', () => {
     const store = vi.spyOn(gameStore, 'getInitialState').mockReturnValue(initial);
     const copy = DICTIONARIES[locale].wardrobe;
     const inventory = renderToStaticMarkup(<ConnectedJournalModal />);
+    expect(inventory).not.toContain('data-fitting="true"');
     expect(inventory).toContain(copy.title);
     expect(inventory).toContain('inventory-sort-btn');
     store.mockReturnValue({ ...initial, wardrobeDraft: DEFAULT_APPEARANCE });
     const html = renderToStaticMarkup(<ConnectedJournalModal />);
+    expect(html).toContain('data-fitting="true"');
+    expect(html).toContain('aria-labelledby="glimmer-journal-title"');
+    expect(html).toContain(`class="wardrobe-compact-title">${copy.title}</span>`);
+    expect(html).toContain(`data-testid="journal-close">${DICTIONARIES[locale].bulletin.closeBtn} (Esc)`);
+    const [mirror, options] = html.split('class="wardrobe-samples"');
+    expect(mirror).toContain(`aria-label="${copy.left}"`);
+    expect(mirror).toContain(`aria-label="${copy.right}"`);
+    const footer = options?.split('</fieldset></div><footer>')[1];
+    for (const action of ['reset', 'cancel', 'apply']) {
+      expect(footer).toContain(`data-testid="wardrobe-${action}"`);
+    }
     expect(html.match(/data-testid="journal-tab-/g)).toHaveLength(7);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(5);
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(2);
@@ -162,5 +174,22 @@ describe('illustrated fitting mirror', () => {
     for (const category of Object.values(APPEARANCE_CHOICES)) {
       for (const choice of category) expect(html).toContain(copy.options[choice]);
     }
+  });
+
+  it('reserves space for the mirror and footer on the initial compact layout', async () => {
+    const moduleName = 'node:fs';
+    const fs: { readFileSync(path: URL, encoding: 'utf8'): string } = await import(moduleName);
+    const wardrobeCss = fs.readFileSync(new URL('../ui/wardrobe.css', import.meta.url), 'utf8');
+    const rule = (selector: string) => wardrobeCss.split(selector + ' {')[1]?.split('}')[0] ?? '';
+    expect(wardrobeCss).toContain('@media (max-width: 760px), (max-height: 620px)');
+    expect(wardrobeCss).toContain('@media (max-width: 540px) and (min-height: 500px)');
+    expect(rule('[data-fitting] .glimmer-journal-card')).toContain('grid-template-rows: auto auto minmax(0, 1fr)');
+    expect(rule('[data-fitting] .glimmer-journal-tab-row')).toContain('flex-wrap: nowrap');
+    expect(rule('[data-fitting] .glimmer-journal-tab-row')).toContain('overflow-x: auto');
+    expect(rule('[data-fitting] .glimmer-journal-body')).toContain('overflow: clip');
+    expect(rule('.wardrobe-samples')).toContain('overflow-y: auto');
+    expect(rule('.wardrobe')).toContain('var(--glimmer-font-scale, 1)');
+    expect(wardrobeCss).not.toContain('min-height: 235px');
+    expect(wardrobeCss).toContain('grid-template-rows: 44% minmax(0, 1fr) auto');
   });
 });
