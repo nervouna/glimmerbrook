@@ -1,3 +1,4 @@
+import type { GardenScore } from './gardenScore';
 import type { GuestState } from './guests';
 import type { GardenPiece } from '../content/garden';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -456,6 +457,7 @@ export interface ActiveBuff {
 
 export interface WorldState {
   guests: GuestState;
+  gardenScore?: GardenScore;
   seed: number;
   calendar: CalendarState;
   weather: Weather;

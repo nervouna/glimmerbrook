@@ -1110,6 +1110,7 @@ export class MusicSequencer {
   private ambientRng = createRng(0x4e494748);
   private duckUntilTime = 0;
   private duckActive = false;
+  private gardenPlaying = false;
   private elapsedSeconds = 0;
   private contextOverrides: Partial<MusicContext> = {};
   private lastContext: MusicContext = DEFAULT_MUSIC_CONTEXT;
@@ -1119,6 +1120,17 @@ export class MusicSequencer {
 
   constructor(engine: AudioEngine) {
     this.engine = engine;
+  }
+
+  setGardenPlaying(playing: boolean): void {
+    this.gardenPlaying = playing;
+    if (this.graph) this.updateGate(this.graph);
+  }
+
+  private updateGate(graph: SequencerGraph): void {
+    const gate = this.gardenPlaying ? 0.08 : 1;
+    const target = this.engine.isMuted() ? 0 : this.lastMixState.masterGate * gate;
+    graph.sequencerGateGain.gain.setTargetAtTime(target, graph.ctx.currentTime, 0.08);
   }
 
   getActiveThemeId(): ThemeId {
@@ -1221,7 +1233,7 @@ export class MusicSequencer {
       this.ensureRainLoopStarted(graph, now);
     }
 
-    graph.sequencerGateGain.gain.setTargetAtTime(shouldPlay ? mix.masterGate : 0, now, 0.08);
+    this.updateGate(graph);
     graph.pluckStemGain.gain.setTargetAtTime(mix.pluckGain, now, MIX_SMOOTH_SEC);
     graph.rhodesStemGain.gain.setTargetAtTime(mix.rhodesGain, now, MIX_SMOOTH_SEC);
     graph.fluteStemGain.gain.setTargetAtTime(mix.fluteGain, now, MIX_SMOOTH_SEC);
