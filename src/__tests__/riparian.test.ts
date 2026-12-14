@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT } from '../game/collision';
-import { GeometryBuilder } from '../render/GeometryBuilder';
+import { GeometryBuilder, VALLEY_SKIRT_MARGIN } from '../render/GeometryBuilder';
 import { addHeadwaters } from '../render/LanternFalls';
 import { LightingController } from '../render/LightingController';
-import { PixelTextures } from '../render/PixelTextures';
+import { FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS, PixelTextures, SLOT_STRIDE_PX } from '../render/PixelTextures';
 import type { PixelToonMaterial } from '../render/PixelToonMaterial';
+import { TerrainGridEncoding, type TerrainSplatMaterial } from '../render/TerrainSplatMaterial';
 import { WaterRenderer } from '../render/WaterRenderer';
 import { buildQuarryScene, buildRiverbankScene } from '../render/ZoneBuilders';
 import { LAYER_EMISSIVE, LAYER_FX, LAYER_OUTLINE } from '../render/layers';
@@ -204,6 +205,79 @@ describe('Breezy Riverbank and the lantern falls', () => {
       }
     } finally {
       dispose();
+    }
+  });
+});
+
+describe('off-map quarry terrace', () => {
+  it('breaks up the paving from the ruins to the outer rim without narrowing the raised stream', () => {
+    const { zone, scene, dispose } = fixture('quarry');
+    try {
+      const terrain = scene.terrainMaterial as TerrainSplatMaterial;
+      const { width, data } = terrain.terrainGridTexture.image;
+      if (!data) throw new Error('Missing terrain grid');
+      const { grass, stone, water } = TerrainGridEncoding.materialIds;
+      const cell = (x: number, z: number) => {
+        const i = ((z + VALLEY_SKIRT_MARGIN) * width + x + VALLEY_SKIRT_MARGIN) * 4;
+        return [data[i], data[i + 1]];
+      };
+      const profiles = new Set<string>();
+      for (let z = -VALLEY_SKIRT_MARGIN; z < 7; z++) {
+        expect(cell(22, z)).toEqual([stone, 2]);
+        expect(cell(23, z)).toEqual([water, 2]);
+        expect(cell(24, z)).toEqual([water, 2]);
+        if (z >= 0) {
+          for (let x = 25; x < zone.width; x++) expect(cell(x, z)).toEqual([stone, 2]);
+          continue;
+        }
+        const row = [];
+        for (let x = 25; x < zone.width + VALLEY_SKIRT_MARGIN; x++) {
+          const [ground, tier] = cell(x, z);
+          expect(tier).toBe(2);
+          expect([stone, grass]).toContain(ground);
+          row.push(ground);
+        }
+        const green = row.filter(id => id === grass).length;
+        expect(green, 'green shelf at z=' + z).toBeGreaterThanOrEqual(6);
+        expect(row.length - green).toBeGreaterThanOrEqual(2);
+        profiles.add(row.join(''));
+      }
+      expect(profiles.size).toBeGreaterThanOrEqual(12);
+      for (let x = 31; x < 34; x++) {
+        expect(cell(x, -8)).toEqual([grass, 2]);
+        expect(cell(x, -7)).toEqual([grass, 2]);
+      }
+    } finally {
+      dispose();
+    }
+  });
+
+  it('plants repeatable seasonal groups and fractured rocks at multiple depths with an open glade', () => {
+    const first = fixture('quarry');
+    const second = fixture('quarry');
+    try {
+      const crowns = first.mesh('quarry_foliage');
+      const rocks = first.mesh('quarry_masonry');
+      for (const mesh of [crowns, rocks]) {
+        const copy = second.mesh(mesh.name);
+        expect(mesh.geometry.getAttribute('position').array).toEqual(copy.geometry.getAttribute('position').array);
+      }
+      const uv = crowns.geometry.getAttribute('uv');
+      const canopy = vertices(crowns).filter((p, i) => {
+        const column = Math.floor(uv.getX(i) * FOLIAGE_ATLAS_SPEC.width / SLOT_STRIDE_PX);
+        return p.x > 25 && p.z < 0 && p.y > 2.5 && column === FOLIAGE_SLOTS.accentCanopy.col;
+      });
+      const outcrops = vertices(rocks).filter(p => p.x > 25 && p.z < -3 && p.y > 1.75);
+      for (const group of [canopy, outcrops]) {
+        expect(group.some(p => p.z < -12)).toBe(true);
+        expect(group.some(p => p.z > -11 && p.z < -6)).toBe(true);
+        expect(group.some(p => p.z > -6 && p.x > 30)).toBe(true);
+        expect(group.some(p => p.x >= 31 && p.x <= 34 && p.z >= -8 && p.z <= -6)).toBe(false);
+        expect(group.every(p => p.x < first.zone.width + VALLEY_SKIRT_MARGIN && p.z > -VALLEY_SKIRT_MARGIN)).toBe(true);
+      }
+    } finally {
+      first.dispose();
+      second.dispose();
     }
   });
 });

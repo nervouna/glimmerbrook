@@ -11,7 +11,7 @@ import { addForge, addFountainGarden, addProduceStall } from './BrooksideDetails
 import { buildCavernFixtures, buildCavernMotes } from './CavernFixtures';
 import { buildCavernFloor, buildCavernRim, buildCavernWall, buildGlimmerHeart, cavernPalette, cavernSides } from './CavernStrata';
 import { addUnderstory, buildGroves, prepareCrown } from './Groves';
-import { addHeadwaters, addLanternShrine, addPoolReeds, createCascades } from './LanternFalls';
+import { addHeadwaters, addLanternShrine, addPoolReeds, allowsHeadwaterPine, createCascades, headwaterGround } from './LanternFalls';
 import { addDock, addEasel, addRiverMargins, riparianFoliage } from './Riparian';
 import { ScatteredInstances } from './ScatteredInstances';
 import { TreeBatch } from './TreeBatch';
@@ -1757,7 +1757,7 @@ export function buildQuarryScene(
           return { ground: 'water', elevation: 2, waterDepth: 0.7 };
         }
         if (ty < 0 && tx >= 22) {
-          return { ground: 'stone', elevation: 2 };
+          return { ground: headwaterGround(tx, ty), elevation: 2 };
         }
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
@@ -1776,6 +1776,7 @@ export function buildQuarryScene(
       },
       allowSkirtTree(tx, ty, cell) {
         if (cell.ground !== 'grass') return false;
+        if (ty < 0 && tx >= 25) return allowsHeadwaterPine(tx, ty);
         if (ty < 0 && tx >= 12 && tx <= 17) return false;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;

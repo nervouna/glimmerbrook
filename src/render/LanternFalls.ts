@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../content/palette';
 import { ELEVATION_HEIGHT } from '../game/collision';
 import type { ZoneLayoutProp } from '../sim/state';
-import { GeometryBuilder, v3 } from './GeometryBuilder';
+import { GeometryBuilder, VALLEY_SKIRT_MARGIN, v3 } from './GeometryBuilder';
 import type { SharedLightingUniforms } from './LightingController';
 import {
   ARCH_ATLAS_SPEC as arch, ARCH_SLOTS as stone, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS,
@@ -14,6 +14,58 @@ import { addTrailingVine } from './ValleyPlantings';
 import { LAYER_FX, assignRenderLayers } from './layers';
 
 const shelf = 2 * ELEVATION_HEIGHT;
+
+const eastShelf = [
+  'mmm...mmmmmm..mmmmmm',
+  'mm...mmmmmmm...mmmmm',
+  'mm..mmmpppmmm....mmm',
+  'mm.mmmpppppmmmm..mmm',
+  '.mmmmpppppmmmmm...mm',
+  '..mmmmppmm...mmm...m',
+  '...mmmmmmm...mmmmm..',
+  'm..mmmmmmm..mppmmmm.',
+  'mm...mmmmmm.mpppmmmm',
+  'mmm..mmmmm..mmpppmmm',
+  '.mmm...mmmm...mmm..m',
+  '..mmm..mmmm....m...m',
+  '....mmmmmm..mmmm..mm',
+  '.....mmmm..mmppmmmmm',
+  '......mm...mpppmm..m',
+];
+
+function shelfCover(x: number, z: number) {
+  return eastShelf[z + VALLEY_SKIRT_MARGIN]?.[x - 25];
+}
+
+export function headwaterGround(x: number, z: number) {
+  const cover = shelfCover(x, z);
+  return cover === 'm' || cover === 'p' ? 'grass' : 'stone';
+}
+
+export function allowsHeadwaterPine(x: number, z: number) {
+  return shelfCover(x, z) === 'p';
+}
+
+function addShelfWoods(b: GeometryBuilder, plants: GeometryBuilder) {
+  for (const [x, z, scale, lean] of [
+    [30.125, -13.5, 1, -1], [31.625, -13.125, 0.75, 1],
+    [27.5, -9.75, 1.125, 1], [28.875, -9.125, 0.6875, -1],
+    [38.75, -11.5, 0.9375, 1], [40.25, -10.625, 0.6875, 1],
+    [33.875, -3.5, 1.0625, -1], [32.25, -2.625, 0.8125, 1],
+    [42.625, -6.5, 0.875, -1],
+  ] as const) {
+    const y = shelf + scale * 1.625;
+    b.addHexPrism(x, shelf - 0.125, y, z, scale * 0.25, scale * 0.125, arch, stone.treeBark);
+    const crown = scale > 0.875 ? leaves.accentCanopy : leaves.leafCanopy;
+    const spread = lean * scale;
+    plants.addVoxelPuff(x, y, z, scale, scale * 0.8125, foliage, crown, 0xffffff, shelf);
+    plants.addVoxelPuff(x + spread * 0.625, y + scale * 0.4375, z - 0.25,
+      scale * 0.75, scale * 0.6875, foliage, crown, 0xffffff, shelf);
+    if (scale < 0.875) continue;
+    plants.addVoxelPuff(x - spread * 0.5625, y - scale * 0.1875, z + 0.375,
+      scale * 0.625, scale * 0.5, foliage, leaves.leafCanopy, 0xffffff, shelf);
+  }
+}
 
 function addFern(b: GeometryBuilder, x: number, y: number, z: number) {
   const uv = computeAtlasUVRect(foliage, leaves.grassTuft, 0, 0, 3, 6);
@@ -54,7 +106,14 @@ export function addPoolReeds(plants: GeometryBuilder) {
 
 export function addHeadwaters(b: GeometryBuilder, snow: GeometryBuilder) {
   const plants = new GeometryBuilder();
+  addShelfWoods(b, plants);
   for (const [x, z, radius, height] of [
+    [28.125, -13.375, 1.25, 0.9375], [28.875, -12.4375, 0.625, 0.4375],
+    [37.5, -13.75, 0.9375, 0.625], [36.625, -13.25, 0.5, 0.3125],
+    [35.625, -9.375, 1.125, 1.25], [36.5, -8.5625, 0.8125, 0.6875],
+    [26.875, -6.625, 0.75, 0.625], [27.5625, -6.375, 0.4375, 0.3125],
+    [36.75, -4.3125, 1, 0.8125], [37.625, -4.25, 0.5625, 0.4375],
+    [42.625, -3.375, 1.125, 0.6875],
     [22.75, -2.5, 0.81, 2.125], [25.75, -2.125, 0.875, 1.625],
     [27.125, -1.625, 1.5, 2.5], [28.5, -1.5, 1.25, 1.5], [29.25, -2.5, 1.5, 2.875],
     [31.5, 0.75, 1.625, 1.75], [31.125, 2.25, 1.25, 1.125], [30.75, 3.375, 0.75, 0.75],
@@ -63,7 +122,7 @@ export function addHeadwaters(b: GeometryBuilder, snow: GeometryBuilder) {
     [23.1875, 6.5625, 0.1875, 0.3125], [24.8125, 6.375, 0.1875, 0.25],
   ] as const) {
     const top = shelf + height;
-    const base = x > 30 ? -0.5 : shelf - 0.625;
+    const base = x > 30 && z > 0 ? -0.5 : shelf - 0.625;
     const ledge = shelf + height * 0.56;
     b.addHexPrism(x, base, ledge, z, radius, radius * 0.85, arch, stone.dressedStone, PALETTE.snowShadow, { capTop: true });
     b.addHexPrism(x, ledge, top, z - radius / 8, radius * 0.81, radius * 0.56, arch, stone.bridgeStone, 0xffffff, { capTop: true });
