@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUESTS } from '../content/guests';
 import { GAMEPAD_BUTTON } from '../game/GamepadController';
 import { GameApp } from '../game/GameApp';
+import type { ScoreCommand } from '../game/ScoreStudio';
 import { gameStore } from '../game/store';
 import { CameraRig } from '../render/CameraRig';
 import { getTile } from '../sim/grid';
@@ -44,7 +45,7 @@ vi.mock('../render/SceneManager', () => ({
       getSfxVolume: () => 1,
     };
     animalRenderer = { getChickenWorldPositions: () => [] };
-    musicSequencer = { setContext: vi.fn() };
+    musicSequencer = { setContext: vi.fn(), setGardenPlaying: vi.fn() };
     characterRig = { getFacingDirection: () => 'south', snapFacingYaw: vi.fn() };
     foleySynth = { playUiClick: vi.fn(), playPlaceablePlace: vi.fn() };
     juiceFX = { clear: vi.fn() };
@@ -84,6 +85,7 @@ describe('Garden editor input boundaries', () => {
     vi.stubGlobal('window', Object.assign(new EventTarget(), {
       location: { search: '?qa=1' }, setTimeout: vi.fn(), clearTimeout: vi.fn(),
     }));
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     game = new GameApp({ closest: () => null, setAttribute: vi.fn(), removeAttribute: vi.fn() } as unknown as HTMLElement);
@@ -93,6 +95,148 @@ describe('Garden editor input boundaries', () => {
     game.dispose();
     gameStore.setState(gameStore.getInitialState(), true);
     vi.unstubAllGlobals();
+  });
+
+  function box() {
+    return gameStore.getState().garden!.score!;
+  }
+
+  function score(command: ScoreCommand) {
+    return gameStore.getState().actions!.scoreCommand(box(), command);
+  }
+
+  it('keeps a deliberate favorite local through cancel, edit, undo, reset, slot changes and stale commands', async () => {
+    await game.saveToSlot('slot-2');
+    key('KeyB');
+    key('KeyL');
+    expect(box().sites).toHaveLength(0);
+    await score('concert');
+    expect(box().mode).toBeNull();
+    key('Escape');
+    key('Space');
+    expect(await game.saveToSlot('slot-1')).toBe(true);
+    key('KeyB');
+    key('KeyL');
+    expect(box().source).toBe('generated');
+    await score({ step: 15, pitch: 5 });
+    await score({ bpm: 120 });
+    const first = structuredClone(box().draft);
+    expect(game.world.gardenScore).toBeUndefined();
+    await score('save');
+    expect(game.world.gardenScore).toEqual(first);
+    expect(box().source).toBe('favorite');
+    await score({ step: 15, pitch: 5 });
+    const stale = box();
+    key('Escape');
+    key('Digit2');
+    key('Space');
+    key('KeyL');
+    expect(box().draft).toEqual(first);
+    await score('reset');
+    expect(box().draft).not.toEqual(first);
+    expect(game.world.gardenScore).toEqual(first);
+    await score('recall');
+    expect(box().draft).toEqual(first);
+    key('Escape');
+    key('KeyZ');
+    expect(gameStore.getState().garden?.existing?.design).toBe('birdbath');
+    key('KeyL');
+    await score('play');
+    expect(await game.loadFromSlot('slot-2')).toBe(true);
+    expect(gameStore.getState().garden).toBeNull();
+    expect(game.world.gardenScore).toBeUndefined();
+    key('KeyB');
+    key('Space');
+    key('KeyL');
+    await gameStore.getState().actions!.scoreCommand(stale, 'save');
+    expect(game.world.gardenScore).toBeUndefined();
+    await score({ bpm: 72 });
+    await score('save');
+    await score('concert');
+    expect(await game.loadFromSlot('slot-1')).toBe(true);
+    expect(game.world.gardenScore).toEqual(first);
+    expect(await game.loadFromSlot('slot-2')).toBe(true);
+    expect(game.world.gardenScore?.bpm).toBe(72);
+  });
+
+  it('keeps the previous favorite on write failure and a playable melody when QA rewinds before trust', async () => {
+    game.applyPreset('wildsong_score');
+    const original = structuredClone(game.world.gardenScore!);
+    key('KeyB');
+    key('KeyL');
+    await score({ bpm: 60 });
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('storage full'); });
+    await score('save');
+    expect(box().failed).toBe(true);
+    expect(box().draft.bpm).toBe(60);
+    expect(game.world.gardenScore).toEqual(original);
+    await score('play');
+    game.stepFrames(50);
+    const step = box().step;
+    await score('loop');
+    expect(box().mode).toBe('preview');
+    expect(box().step).toBe(step);
+    game.setSeason('spring', 1);
+    expect(gameStore.getState().garden).toBeNull();
+    const reloaded = deserializeSave(game.qaHarness.exportSaveJson()).world;
+    expect(reloaded.gardenScore).toEqual({ ...original, voice: null });
+  });
+
+  it('replays the dusk preset silently, releases playback on every exit and restores garden controls', async () => {
+    game.applyPreset('wildsong_score');
+    const before = structuredClone(game.world);
+    expect(before.gardenScore?.voice).toBe('hare');
+    const gate = game.sceneManager.musicSequencer.setGardenPlaying;
+    key('KeyB');
+    key('KeyL');
+    expect(box().source).toBe('favorite');
+    expect(box().voices).toEqual(['wren', 'hare', 'mouse']);
+    key('KeyN');
+    await score('loop');
+    await score('play');
+    await score('stop');
+    await score('play');
+    game.stepFrames(420);
+    expect(box().mode).toBe('preview');
+    expect(box().step).toBeGreaterThan(0);
+    Object.assign(document, { hidden: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(gate).toHaveBeenLastCalledWith(false);
+    expect(box().mode).toBeNull();
+    Object.assign(document, { hidden: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await score('concert');
+    for (const code of ['ArrowUp', 'Space', 'KeyZ', 'KeyQ', 'KeyH']) key(code);
+    expect(box().mode).toBe('concert');
+    key('Escape');
+    expect(box().mode).toBeNull();
+    expect(gate).toHaveBeenLastCalledWith(false);
+    await score('concert');
+    game.stepFrames(600);
+    expect(box().mode).toBeNull();
+    expect(gate).toHaveBeenLastCalledWith(false);
+    expect(game.world).toEqual(before);
+    await score('play');
+    game.setPaused(true);
+    expect(gate).toHaveBeenLastCalledWith(false);
+    game.setPaused(false);
+    key('Escape');
+    key('KeyH');
+    gameStore.getState().actions!.gardenCommand({ locate: 'mouse' });
+    expect(gameStore.getState().garden?.focus).toEqual({ x: 18, y: 12 });
+    key('KeyH');
+    key('KeyL');
+    await score('concert');
+    key('KeyB');
+    expect(gate).toHaveBeenLastCalledWith(false);
+    expect(game.isGameplayPaused()).toBe(false);
+    game.stepFrames(12);
+    expect(game.world.calendar.totalMinutes).toBeGreaterThan(before.calendar.totalMinutes);
+    key('KeyB');
+    key('KeyL');
+    await score('play');
+    game.dispose();
+    expect(gate).toHaveBeenLastCalledWith(false);
   });
 
   it('cancels a charged hoe before clearing holds and consumes repeats until a fresh press', () => {

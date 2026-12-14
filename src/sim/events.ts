@@ -26,6 +26,7 @@ export type SimEvent =
   | ({ type: 'GUEST_ARRIVED'; totalDay: number } & GuestVisit)
   | ({ type: 'GUEST_LEFT' } & GuestVisit)
   | ({ type: 'GUEST_ECHOED'; totalDay: number; trust: number; reward: number } & GuestVisit)
+  | { type: 'GARDEN_SCORE_SAVED'; totalMinutes: number }
   | { type: 'GARDEN_CHANGED'; zone: 'homestead'; x: number; y: number; piece: GardenPiece | null }
   | { type: 'TILE_TILLED'; zone: ZoneId; x: number; y: number }
   | { type: 'TILE_UNTILLED'; zone: ZoneId; x: number; y: number }

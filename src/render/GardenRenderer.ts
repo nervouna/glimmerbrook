@@ -1,3 +1,4 @@
+import { ConcertRenderer } from './ConcertRenderer';
 import * as THREE from 'three';
 import type { GardenPiece } from '../content/garden';
 import { PALETTE as p } from '../content/palette';
@@ -14,6 +15,8 @@ const BLOCKS_PER_PIECE = 64;
 
 export class GardenRenderer {
   readonly group = new THREE.Group();
+  readonly concert = new ConcertRenderer();
+  performance: GardenSnapshot['score'] = null;
   readonly lights: PointLightSource[] = [];
   private readonly cube = new THREE.BoxGeometry();
   private readonly solid: THREE.InstancedMesh<THREE.BoxGeometry, PixelToonMaterial>;
@@ -32,6 +35,7 @@ export class GardenRenderer {
   private hiddenIndex = -1;
 
   constructor(sharedUniforms: SharedLightingUniforms) {
+    this.group.add(this.concert.lights);
     this.solid = new THREE.InstancedMesh(this.cube, new PixelToonMaterial({
       sharedUniforms, outlineObjectId: 226, occlusionCutout: true,
     }), MAX_GARDEN_PIECES * BLOCKS_PER_PIECE);
@@ -118,6 +122,8 @@ export class GardenRenderer {
   }
 
   preview(view: GardenSnapshot | null): void {
+    this.performance = view?.score?.mode === 'concert' ? view.score : null;
+    if (view?.score || view?.guide) view = null;
     this.ghost.visible = false;
     this.border.visible = false;
     if (!this.zone) return;
@@ -150,6 +156,7 @@ export class GardenRenderer {
   }
 
   dispose(): void {
+    this.concert.dispose();
     for (const mesh of [this.solid, this.glass, this.ghost, this.border]) {
       mesh.dispose();
       mesh.material.dispose();
