@@ -82,6 +82,26 @@ it('keeps atlas vocabulary bilingual', () => {
 
 for (const locale of ['zh-CN', 'en'] as const) {
   describe(locale, () => {
+    it('pairs each illustrated site with one numbered, localized zone control', () => {
+      const html = renderMap(locale, { activeZone: 'riverbank' });
+      const controls = html.match(/<button [^>]*data-testid="map-zone-[^"]+"[^>]*>.*?<\/button>/gs) ?? [];
+      expect(controls).toHaveLength(6);
+      const numbers = new Set<string>();
+      for (const zone of zones) {
+        const control = controls.find(button => button.includes(`map-zone-${zone.id}"`));
+        expect(control).toContain(t(locale, `zones.${zone.id}`));
+        expect(control).toContain(`aria-pressed="${zone.id === 'riverbank'}"`);
+        expect(control?.includes('aria-current="location"')).toBe(zone.id === 'riverbank');
+        expect(control?.includes(t(locale, 'map.lockedQuarry'))).toBe(['quarry', 'cavern'].includes(zone.id));
+        const badges = control?.match(/aria-hidden="true">[1-6]<\/span>/g) ?? [];
+        const [site, label] = badges;
+        expect(badges).toHaveLength(2);
+        expect(site).toBe(label);
+        if (site) numbers.add(site);
+      }
+      expect(numbers.size).toBe(6);
+    });
+
     it('maps fixed landmarks, exits and exact edge tiles in every local view', () => {
       for (const zone of zones) {
         const other: ZoneId = zone.id === 'square' ? 'riverbank' : 'square';
