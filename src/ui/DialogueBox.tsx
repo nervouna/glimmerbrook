@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   FESTIVAL_DAY,
   FESTIVAL_END_MINUTE,
@@ -13,9 +13,11 @@ import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { MAX_HEARTS, MAX_FRIENDSHIP_POINTS, POINTS_PER_HEART, getNpcHearts } from '../sim/npc';
 import type { BulletinRequest, ItemStack, NpcExpression, NpcId } from '../sim/state';
+import { ProjectPanel } from './ProjectPanel';
 import { ItemIcon } from './ItemIcon';
 
 export interface DialogueBoxProps {
+  project?: ReactNode;
   open: boolean;
   locale: Locale;
   npcId: NpcId;
@@ -90,6 +92,7 @@ export function PixelHeart({ fillRatio }: { fillRatio: number }) {
 }
 
 export function DialogueBox({
+  project,
   open,
   locale,
   npcId,
@@ -243,6 +246,7 @@ export function DialogueBox({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="glimmer-dialogue-actions">
+              {project}
               {canGiftHeld && heldDef && !giftedToday && (
                 <button
                   type="button"
@@ -417,6 +421,7 @@ export function ConnectedDialogueBox() {
   return (
     <DialogueBox
       open={true}
+      project={<ProjectPanel view={dialogue} locale={locale} />}
       locale={locale}
       npcId={dialogue.npcId}
       expression={dialogue.expression}

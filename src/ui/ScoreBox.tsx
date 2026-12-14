@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_BPM, MIN_BPM, PITCHES, STEPS } from '../content/gardenScore';
+import { NPCS, NPC_IDS } from '../content/npcs';
 import type { GuestNote } from '../content/guests';
 import type { ScoreCommand, ScoreView } from '../game/ScoreStudio';
 import { useGameStore } from '../game/store';
@@ -97,7 +98,7 @@ export function ScoreBox({ view }: { view: ScoreView }) {
   const slot = useGameStore((s) => s.activeSaveSlot);
   const actions = useGameStore((s) => s.actions);
   if (!actions) return null;
-  const { score: copy, guests } = DICTIONARIES[locale];
+  const { score: copy, guests, projects, npcs } = DICTIONARIES[locale];
   const send = (command: ScoreCommand) => void actions.scoreCommand(view, command);
   const { bpm, voice } = view.draft;
   const empty = view.sites.length === 0;
@@ -107,7 +108,9 @@ export function ScoreBox({ view }: { view: ScoreView }) {
     </button>
   );
 
+  const quartet = view.parts.length === NPC_IDS.length;
   if (view.mode === 'concert') {
+    const ending = quartet ? projects.finale : copy.coda;
     return (
       <section className="concert-strip glimmer-wood-frame" aria-label={copy.concert} data-testid="garden-concert">
         {mute}
@@ -116,7 +119,10 @@ export function ScoreBox({ view }: { view: ScoreView }) {
             <i key={step} data-current={view.step === step} style={{ height: 4 + (pitch ?? 0) * 3 }} />
           ))}
         </div>
-        <strong>{view.step === STEPS ? copy.coda : (view.step + 1) + '/16'}</strong>
+        {view.step === STEPS && quartet && NPC_IDS.map((id) => (
+          <img key={id} src={NPCS[id].portraits.happy} alt={npcs.names[id]} width={32} height={32} />
+        ))}
+        <strong>{view.step === STEPS ? ending : (view.step + 1) + '/16'}</strong>
         <button type="button" autoFocus onClick={() => send('stop')}>{copy.stop} <kbd>Esc</kbd></button>
       </section>
     );
@@ -156,6 +162,18 @@ export function ScoreBox({ view }: { view: ScoreView }) {
             ))}
             {!view.voices.length && <span>{copy.learn}</span>}
           </div>
+          {view.musicians.length > 0 && (
+            <div className="score-voices" role="group" aria-label={projects.band}>
+              <strong>{projects.band}</strong>
+              {view.musicians.map((id) => (
+                <button key={id} type="button" aria-pressed={view.parts.includes(id)} onClick={() => send({ part: id })}>
+                  <img src={NPCS[id].portraits.happy} alt={npcs.names[id]} width={24} height={24} />
+                  {projects[id].instrument}
+                </button>
+              ))}
+              {view.curtainCall && <p role="status">{projects.encore}</p>}
+            </div>
+          )}
           <div className="score-toolbar">
             <button type="button" className="score-play" onClick={() => send(view.mode ? 'stop' : 'play')}>
               {view.mode ? copy.stop : copy.play}
@@ -174,7 +192,7 @@ export function ScoreBox({ view }: { view: ScoreView }) {
               {view.hasFavorite ? copy.replace : copy.save} {slot.slice(-1)}
             </button>
             <button type="button" className="score-primary" disabled={empty} onClick={() => send('concert')}>
-              ♫ {copy.concert}
+              ♫ {quartet ? projects.finale : copy.concert}
             </button>
           </footer>
         </>

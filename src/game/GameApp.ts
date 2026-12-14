@@ -1,4 +1,6 @@
 import { GardenPlayer } from '../audio/GardenPlayer';
+import { changePlan, contribute, finishEnsemble, nearbyProject, projectAvailable, projectStory } from '../sim/projects';
+import { setupBrookside } from './projectPreset';
 import { isGardenScore, saveFavorite } from '../sim/gardenScore';
 import { openScore, runScore, type ScoreCommand, type ScoreView } from './ScoreStudio';
 import { GuestVoice } from '../audio/GuestVoice';
@@ -219,6 +221,7 @@ import {
 import { getCrossedStaminaWarning } from '../sim/stamina';
 import {
   estimateToolActionStaminaCost,
+  getFacingTile,
   getToolFootprint,
   isWithinToolReach,
   refillWateringCan,
@@ -252,6 +255,7 @@ import {
   type ChestModalTarget,
   type ContextualPromptState,
   type DialogueSnapshot,
+  type ProjectCommand,
   type FestivalAudioCue,
   type JournalTabKind,
   type ShopModalKind,
@@ -260,6 +264,7 @@ import {
 } from './store';
 
 type ContextualTarget =
+  | { kind: 'project'; key: string }
   | { kind: 'guest'; visit: GuestVisit }
   | { kind: 'npc'; npcId: NpcId }
   | { kind: 'festival_stand'; festivalId: FestivalId; promptKey: string }
@@ -279,13 +284,6 @@ type ContextualTarget =
 
 const AOE_CHARGE_COPPER_SEC = 0.32;
 const AOE_CHARGE_GOLD_SEC = 0.62;
-
-const FACING_DELTAS: Record<Direction, { dx: number; dy: number }> = {
-  north: { dx: 0, dy: -1 },
-  south: { dx: 0, dy: 1 },
-  east: { dx: 1, dy: 0 },
-  west: { dx: -1, dy: 0 },
-};
 
 function facingToYawRad(facing: Direction): number {
   switch (facing) {
@@ -508,6 +506,7 @@ export class GameApp {
         onGiftNpc: () => this.handleGiftNpc(),
         onDialogueAdvance: () => this.handleDialogueAdvance(),
         onDismissArrivalLetter: () => this.dismissArrivalLetter(),
+        onCycleView: () => this.cycleView(),
         onTogglePhotoMode: () => this.togglePhotoMode(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
@@ -758,10 +757,10 @@ export class GameApp {
     if (document.hidden) this.stopScore();
   };
 
-  private stopScore(): void {
+  private stopScore(curtainCall = false): void {
     this.scorePlayer.stop();
     if (!this.garden?.score?.mode) return;
-    this.garden.score = { ...this.garden.score, mode: null, step: -1 };
+    this.garden.score = { ...this.garden.score, mode: null, step: -1, curtainCall };
     this.syncGarden();
   }
 
@@ -802,7 +801,11 @@ export class GameApp {
     const pulse = this.scorePlayer.update(dt);
     if (!view.mode) return;
     if (!pulse) {
-      this.stopScore();
+      if (view.mode === 'concert') {
+        const result = finishEnsemble(this.world, view.parts);
+        if (result.changed) this.sceneManager.handleSimEvents(result.events, this.world);
+      }
+      this.stopScore(view.mode === 'concert' && view.parts.length === NPC_IDS.length);
     } else if (pulse.step !== view.step) {
       this.garden.score = { ...view, step: pulse.step };
       const garden = gameStore.getState().garden;
@@ -1110,7 +1113,7 @@ export class GameApp {
     gameStore.getState().setToast(null);
     delete this.world.morningNoteKey;
 
-    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score';
+    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score' || name === 'brookside_projects';
     if (wildsong) this.world = createInitialWorldState(1024);
     const targetZone = preset.activeZone ?? 'homestead';
     this.world.calendar = createCalendarState(
@@ -1124,6 +1127,9 @@ export class GameApp {
     if (preset.restorationStage !== undefined) {
       this.world.restorationStage = preset.restorationStage;
     }
+    if (name === 'brookside_projects') setupBrookside(this.world);
+    if (name === 'wildsong_score') setupScoreGarden(this.world);
+    if (name === 'wildsong_garden') setupGuestGarden(this.world);
     ensureZone(this.world, targetZone);
     this.world.activeZone = targetZone;
     syncNpcsToScheduleImmediate(this.world);
@@ -1133,8 +1139,6 @@ export class GameApp {
     gameStore.getState().setPaused(preset.paused);
 
     if (wildsong) {
-      if (name === 'wildsong_score') setupScoreGarden(this.world);
-      else setupGuestGarden(this.world);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'farming_showcase') {
@@ -1506,6 +1510,7 @@ export class GameApp {
   private registerStoreActions(): void {
     gameStore.getState().setActions({
       guestCommand: (view, command) => this.handleGuestCommand(view, command),
+      cycleView: () => this.cycleView(),
       gardenCommand: (command) => this.handleGardenCommand(command),
       scoreCommand: (view, command) => this.handleScoreCommand(view, command),
       selectHotbarSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
@@ -1542,6 +1547,7 @@ export class GameApp {
         gameStore.getState().setMorningNoteKey(null);
       },
       dismissFishingCatch: () => this.dismissFishingCatch(),
+      projectCommand: (view, command) => this.handleProject(view, command),
       closeDialogue: () => this.closeDialogue(),
       giftInDialogue: () => this.handleGiftNpc(),
       deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
@@ -2085,6 +2091,15 @@ export class GameApp {
     this.syncQATelemetry(true);
   }
 
+  private cycleView(): void {
+    if (this.isGameplayPaused() || this.restingBench || this.fishingState.phase !== 'idle') return;
+    const rig = this.sceneManager.cameraRig;
+    const views = [DEFAULT_CAMERA_WORLD_HEIGHT, 10, 21];
+    const next = views[views.indexOf(rig.targetWorldHeight) + 1] ?? DEFAULT_CAMERA_WORLD_HEIGHT;
+    rig.setZoom(next, this.accessibility.reducedMotion);
+    this.sceneManager.foleySynth.playUiClick();
+  }
+
   togglePhotoMode(): void {
     if (this.garden || this.guest) return;
     if (this.photoModeOpen) {
@@ -2132,7 +2147,7 @@ export class GameApp {
     this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     this.sceneManager.setPhotoModeActive(true);
-    const targetZoom = initialZoom ?? this.sceneManager.cameraRig.worldHeight;
+    const targetZoom = initialZoom ?? this.savedPrePhotoZoom;
     if (initialZoom !== undefined) {
       this.sceneManager.cameraRig.setZoom(initialZoom, true);
     }
@@ -2148,7 +2163,7 @@ export class GameApp {
     }
     this.photoModeOpen = false;
     this.sceneManager.setPhotoModeActive(false);
-    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, false);
+    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoMode(false, this.savedPrePhotoZoom);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -2156,7 +2171,7 @@ export class GameApp {
 
   private setPhotoZoom(zoom: number): void {
     const clamped = Math.max(9, Math.min(22, zoom));
-    this.sceneManager.cameraRig.setZoom(clamped, false);
+    this.sceneManager.cameraRig.setZoom(clamped, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoZoom(clamped);
   }
 
@@ -3159,13 +3174,6 @@ export class GameApp {
     this.world.player.subY = this.playerZ;
   }
 
-  private getFacingTile(zone: ZoneState): { x: number; y: number } {
-    const delta = FACING_DELTAS[this.world.player.facing];
-    const tx = Math.max(0, Math.min(zone.width - 1, this.world.player.x + delta.dx));
-    const ty = Math.max(0, Math.min(zone.height - 1, this.world.player.y + delta.dy));
-    return { x: tx, y: ty };
-  }
-
   private facePlayerTowardTile(tx: number, ty: number): void {
     const dx = tx + 0.5 - this.playerX;
     const dz = ty + 0.5 - this.playerZ;
@@ -3453,7 +3461,7 @@ export class GameApp {
 
     const savedZoom = this.sceneManager.cameraRig.targetWorldHeight;
     const benchZoom = Math.max(9, savedZoom - 2.5);
-    this.sceneManager.cameraRig.setZoom(benchZoom, false);
+    this.sceneManager.cameraRig.setZoom(benchZoom, this.accessibility.reducedMotion);
     this.world.player.facing = 'south';
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
 
@@ -3474,7 +3482,7 @@ export class GameApp {
     if (!this.restingBench) return;
     const savedZoom = this.restingBench.savedZoom;
     this.restingBench = null;
-    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom);
+    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom || this.accessibility.reducedMotion);
     gameStore.getState().setRestBench(false);
     if (playClick) {
       this.sceneManager.foleySynth.playUiClick();
@@ -4129,10 +4137,10 @@ export class GameApp {
         if (source === 'pointer' || (hoveredTile?.ground === 'water' && dist <= 5.0)) {
           castTarget = { x: hovered.x, y: hovered.y };
         } else {
-          castTarget = this.getFacingTile(zone);
+          castTarget = getFacingTile(this.world.player, zone);
         }
       } else {
-        castTarget = this.getFacingTile(zone);
+        castTarget = getFacingTile(this.world.player, zone);
       }
       if (getTile(zone, castTarget.x, castTarget.y)?.placeable?.id === 'garden') {
         this.showToast('garden.editHint');
@@ -4146,7 +4154,7 @@ export class GameApp {
       return;
     }
 
-    const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
+    const target = hovered && hovered.inRange ? hovered : getFacingTile(this.world.player, zone);
     if (getTile(zone, target.x, target.y)?.placeable?.id === 'garden') {
       this.primaryHoldRepeat = null;
       this.showToast('garden.editHint');
@@ -4440,6 +4448,11 @@ export class GameApp {
     const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
     const target = this.findContextualTarget(zone, hovered);
     if (!target) {
+      return;
+    }
+
+    if (target.kind === 'project') {
+      this.showToast(`${target.key}.moment`);
       return;
     }
 
@@ -4780,7 +4793,7 @@ export class GameApp {
     if (hovered && hovered.inRange) {
       cropCandidates.push({ x: hovered.x, y: hovered.y });
     }
-    cropCandidates.push(this.getFacingTile(zone));
+    cropCandidates.push(getFacingTile(this.world.player, zone));
     cropCandidates.push({ x: this.world.player.x, y: this.world.player.y });
 
     for (const pos of cropCandidates) {
@@ -5038,7 +5051,7 @@ export class GameApp {
       }
     }
 
-    const facing = this.getFacingTile(zone);
+    const facing = getFacingTile(this.world.player, zone);
     const facingTile = getTile(zone, facing.x, facing.y);
     if (
       facingTile?.placeable &&
@@ -5124,6 +5137,10 @@ export class GameApp {
         }
       }
     }
+    if (!bestTarget && zone.id === 'square') {
+      const key = nearbyProject(this.world);
+      if (key) return { kind: 'project', key };
+    }
     return bestTarget;
   }
 
@@ -5161,6 +5178,9 @@ export class GameApp {
       return null;
     }
 
+    if (target.kind === 'project') {
+      return { actionKey: 'projects.inspect', itemKey: `${target.key}.name` };
+    }
     if (target.kind === 'guest') {
       return { actionKey: 'guests.greet', itemKey: `guests.species.${target.visit.id}.name` };
     }
@@ -5396,6 +5416,7 @@ export class GameApp {
     this.sceneManager.foleySynth.playUiClick();
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: res.expression,
@@ -5424,6 +5445,7 @@ export class GameApp {
     gameStore.getState().setBulletinOpen(false);
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: expressionOverride ?? res.expression,
@@ -5581,6 +5603,26 @@ export class GameApp {
       points: res.pointsAwarded,
     });
     this.applySimResult(res);
+  }
+
+  private handleProject(view: DialogueSnapshot, command: ProjectCommand): void {
+    const { npcId } = view;
+    if (this.activeDialogue !== view || !projectAvailable(this.world, npcId)) return;
+    if (command !== 'open') {
+      if (!view.projectOpen) return;
+      const result = 'plan' in command
+        ? changePlan(this.world, npcId, command.plan)
+        : contribute(this.world, npcId, command);
+      this.applySimResult(result);
+      if (!result.changed) return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    this.activeDialogue = {
+      ...view, projectOpen: true, instantReveal: true, giftGainPoints: null, textParamKeys: undefined,
+      expression: 'happy', textKey: projectStory(npcId, this.world.projects[npcId]),
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+    };
+    gameStore.getState().setDialogue(this.activeDialogue);
   }
 
   private handleDeliverQuestInDialogue(requestId: string): void {

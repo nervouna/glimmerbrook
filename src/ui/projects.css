@@ -1,0 +1,54 @@
+.project-sheet,
+.project-note {
+  color: #4f3222;
+  font-size: calc(12px * var(--glimmer-font-scale, 1));
+  line-height: 1.45;
+}
+
+.project-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  width: 100%;
+  max-height: 38vh;
+  overflow: auto;
+  cursor: default;
+  padding: 3px;
+}
+
+.project-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.project-plans .project-note,
+.glimmer-villager-card .project-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  background: #efe4cf;
+  border-radius: 6px;
+  padding: 5px 9px;
+  white-space: normal;
+}
+
+.project-note svg {
+  flex-shrink: 0;
+  background: #1f2747;
+  border-radius: 4px;
+}
+
+.project-sheet .project-note[aria-pressed='true'] {
+  opacity: 1;
+  color: #4f3222;
+  background: #ffd8e2;
+  border-color: #b84a39;
+}
+
+.glimmer-dialogue-card:has(.project-sheet) {
+  max-height: 100%;
+  overflow: auto;
+}

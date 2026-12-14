@@ -11,6 +11,8 @@ import { addForge, addFountainGarden, addProduceStall } from './BrooksideDetails
 import { buildCavernFixtures, buildCavernMotes } from './CavernFixtures';
 import { buildCavernFloor, buildCavernRim, buildCavernWall, buildGlimmerHeart, cavernPalette, cavernSides } from './CavernStrata';
 import { addUnderstory, buildGroves, prepareCrown } from './Groves';
+import { addHeadwaters, addLanternShrine, addPoolReeds, allowsHeadwaterPine, createCascades, headwaterGround } from './LanternFalls';
+import { addDock, addEasel, addRiverMargins, riparianFoliage } from './Riparian';
 import { ScatteredInstances } from './ScatteredInstances';
 import { TreeBatch } from './TreeBatch';
 import { addFlowerSpray, addVergeGrass } from './ValleyPlantings';
@@ -1568,32 +1570,15 @@ export function buildRiverbankScene(
   sharedUniforms: SharedLightingUniforms,
   waterRenderer: WaterRenderer,
 ): OutdoorZoneSceneObjects {
-  const shoreReeds: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [];
-  const lilySpots: Array<{ x: number; z: number; scale: number; rot: number }> = [];
-  const rng = createRng(0x52425245);
-
-  for (let y = 2; y < zone.height - 2; y += 2) {
-    const cx = riverCenterX(y + 0.5);
-    const hw = riverHalfWidth(y + 0.5);
-    const leftShore = cx - hw + 0.35;
-    if (leftShore > 13.8 || y < 11 || y > 14) {
-      shoreReeds.push({
-        x: leftShore,
-        y: -0.2,
-        z: y + 0.4,
-        scale: 0.92 + rng.next() * 0.22,
-        rot: rng.next() * Math.PI,
-      });
-    }
-    if (y >= 9 && y <= 16) {
-      lilySpots.push({
-        x: cx - 0.8 + (rng.next() - 0.5) * 1.8,
-        z: y + 0.5,
-        scale: 0.88 + rng.next() * 0.2,
-        rot: rng.next() * Math.PI,
-      });
-    }
-  }
+  const pierB = new GeometryBuilder();
+  const willowSnow = new GeometryBuilder();
+  const { plants, reeds } = addRiverMargins(zone, pierB, willowSnow);
+  const lilySpots = [
+    { x: 19.375, z: 9.5, scale: 0.875, rot: 0.5 },
+    { x: 19.875, z: 9.75, scale: 1.125, rot: 1.75 },
+    { x: 17.25, z: 15.875, scale: 1, rot: 2 },
+    { x: 16.875, z: 16.25, scale: 0.875, rot: 1.25 },
+  ];
 
   return buildOutdoorZoneFromShell(
     zone,
@@ -1604,7 +1589,7 @@ export function buildRiverbankScene(
       waterFlowDirection: [-0.2, 0.85],
       waterFlowSpeed: 0.72,
       includeBasicResources: true,
-      shoreReeds,
+      shoreReeds: reeds,
       lilySpots,
       getSkirtCell(tx, ty) {
         if (
@@ -1650,33 +1635,25 @@ export function buildRiverbankScene(
         return Math.hypot(dxOut, dzOut) <= 12;
       },
     },
-    ({ group, geometries, materials, archMaterials, pointLights, snowBuilder }) => {
-      const pierB = new GeometryBuilder();
+    ({ group, geometries, materials, archMaterials, foliageMaterials, pointLights, snowBuilder }) => {
+      const foliage = riparianFoliage('riverbank_foliage', plants, bundle, sharedUniforms);
+      geometries.push(foliage.geometry);
+      materials.push(foliage.material);
+      foliageMaterials.push(foliage.material);
+      group.add(foliage);
+      snowBuilder.append(willowSnow);
 
-      // 1. Sturdy Wooden Fishing Pier anchored dynamically to zone.props
-      const pierProp = zone.props.find((p) => p.kind === 'fishing_pier');
-      const pierX0 = pierProp?.x ?? 13;
-      const pierZ0 = pierProp?.y ?? 12;
-      const pierW = pierProp?.width ?? 5;
-      const pierH = pierProp?.height ?? 2;
-      const pierCx = pierX0 + pierW * 0.5;
-      const pierCz = pierZ0 + pierH * 0.5;
-      const pierEndX = pierX0 + pierW - 0.3;
-
-      pierB.addTiledBox(pierCx, PORCH_HEIGHT - 0.06, pierCz, pierW, 0.14, pierH - 0.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      for (const px of [pierX0 + 0.4, pierX0 + pierW * 0.4, pierX0 + pierW * 0.7, pierEndX + 0.1]) {
-        for (const pz of [pierZ0 + 0.18, pierZ0 + pierH - 0.18]) {
-          pierB.addTiledBox(px, -0.45, pz, 0.24, 1.38, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-          pierB.addTiledBox(px, 0.34, pz, 0.26, 0.38, 0.26, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-        }
-      }
-      pierB.addTiledBox(pierEndX - 0.15, PORCH_HEIGHT + 0.22, pierZ0 + 0.42, 0.45, 0.44, 0.45, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 0.72, pierZ0 + pierH - 0.22, 0.16, 1.44, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.38, pierZ0 + pierH - 0.22, 0.28, 0.12, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-      snowBuilder.addTiledBox(pierCx, PORCH_HEIGHT + 0.05, pierZ0 + 0.18, pierW - 0.1, 0.06, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
+      const pier = zone.props.find(p => p.kind === 'fishing_pier') ?? { x: 13, y: 12, width: 5, height: 2 };
+      addDock(pierB, pier);
+      const pierEndX = pier.x + pier.width - 0.25;
+      const lanternZ = pier.y + pier.height - 0.15625;
+      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 0.72, lanternZ, 0.16, 1.44, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      pierB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.38, lanternZ, 0.28, 0.12, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+      snowBuilder.addTiledBox(pier.x + pier.width / 2, PORCH_HEIGHT + 0.03125, pier.y + 0.09375,
+        pier.width - 0.125, 0.0625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
 
       const pierGlassB = new GeometryBuilder();
-      pierGlassB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.18, pierZ0 + pierH - 0.22, 0.22, 0.24, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass);
+      pierGlassB.addTiledBox(pierEndX, PORCH_HEIGHT + 1.18, lanternZ, 0.22, 0.24, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass);
       const pierGlassGeom = pierGlassB.build();
       geometries.push(pierGlassGeom);
       const pierGlassMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
@@ -1691,7 +1668,7 @@ export function buildRiverbankScene(
       group.add(pierGlassMesh);
       pointLights.push({
         id: 'riverbank_pier_lantern',
-        position: new THREE.Vector3(pierEndX, 1.3, pierZ0 + pierH - 0.22),
+        position: new THREE.Vector3(pierEndX, 1.3, lanternZ),
         color: PALETTE.warmLantern,
         radius: 7.5,
         intensity: 1.25,
@@ -1728,29 +1705,19 @@ export function buildRiverbankScene(
         group.add(stepMesh);
       }
 
-      // 3. Sora's Wooden Painting Easel Overlook read dynamically from zone.props
-      const easelProp = zone.props.find((p) => p.kind === 'sora_easel');
-      const ex = easelProp ? easelProp.x + 0.6 : 11.6;
-      const ez = easelProp ? easelProp.y + 0.5 : 7.5;
-      pierB.addTiledBox(ex, 0.55, ez - 0.12, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(ex - 0.18, 0.55, ez + 0.16, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(ex + 0.18, 0.55, ez + 0.16, 0.1, 1.1, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(ex, 0.52, ez + 0.02, 0.65, 0.08, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(ex, 0.96, ez, 0.68, 0.56, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-      pierB.addTiledBox(ex, 1.06, ez + 0.05, 0.54, 0.2, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
-      pierB.addTiledBox(ex, 0.86, ez + 0.05, 0.54, 0.18, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
-      pierB.addTiledBox(ex - 0.5, 0.22, ez + 0.05, 0.24, 0.44, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-      pierB.addTiledBox(ex - 0.5, 0.44, ez + 0.05, 0.42, 0.1, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      pierB.addTiledBox(ex + 0.65, 0.2, ez + 0.15, 0.36, 0.36, 0.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+      const easel = zone.props.find(p => p.kind === 'sora_easel') ?? { x: 11, y: 7 };
+      addEasel(pierB, easel);
 
       const pierGeom = pierB.build();
       geometries.push(pierGeom);
       const pierMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+        occlusionCutout: true,
         outlineObjectId: 18,
       });
       materials.push(pierMat);
       archMaterials.push(pierMat);
       const pierMesh = new THREE.Mesh(pierGeom, pierMat);
+      pierMesh.name = 'riverbank_craft';
       pierMesh.castShadow = true;
       pierMesh.receiveShadow = true;
       assignRenderLayers(pierMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -1765,13 +1732,6 @@ export function buildQuarryScene(
   sharedUniforms: SharedLightingUniforms,
   waterRenderer: WaterRenderer,
 ): OutdoorZoneSceneObjects {
-  const shoreReeds: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [
-    { x: 20.5, y: -0.2, z: 11.2, scale: 0.96, rot: 0.4 },
-    { x: 21.4, y: -0.2, z: 12.6, scale: 1.02, rot: 1.5 },
-    { x: 26.2, y: -0.2, z: 12.2, scale: 0.94, rot: 2.3 },
-    { x: 26.6, y: -0.2, z: 9.8, scale: 1.0, rot: 0.9 },
-  ];
-
   return buildOutdoorZoneFromShell(
     zone,
     bundle,
@@ -1781,7 +1741,6 @@ export function buildQuarryScene(
       waterFlowDirection: [-0.15, 0.65],
       waterFlowSpeed: 0.55,
       includeRocksAndHardwood: true,
-      shoreReeds,
       getSkirtCell(tx, ty) {
         if (
           tx < -VALLEY_SKIRT_MARGIN ||
@@ -1798,7 +1757,7 @@ export function buildQuarryScene(
           return { ground: 'water', elevation: 2, waterDepth: 0.7 };
         }
         if (ty < 0 && tx >= 22) {
-          return { ground: 'stone', elevation: 2 };
+          return { ground: headwaterGround(tx, ty), elevation: 2 };
         }
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
@@ -1817,40 +1776,29 @@ export function buildQuarryScene(
       },
       allowSkirtTree(tx, ty, cell) {
         if (cell.ground !== 'grass') return false;
+        if (ty < 0 && tx >= 25) return allowsHeadwaterPine(tx, ty);
         if (ty < 0 && tx >= 12 && tx <= 17) return false;
         const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
         const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
         return Math.hypot(dxOut, dzOut) <= 12;
       },
     },
-    ({ group, geometries, materials, archMaterials, pointLights, snowBuilder, registerTick, registerStageSwitch }) => {
+    ({ group, geometries, materials, archMaterials, foliageMaterials, pointLights, snowBuilder, registerTick, registerStageSwitch }) => {
       const shrineB = new GeometryBuilder();
-      const plinthY = ELEVATION_HEIGHT;
+      const plants = addHeadwaters(shrineB, snowBuilder);
+      addPoolReeds(plants);
+      const foliage = riparianFoliage('quarry_foliage', plants, bundle, sharedUniforms);
+      geometries.push(foliage.geometry);
+      materials.push(foliage.material);
+      foliageMaterials.push(foliage.material);
+      group.add(foliage);
 
-      // 1. Ancient Glimmer Lantern Shrine on Sanctuary Plinth (x: 19..20, y: 4..5 -> center 20.0, 5.0)
-      shrineB.addHexPrism(20.0, plinthY, plinthY + 0.24, 5.0, 0.92, 0.84, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
-        capTop: true,
-      });
-      for (const [px, pz] of [
-        [19.56, 4.56],
-        [20.44, 4.56],
-        [19.56, 5.44],
-        [20.44, 5.44],
-      ] as const) {
-        shrineB.addTiledBox(px, plinthY + 0.72, pz, 0.22, 0.96, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-      }
-      shrineB.addHexPrism(20.0, plinthY + 1.18, plinthY + 1.44, 5.0, 1.05, 0.72, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, 0xffffff, {
-        capTop: true,
-      });
-      shrineB.addHexPrism(20.0, plinthY + 1.44, plinthY + 1.78, 5.0, 0.65, 0.18, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
-        capTop: true,
-      });
-      snowBuilder.addHexPrism(20.0, plinthY + 1.42, plinthY + 1.54, 5.0, 1.08, 0.74, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight, {
-        capTop: true,
-      });
-
+      const shrine = zone.props.find(p => p.kind === 'glimmer_shrine') ?? { x: 19, y: 4, width: 2, height: 2 };
+      const cx = shrine.x + shrine.width / 2;
+      const cz = shrine.y + shrine.height / 2;
+      const flameY = ELEVATION_HEIGHT + 2.625;
       const shrineCoreB = new GeometryBuilder();
-      shrineCoreB.addTiledBox(20.0, plinthY + 0.72, 5.0, 0.48, 0.56, 0.48, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+      addLanternShrine(shrineB, shrineCoreB, snowBuilder, shrine);
       const shrineCoreGeom = shrineCoreB.build();
       geometries.push(shrineCoreGeom);
       const shrineCoreMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
@@ -1861,6 +1809,7 @@ export function buildQuarryScene(
       });
       materials.push(shrineCoreMat);
       const shrineCoreMesh = new THREE.Mesh(shrineCoreGeom, shrineCoreMat);
+      shrineCoreMesh.name = 'shrine_inlays';
       assignRenderLayers(shrineCoreMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
       group.add(shrineCoreMesh);
 
@@ -1880,7 +1829,8 @@ export function buildQuarryScene(
       });
       materials.push(crystalFlameMat);
       const crystalFlameMesh = new THREE.Mesh(crystalFlameGeom, crystalFlameMat);
-      crystalFlameMesh.position.set(20.0, plinthY + 2.25, 5.0);
+      crystalFlameMesh.name = 'shrine_flame';
+      crystalFlameMesh.position.set(cx, flameY, cz);
       crystalFlameMesh.visible = false;
       assignRenderLayers(crystalFlameMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
       group.add(crystalFlameMesh);
@@ -1888,7 +1838,7 @@ export function buildQuarryScene(
       let shrineIgnited = false;
       const shrineLight: PointLightSource = {
         id: 'quarry_glimmer_shrine_glow',
-        position: new THREE.Vector3(20.0, plinthY + 1.05, 5.0),
+        position: new THREE.Vector3(cx, ELEVATION_HEIGHT + 1.05, cz),
         color: PALETTE.warmLantern,
         radius: 9.0,
         intensity: 0.32,
@@ -1901,13 +1851,6 @@ export function buildQuarryScene(
         crystalFlameMesh.visible = shrineIgnited;
         shrineCoreMat.uniforms['uEmissiveIntensity']!.value = shrineIgnited ? 1.65 : 0.35;
         shrineLight.intensity = shrineIgnited ? 1.55 : 0.32;
-      });
-
-      shrineB.addHexPrism(22.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
-        capTop: true,
-      });
-      shrineB.addHexPrism(25.5, ELEVATION_HEIGHT * 2 - 0.1, ELEVATION_HEIGHT * 2 + 0.35, 6.9, 0.55, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone, 0xffffff, {
-        capTop: true,
       });
 
       // 2. Glimmer Cavern Entrance Archway (timber beams, dark tunnel recess, warm hanging lantern)
@@ -1954,65 +1897,26 @@ export function buildQuarryScene(
       materials.push(shrineMat);
       archMaterials.push(shrineMat);
       const shrineMesh = new THREE.Mesh(shrineGeom, shrineMat);
+      shrineMesh.name = 'quarry_masonry';
       shrineMesh.castShadow = true;
       shrineMesh.receiveShadow = true;
       assignRenderLayers(shrineMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
       group.add(shrineMesh);
 
-      // 3. Cascading Pixel Waterfall Ribbons + Plunge Foam Mist (1 InstancedMesh on LAYER_FX)
-      const wfBoxGeom = new THREE.BoxGeometry(0.32, 0.42, 0.18);
-      geometries.push(wfBoxGeom);
-      const wfMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-      });
-      materials.push(wfMat);
-      const wfCount = 26;
-      const wfInst = new THREE.InstancedMesh(wfBoxGeom, wfMat, wfCount);
-      wfInst.frustumCulled = false;
-      assignRenderLayers(wfInst, [LAYER_FX]);
-      group.add(wfInst);
-
-      const wfDummy = new THREE.Object3D();
-      const wfColor = new THREE.Color();
+      const spout = zone.props.find(p => p.kind === 'waterfall') ?? { x: 23, y: 6 };
+      const cascades = createCascades(spout, sharedUniforms);
+      geometries.push(cascades.mesh.geometry);
+      materials.push(cascades.material);
+      group.add(cascades.mesh);
       registerTick((_dt, elapsed) => {
         const baseIntensity = shrineIgnited ? 1.48 : 0.3;
         const pulseAmp = shrineIgnited ? 0.22 : 0.05;
         shrineLight.intensity = baseIntensity + Math.sin(elapsed * 2.4) * pulseAmp;
         if (shrineIgnited) {
           crystalFlameMesh.rotation.y = elapsed * 0.9;
-          crystalFlameMesh.position.y = plinthY + 2.25 + Math.sin(elapsed * 2.6) * 0.09;
+          crystalFlameMesh.position.y = flameY + Math.sin(elapsed * 2.6) * 0.09;
         }
-        const dropHeight = ELEVATION_HEIGHT * 2 + 0.05;
-        for (let i = 0; i < wfCount; i += 1) {
-          if (i < 16) {
-            // Vertical falling cascade strips across x = 23..25, z = 7.06
-            const col = i % 4;
-            const t = ((elapsed * 1.85 + Math.floor(i / 4) * 0.25 + col * 0.11) % 1);
-            const wx = 23.22 + col * 0.52;
-            const wy = dropHeight * (1 - t) - 0.12;
-            wfDummy.position.set(wx, wy, 7.06 + t * 0.22);
-            wfDummy.scale.set(1.25, 1.35, 0.9);
-            wfColor.set(i % 2 === 0 ? PALETTE.waterFoam : PALETTE.waterShallow);
-          } else {
-            // Boiling plunge foam puffs at base (x = 23..25, z = 7.2..8.3, y = -0.05)
-            const k = i - 16;
-            const t = ((elapsed * 1.4 + k * 0.1) % 1);
-            const angle = (k / 10) * Math.PI * 2 + elapsed * 0.7;
-            const rad = 0.35 + t * 1.1;
-            wfDummy.position.set(24.0 + Math.cos(angle) * rad, -0.04 + Math.sin(t * Math.PI) * 0.18, 7.75 + Math.sin(angle) * rad * 0.55);
-            wfDummy.scale.setScalar((0.75 + (1 - t) * 0.95));
-            wfColor.set(PALETTE.waterFoam);
-          }
-          wfDummy.rotation.set(0, 0, 0);
-          wfDummy.updateMatrix();
-          wfInst.setMatrixAt(i, wfDummy.matrix);
-          wfInst.setColorAt(i, wfColor);
-        }
-        wfInst.instanceMatrix.needsUpdate = true;
-        if (wfInst.instanceColor) wfInst.instanceColor.needsUpdate = true;
+        cascades.update(elapsed);
       });
     },
   );
