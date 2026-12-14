@@ -7,6 +7,8 @@ import { getCavernStratum } from '../sim/cavern';
 import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { ObstacleKind, TileGround, ZoneState } from '../sim/state';
+import { addForge, addFountainGarden, addProduceStall } from './BrooksideDetails';
+import { addFlowerSpray, addVergeGrass } from './ValleyPlantings';
 import type { PointLightSource, SharedLightingUniforms } from './LightingController';
 import {
   BASIN_DEEP_Y,
@@ -625,6 +627,7 @@ function buildOutdoorZoneFromShell(
         (p) => !p.walkable && tx >= p.x && tx < p.x + p.width && ty >= p.y && ty < p.y + p.height,
       );
       if (blocked) continue;
+      if (zone.id === 'square') addVergeGrass(zone, terrainField, grassPositions, tx, ty);
       const roll = scatterRng.next();
       if (roll < 0.45) {
         const gx = tx + 0.2 + scatterRng.next() * 0.6;
@@ -1319,7 +1322,8 @@ function addPitchedBuilding(
   const windowXs = winCount >= 2 ? [cx - hw * 0.58, cx + hw * 0.58] : [cx - hw * 0.55];
   for (const wx of windowXs) {
     winB.addTiledBox(wx, baseH + 0.96, cz + hd + 0.03, 0.72, 0.68, 0.1, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.windowPane);
-    fbB.addTiledBox(wx, baseH + 0.48, cz + hd + 0.12, 0.82, 0.26, 0.22, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+    bodyB.addTiledBox(wx, baseH + 0.375, cz + hd + 0.125, 0.875, 0.1875, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+    addFlowerSpray(fbB, wx, baseH + 0.4375, cz + hd + 0.1875, 1.25);
     if (cfg.shutterColor) {
       bodyB.addTiledBox(wx - 0.44, baseH + 0.96, cz + hd + 0.04, 0.16, 0.72, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, cfg.shutterColor);
       bodyB.addTiledBox(wx + 0.44, baseH + 0.96, cz + hd + 0.04, 0.16, 0.72, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, cfg.shutterColor);
@@ -1392,47 +1396,24 @@ export function buildSquareScene(
       const storeW = storeProp?.width ?? 6;
       const storeH = storeProp?.height ?? 4;
       const storeCx = storeX0 + storeW * 0.5;
-      const storeCz = storeZ0 + storeH * 0.5;
-      const storeAwningZ = storeZ0 + storeH + 0.22;
+      const storeFront = storeZ0 + storeH;
+      const storeCz = storeFront - 2.375;
 
       addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
         cx: storeCx,
         cz: storeCz,
         width: 5.5,
-        depth: 3.5,
+        depth: 2.75,
         wallHeight: 1.88,
         ridgeHeight: 1.55,
-        wallColor: '#eef3e0',
-        roofTint: '#d87058',
+        wallColor: PALETTE.creamPlaster,
         shutterColor: PALETTE.springGrassMid,
         windowsSouth: 2,
       });
-      // Shop porch deck, striped market awning with cedar posts, & hanging seed sign
-      propsB.addTiledBox(storeCx, 0.08, storeAwningZ - 0.1, 5.4, 0.16, 1.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      for (const postX of [storeCx - 2.45, storeCx + 2.45]) {
-        propsB.addTiledBox(postX, 1.0, storeAwningZ + 0.36, 0.14, 1.84, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      }
-      for (let i = 0; i < 6; i += 1) {
-        const ax = storeCx - 2.25 + i * 0.9;
-        const stripeCol = i % 2 === 0 ? PALETTE.springGrassMid : PALETTE.creamPlaster;
-        roofB.addTiledBox(ax, 1.98, storeAwningZ, 0.9, 0.16, 1.05, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, stripeCol);
-      }
-      snowBuilder.addTiledBox(storeCx, 2.1, storeAwningZ, 5.4, 0.1, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      // Shop hanging wooden sign with sprout emblem
-      propsB.addTiledBox(storeCx, 2.48, storeCz + 1.88, 1.45, 0.42, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      propsB.addTiledBox(storeCx, 2.48, storeCz + 1.94, 0.26, 0.26, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassLight);
-      for (const [ox, col] of [
-        [-2.0, PALETTE.sunflowerGold],
-        [-1.35, PALETTE.blossomPink],
-        [1.35, PALETTE.springGrassLight],
-        [2.0, PALETTE.autumnOchre],
-      ] as const) {
-        propsB.addTiledBox(storeCx + ox, 0.3, storeAwningZ + 0.04, 0.56, 0.44, 0.56, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-        propsB.addTiledBox(storeCx + ox, 0.54, storeAwningZ + 0.04, 0.44, 0.14, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, col);
-      }
+      addProduceStall(bodyB, roofB, fbB, snowBuilder, storeCx, storeFront);
       pointLights.push({
         id: 'mina_store_glow',
-        position: new THREE.Vector3(storeCx, 1.65, storeAwningZ + 0.05),
+        position: new THREE.Vector3(storeCx, 1.65, storeFront - 0.125),
         color: PALETTE.warmLantern,
         radius: 7.0,
         intensity: 1.05,
@@ -1445,22 +1426,20 @@ export function buildSquareScene(
       const smZ0 = smithyProp?.y ?? 3;
       const smW = smithyProp?.width ?? 6;
       const smH = smithyProp?.height ?? 4;
-      const smHallCx = smX0 + smW * 0.415;
-      const smCz = smZ0 + smH * 0.5;
-      const smForgeX = smX0 + smW - 0.85;
-      const smForgeZ = smZ0 + smH - 1.0;
+      const smHallCx = smX0 + (smW - 1.625) * 0.5;
+      const smCz = smZ0 + smH * 0.5 - 0.1875;
+      const smForgeX = smX0 + smW - 0.875;
+      const smForgeZ = smZ0 + smH - 0.625;
 
       addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
         cx: smHallCx,
         cz: smCz,
-        width: 4.65,
-        depth: 3.5,
+        width: 4.125,
+        depth: 3.125,
         wallHeight: 1.9,
         ridgeHeight: 1.82,
         wallSlot: ARCH_SLOTS.dressedStone,
         roofSlot: ARCH_SLOTS.slateTrim,
-        wallColor: '#7b8290',
-        roofTint: '#4d5768',
         windowsSouth: 1,
       });
       // Tall Stone Forge Chimney + Covered Lean-To Roof
@@ -1469,37 +1448,7 @@ export function buildSquareScene(
       propsB.addTiledBox(smForgeX, 2.15, smZ0 + 1.4, 1.15, 4.3, 1.15, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
       propsB.addTiledBox(smForgeX, 4.5, smZ0 + 1.4, 1.28, 0.4, 1.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
       snowBuilder.addTiledBox(smForgeX, 4.76, smZ0 + 1.4, 1.32, 0.1, 1.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.snowHighlight);
-      roofB.addSlopedRoofSlab(
-        smForgeX - 0.85,
-        smForgeX + 0.85,
-        2.12,
-        2.4,
-        smForgeZ + 1.1,
-        smForgeZ - 0.68,
-        0.24,
-        ARCH_ATLAS_SPEC,
-        ARCH_SLOTS.slateTrim,
-        {
-          roofColor: '#4d5768',
-          soffitSlot: ARCH_SLOTS.cedarPlanks,
-          soffitColor: '#cfa888',
-          trimSlot: ARCH_SLOTS.cedarPlanks,
-          trimColor: '#9c7254',
-          eaveTrim: true,
-        },
-      );
-      roofB.addTiledBox(smForgeX, 1.9, smForgeZ + 0.9, 1.62, 0.12, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#9a7052');
-      propsB.addTiledBox(smForgeX + 0.65, 1.0, smForgeZ + 0.9, 0.14, 1.95, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      // Forge Hearth Base, Anvil & Water Quench Trough
-      propsB.addTiledBox(smForgeX, 0.5, smForgeZ, 1.25, 1.0, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-      propsB.addTiledBox(smForgeX, 1.4, smForgeZ, 1.35, 0.35, 1.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-      propsB.addTiledBox(smX0 + 3.85, 0.24, smZ0 + smH + 0.1, 0.64, 0.34, 0.4, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-      propsB.addTiledBox(smX0 + 3.85, 0.52, smZ0 + smH + 0.1, 0.86, 0.22, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#6e7382');
-      propsB.addTiledBox(smX0 + 3.85, 0.64, smZ0 + smH + 0.1, 0.54, 0.08, 0.3, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#8c94a6');
-      propsB.addTiledBox(smX0 + 5.15, 0.28, smZ0 + smH + 0.12, 0.54, 0.56, 0.54, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-      propsB.addTiledBox(smX0 + 5.15, 0.57, smZ0 + smH + 0.12, 0.42, 0.04, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.waterMid);
-      // Glowing red-orange forge coal hearth (LAYER_EMISSIVE)
-      winB.addTiledBox(smForgeX, 0.85, smForgeZ + 0.3, 0.78, 0.38, 0.42, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
+      addForge(bodyB, roofB, winB, snowBuilder, smForgeX, smForgeZ);
       const forgePointLight: PointLightSource = {
         id: 'bram_forge_hearth',
         position: new THREE.Vector3(smForgeX, 1.15, smForgeZ + 0.68),
@@ -1515,13 +1464,13 @@ export function buildSquareScene(
       for (const cot of cottageProps) {
         const cx = cot.x + cot.width * 0.5;
         const cz = cot.y + cot.height * 0.5;
-        const frontZ = cz + 1.7 + 0.34;
+        const frontZ = cot.y + cot.height - 0.25;
         if (cot.id.includes('mina')) {
           addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
             cx,
             cz,
             width: 3.6,
-            depth: 3.4,
+            depth: 3,
             wallHeight: 1.65,
             ridgeHeight: 1.35,
             wallColor: '#fff6e4',
@@ -1529,13 +1478,13 @@ export function buildSquareScene(
             shutterColor: PALETTE.warmCedar,
           });
           propsB.addTiledBox(cx - 1.35, 0.22, frontZ, 0.78, 0.36, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-          fbB.addTiledBox(cx - 1.35, 0.48, frontZ, 0.68, 0.22, 0.36, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+          addFlowerSpray(fbB, cx - 1.35, 0.375, frontZ);
         } else if (cot.id.includes('bram')) {
           addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
             cx,
             cz,
             width: 3.6,
-            depth: 3.4,
+            depth: 3,
             wallHeight: 1.7,
             ridgeHeight: 1.45,
             wallColor: '#dcd0bc',
@@ -1553,7 +1502,7 @@ export function buildSquareScene(
             cx,
             cz,
             width: 3.6,
-            depth: 3.4,
+            depth: 3,
             wallHeight: 1.65,
             ridgeHeight: 1.42,
             wallColor: '#f4ecda',
@@ -1561,17 +1510,17 @@ export function buildSquareScene(
             shutterColor: '#4d7c68',
           });
           // Painter's palette sign + propped canvas by doorway
-          propsB.addTiledBox(cx - 1.1, 1.05, cz + 1.74, 0.52, 0.42, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-          propsB.addTiledBox(cx - 1.22, 1.1, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
-          propsB.addTiledBox(cx - 1.08, 1.02, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.blossomPink);
-          propsB.addTiledBox(cx - 0.95, 1.12, cz + 1.79, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
+          propsB.addTiledBox(cx - 1.1, 1.05, cz + 1.54, 0.52, 0.42, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+          propsB.addTiledBox(cx - 1.22, 1.1, cz + 1.59, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold);
+          propsB.addTiledBox(cx - 1.08, 1.02, cz + 1.59, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.blossomPink);
+          propsB.addTiledBox(cx - 0.95, 1.12, cz + 1.59, 0.1, 0.1, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterMid);
           propsB.addTiledBox(cx + 1.25, 0.48, frontZ, 0.56, 0.68, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
         } else {
           addPitchedBuilding(bodyB, roofB, winB, snowBuilder, fbB, {
             cx,
             cz,
             width: 3.6,
-            depth: 3.4,
+            depth: 3,
             wallHeight: 1.68,
             ridgeHeight: 1.38,
             wallColor: '#eadcc2',
@@ -1581,7 +1530,7 @@ export function buildSquareScene(
           // Brass roof weathervane spire + glowing porch lantern
           propsB.addTiledBox(cx, 3.55, cz, 0.12, 0.42, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
           propsB.addTiledBox(cx, 3.74, cz, 0.46, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
-          winB.addTiledBox(cx + 0.72, 1.48, cz + 1.78, 0.2, 0.24, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
+          winB.addTiledBox(cx + 0.72, 1.48, cz + 1.58, 0.2, 0.24, 0.2, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
         }
       }
 
@@ -1621,6 +1570,8 @@ export function buildSquareScene(
       propsB.addHexPrism(fCx, 1.12, 1.56, fCz, 0.22, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
         capTop: true,
       });
+
+      addFountainGarden(propsB, fbB, fCx, fCz);
 
       // Fountain Water Basin Surface (LAYER_WATER) + Animated Rising Jet & Plume (LAYER_FX)
       const fWaterB = new GeometryBuilder();
@@ -1689,7 +1640,8 @@ export function buildSquareScene(
         const px = prop.x + 0.5;
         const pz = prop.y + 0.5;
         propsB.addTiledBox(px, 0.22, pz, 0.78, 0.44, 0.78, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-        fbB.addTiledBox(px, 0.52, pz, 0.66, 0.24, 0.66, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.flowerBox);
+        addFlowerSpray(fbB, px, 0.4375, pz + 0.125, 1.25);
+        addFlowerSpray(fbB, px, 0.5625, pz - 0.125);
       }
 
       // 7. Elder Oren's Valley Curio Display Cabinet
@@ -1734,6 +1686,7 @@ export function buildSquareScene(
       });
       const propsMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
         outlineObjectId: 14,
+        occlusionCutout: true,
       });
       const winMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
         outlineObjectId: 12,
@@ -1743,6 +1696,7 @@ export function buildSquareScene(
         occlusionCutout: true,
       });
       const fbMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
+        occlusionCutout: true,
         windAmp: 0.025,
         windFreq: 2.2,
         useWindAttribute: true,

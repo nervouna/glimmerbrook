@@ -2,7 +2,8 @@ import { NPCS } from '../content/npcs';
 import { useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
 import { DAYS_PER_SEASON, SEASON_ORDER } from '../sim/time';
-import { ItemIcon } from './ItemIcon';
+import { BirdStamp, SeedPacket } from './WoodlandArt';
+import './ArrivalLetterModal.css';
 
 export function ConnectedArrivalLetterModal() {
   const open = useGameStore((s) => s.arrivalLetterOpen);
@@ -29,6 +30,7 @@ export function ConnectedArrivalLetterModal() {
   return (
     <div
       className="glimmer-letter-backdrop"
+      lang={locale}
       role="dialog"
       aria-modal="true"
       aria-labelledby="glimmer-letter-title"
@@ -39,7 +41,7 @@ export function ConnectedArrivalLetterModal() {
         }
       }}
     >
-      <article className="glimmer-wood-frame glimmer-letter-card">
+      <article className="glimmer-letter-card">
         <header className="glimmer-letter-header">
           <div className="glimmer-letter-portrait-frame">
             <img
@@ -57,30 +59,24 @@ export function ConnectedArrivalLetterModal() {
               {t(locale, 'letter.title')}
             </h2>
           </div>
-          <span className="glimmer-letter-wax-seal" aria-hidden="true">
-            ✦
-          </span>
+          <BirdStamp />
         </header>
 
         <div className="glimmer-letter-parchment">
           <p className="glimmer-letter-salutation">{t(locale, 'letter.salutation')}</p>
           <p className="glimmer-letter-paragraph">{t(locale, 'letter.body1')}</p>
           <p className="glimmer-letter-paragraph">{t(locale, 'letter.body2')}</p>
+        </div>
 
+        <div className="glimmer-letter-signoff">
           <div className="glimmer-letter-gift-strip">
-            <span className="glimmer-letter-gift-label">{t(locale, 'letter.starterPackLabel')}</span>
-            <div className="glimmer-letter-gift-chips">
-              <span className="glimmer-letter-gift-chip">
-                <ItemIcon itemId="seed_turnip" size={18} />
-                <span>{t(locale, 'letter.starterSeedsItem')}</span>
-              </span>
-              <span className="glimmer-letter-gift-chip">
-                <ItemIcon itemId="tool_hoe" size={18} />
-                <span>{t(locale, 'letter.starterToolsItem')}</span>
-              </span>
+            <SeedPacket />
+            <div>
+              <strong>{t(locale, 'letter.starterPackLabel')}</strong>
+              <span>{t(locale, 'letter.starterSeedsItem')}</span>
+              <span>{t(locale, 'letter.starterToolsItem')}</span>
             </div>
           </div>
-
           <div className="glimmer-letter-signature-row">
             <strong>{t(locale, 'letter.signature')}</strong>
             <span>{t(locale, 'letter.signatureRole')}</span>
@@ -113,7 +109,7 @@ export function ConnectedArrivalLetterModal() {
             )}
             <button
               type="button"
-              className="glimmer-primary-btn glimmer-letter-cta"
+              className="glimmer-primary-btn"
               data-testid="arrival-letter-confirm"
               onClick={(e) => {
                 e.currentTarget.blur();

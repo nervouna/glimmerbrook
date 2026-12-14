@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gardenKey, type GardenCommand } from './GardenStudio';
 import type { CameraRig } from '../render/CameraRig';
 import { getTile, isInBounds } from '../sim/grid';
 import type { ZoneState } from '../sim/state';
@@ -50,6 +51,9 @@ export interface HoveredTileResult {
 }
 
 export interface InputCallbacks {
+  isGardenOpen?: () => boolean;
+  onGardenCommand?: (command: GardenCommand) => void;
+  onGardenPointer?: (action: 'aim' | 'place' | 'pin') => void;
   isPaused?: () => boolean;
   isTitleScreenOpen?: () => boolean;
   isArrivalLetterOpen?: () => boolean;
@@ -141,6 +145,7 @@ export class InputController {
   }
 
   setVirtualMoveVector(x: number, y: number, isStrolling?: boolean): void {
+    if (this.callbacks.isGardenOpen?.()) return;
     this.virtualMoveX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
     this.virtualMoveY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
     this.virtualStrolling = isStrolling;
@@ -349,7 +354,19 @@ export class InputController {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (this.isTypingTarget(event.target)) {
+    if (this.isTypingTarget(event.target)) return;
+    this.handleKey(event);
+  };
+
+  handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'>): void {
+    if (this.callbacks.isGardenOpen?.() || event.code === 'KeyB') {
+      event.preventDefault();
+      if (event.repeat && !this.heldKeys.has(event.code)) return;
+      const command = gardenKey(event.code, event.repeat);
+      if (command) {
+        this.heldKeys.add(event.code);
+        this.callbacks.onGardenCommand?.(command);
+      }
       return;
     }
 
@@ -491,8 +508,8 @@ export class InputController {
       }
     }
 
-    this.heldKeys.add(event.code);
-  };
+    if (!event.repeat) this.heldKeys.add(event.code);
+  }
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.heldKeys.delete(event.code);
@@ -509,6 +526,7 @@ export class InputController {
   private readonly onPointerMove = (event: PointerEvent): void => {
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
+    if (this.callbacks.isGardenOpen?.()) this.callbacks.onGardenPointer?.('aim');
   };
 
   private readonly onPointerLeave = (): void => {
@@ -519,6 +537,13 @@ export class InputController {
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
+    if (this.callbacks.isGardenOpen?.()) {
+      event.preventDefault();
+      if (event.pointerType === 'touch') this.callbacks.onGardenPointer?.('aim');
+      else if (event.button === 0) this.callbacks.onGardenPointer?.('place');
+      else if (event.button === 2) this.callbacks.onGardenPointer?.('pin');
+      return;
+    }
     if (this.callbacks.isPaused?.()) {
       return;
     }
