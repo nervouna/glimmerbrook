@@ -97,6 +97,100 @@ describe('Garden editor input boundaries', () => {
     vi.unstubAllGlobals();
   });
 
+  it('walks the first keyboard sequence from the letter to a watered seed', () => {
+    game.setWeather('sunny');
+    game.openArrivalLetter();
+    key('Enter');
+    key('Space');
+    expect(game.world.objectiveStep).toBe(1);
+    key('Digit8');
+    key('Space');
+    expect(gameStore.getState().fieldHint).toMatchObject({ cropId: 'turnip', watered: false });
+    key('Digit2');
+    key('Space');
+    expect(game.world.objectiveStep).toBe(3);
+    expect(gameStore.getState().fieldHint?.watered).toBe(true);
+    gameStore.getState().actions?.dismissObjective();
+    expect(game.world.objectiveDismissed).toBe(true);
+  });
+
+  it('cycles snapped play views and restores the target across temporary cameras', () => {
+    const rig = game.sceneManager.cameraRig;
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyV');
+    key('KeyV', true);
+    expect(rig.targetWorldHeight).toBe(10);
+    key('KeyP');
+    gameStore.getState().actions?.setPhotoZoom(19);
+    key('KeyV');
+    expect(rig.targetWorldHeight).toBe(19);
+    key('Escape');
+    expect(rig.targetWorldHeight).toBe(10);
+    key('KeyB');
+    key('KeyV');
+    expect(gameStore.getState().garden?.overview).toBe(true);
+    rig.setZoom(26, true);
+    key('Escape');
+    expect(rig.worldHeight).toBe(10);
+    expect(rig.isSnappingActive).toBe(true);
+    expect(rig.getTexelWorldSize()).toBe(10 / rig.logicalHeight);
+    gameStore.getState().actions?.setAccessibilitySettings({ reducedMotion: true });
+    gameStore.getState().actions?.cycleView();
+    expect(rig.worldHeight).toBe(21);
+    game.setPlayerPosition(19.5, 8.5);
+    key('KeyF');
+    expect(gameStore.getState().restBenchOpen).toBe(true);
+    key('KeyV');
+    gameStore.getState().actions?.standUpFromBench();
+    expect(rig.worldHeight).toBe(21);
+    key('KeyV');
+    expect(rig.worldHeight).toBe(15);
+  });
+
+  it('keeps the chosen view during a guest call and resets it for QA presets', () => {
+    const rig = game.sceneManager.cameraRig;
+    key('KeyV');
+    game.applyPreset('wildsong_garden');
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyV');
+    key('KeyF');
+    expect(gameStore.getState().guest?.visit.id).toBe('wren');
+    key('KeyV');
+    key('Escape');
+    expect(rig.targetWorldHeight).toBe(10);
+  });
+
+  it('keeps native range keys while forwarding only photo commands from a focused slider', () => {
+    class Slider {
+      tagName = 'INPUT';
+      type = 'range';
+    }
+    vi.stubGlobal('HTMLElement', Slider);
+    const target = new Slider() as unknown as HTMLElement;
+    const press = (code: string) => {
+      const preventDefault = vi.fn();
+      game.inputController.handleKey({ code, target, repeat: false, shiftKey: false, preventDefault });
+      return preventDefault;
+    };
+    const rig = game.sceneManager.cameraRig;
+    press('KeyP');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+    press('KeyV');
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyP');
+    expect(press('ArrowLeft')).not.toHaveBeenCalled();
+    press('KeyQ');
+    expect(rig.isRotating).toBe(true);
+    press('Escape');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+    rig.setAzimuthIndex(0, true);
+    key('KeyP');
+    press('KeyE');
+    expect(rig.isRotating).toBe(true);
+    press('KeyP');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+  });
+
   function box() {
     return gameStore.getState().garden!.score!;
   }

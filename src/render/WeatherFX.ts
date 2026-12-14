@@ -4,6 +4,7 @@ import { ELEVATION_HEIGHT } from '../game/collision';
 import { getTile, isWalkable } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { Season, Weather, ZoneId, ZoneState } from '../sim/state';
+import { GroundWeather } from './GroundWeather';
 import type { SharedLightingUniforms } from './LightingController';
 import { GeometryBuilder } from './MeshFactory';
 import { ARCH_ATLAS_SPEC, ARCH_SLOTS } from './PixelTextures';
@@ -13,8 +14,6 @@ import { LAYER_EMISSIVE, LAYER_FX, LAYER_OPAQUE, assignRenderLayers } from './la
 
 const SMOKE_COUNT = 18;
 const SEASON_PARTICLE_COUNT = 84;
-const RAIN_COUNT = 120;
-const RIPPLE_COUNT = 24;
 const FIREFLY_COUNT = 26;
 const BUTTERFLY_COUNT = 10;
 const DRAGONFLY_COUNT = 8;
@@ -40,14 +39,6 @@ interface DriftParticle {
   vz: number;
   phase: number;
   scale: number;
-}
-
-interface RippleParticle {
-  x: number;
-  y: number;
-  z: number;
-  age: number;
-  life: number;
 }
 
 interface FireflyParticle {
@@ -102,6 +93,7 @@ interface SongbirdAgent {
 
 export interface WeatherFXUpdateParams {
   zone: ZoneState;
+  reducedMotion?: boolean;
   season: Season;
   weather: Weather;
   nightFactor: number;
@@ -124,8 +116,7 @@ export class WeatherFX {
   private readonly smokeMesh: THREE.InstancedMesh;
   private readonly driftMesh: THREE.InstancedMesh;
   private readonly driftMat: THREE.MeshBasicMaterial;
-  private readonly rainMesh: THREE.InstancedMesh;
-  private readonly rippleMesh: THREE.InstancedMesh;
+  private readonly groundWeather = new GroundWeather();
   private readonly fireflyMesh: THREE.InstancedMesh;
 
   private readonly butterflyMesh: THREE.InstancedMesh;
@@ -135,8 +126,6 @@ export class WeatherFX {
 
   private readonly smokeParticles: SmokeParticle[] = [];
   private readonly driftParticles: DriftParticle[] = [];
-  private readonly rippleParticles: RippleParticle[] = [];
-  private readonly rainParticles: DriftParticle[] = [];
   private readonly fireflyParticles: FireflyParticle[] = [];
 
   private readonly butterflies: InsectAgent[] = [];
@@ -209,57 +198,10 @@ export class WeatherFX {
     }
     this.group.add(this.driftMesh);
 
-    // 3. Rain streaks
-    const rainGeom = new THREE.BoxGeometry(0.03, 0.45, 0.03);
-    this.geometries.push(rainGeom);
-    const rainMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(PALETTE.waterFoam),
-      transparent: true,
-      opacity: 0.58,
-      depthWrite: false,
-    });
-    this.materials.push(rainMat);
-    this.rainMesh = new THREE.InstancedMesh(rainGeom, rainMat, RAIN_COUNT);
-    this.rainMesh.frustumCulled = false;
-    assignRenderLayers(this.rainMesh, [LAYER_FX]);
-    for (let i = 0; i < RAIN_COUNT; i += 1) {
-      this.rainParticles.push({
-        x: rng.next() * 36,
-        y: rng.next() * 9.0,
-        z: rng.next() * 32,
-        vx: -1.4,
-        vy: -13.5,
-        vz: 0.7,
-        phase: rng.next(),
-        scale: 0.85 + rng.next() * 0.4,
-      });
-    }
-    this.group.add(this.rainMesh);
-
-    // 4. Rain puddle & water ripples
-    const rippleGeom = new THREE.RingGeometry(0.08, 0.14, 8);
-    rippleGeom.rotateX(-Math.PI * 0.5);
-    this.geometries.push(rippleGeom);
-    const rippleMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(PALETTE.waterFoam),
-      transparent: true,
-      opacity: 0.7,
-      depthWrite: false,
-    });
-    this.materials.push(rippleMat);
-    this.rippleMesh = new THREE.InstancedMesh(rippleGeom, rippleMat, RIPPLE_COUNT);
-    this.rippleMesh.frustumCulled = false;
-    assignRenderLayers(this.rippleMesh, [LAYER_FX]);
-    for (let i = 0; i < RIPPLE_COUNT; i += 1) {
-      this.rippleParticles.push({
-        x: 4 + rng.next() * 24,
-        y: 0.03,
-        z: 4 + rng.next() * 22,
-        age: rng.next() * 0.75,
-        life: 0.75,
-      });
-    }
-    this.group.add(this.rippleMesh);
+    const { rain, marks } = this.groundWeather;
+    this.geometries.push(rain.geometry, marks.geometry);
+    this.materials.push(rain.material, marks.material);
+    this.group.add(rain, marks);
 
     // 5. Nighttime fireflies ([LAYER_FX, LAYER_EMISSIVE])
     const fireflyGeom = new THREE.BoxGeometry(0.09, 0.09, 0.09);
@@ -360,8 +302,8 @@ export class WeatherFX {
     const meshes = [
       this.smokeMesh,
       this.driftMesh,
-      this.rainMesh,
-      this.rippleMesh,
+      this.groundWeather.rain,
+      this.groundWeather.marks,
       this.fireflyMesh,
       this.butterflyMesh,
       this.dragonflyMesh,
@@ -395,6 +337,7 @@ export class WeatherFX {
       this.configureForZone(zone);
     }
 
+    this.groundWeather.update(params);
     const isIndoor = zone.id === 'farmhouse' || zone.id === 'cavern';
     if (isIndoor) {
       this.hideAllMeshes();
@@ -487,49 +430,6 @@ export class WeatherFX {
       if (this.driftMesh.instanceColor) this.driftMesh.instanceColor.needsUpdate = true;
     } else {
       this.driftMesh.count = 0;
-    }
-
-    // 3 & 4. Rain streaks + puddle/water ripples
-    this.rainMesh.visible = isRain;
-    this.rippleMesh.visible = isRain;
-    if (isRain) {
-      for (let i = 0; i < RAIN_COUNT; i += 1) {
-        const p = this.rainParticles[i]!;
-        p.x = (p.x + p.vx * safeDt + zone.width) % zone.width;
-        p.y += p.vy * safeDt;
-        p.z = (p.z + p.vz * safeDt + zone.height) % zone.height;
-        if (p.y < 0) p.y = 8.5;
-        this.tmpPos.set(p.x, p.y, p.z);
-        this.tmpQuat.setFromEuler(this.tmpEuler.set(0.06, 0, -0.1));
-        this.tmpScale.setScalar(p.scale);
-        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.rainMesh.setMatrixAt(i, this.tmpMatrix);
-      }
-      this.rainMesh.count = RAIN_COUNT;
-      this.rainMesh.instanceMatrix.needsUpdate = true;
-
-      for (let i = 0; i < RIPPLE_COUNT; i += 1) {
-        const rp = this.rippleParticles[i]!;
-        rp.age += safeDt;
-        if (rp.age >= rp.life) {
-          rp.age %= rp.life;
-          rp.x = 2 + ((i * 7.3 + elapsedSeconds * 5.1) % Math.max(4, zone.width - 4));
-          rp.z = 2 + ((i * 11.7 + elapsedSeconds * 3.7) % Math.max(4, zone.height - 4));
-        }
-        const t = rp.age / rp.life;
-        const tile = getTile(zone, Math.floor(rp.x), Math.floor(rp.z));
-        const ry = tile?.ground === 'water' ? -0.07 : (tile?.elevation ?? 0) * ELEVATION_HEIGHT + 0.03;
-        this.tmpPos.set(rp.x, ry, rp.z);
-        this.tmpQuat.identity();
-        this.tmpScale.setScalar(0.35 + t * 1.5);
-        this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.rippleMesh.setMatrixAt(i, this.tmpMatrix);
-      }
-      this.rippleMesh.count = RIPPLE_COUNT;
-      this.rippleMesh.instanceMatrix.needsUpdate = true;
-    } else {
-      this.rainMesh.count = 0;
-      this.rippleMesh.count = 0;
     }
 
     // 5. Dusk/Night Fireflies (also active at Summer Firefly Fishing Derby)
@@ -760,8 +660,6 @@ export class WeatherFX {
   private hideAllMeshes(): void {
     this.smokeMesh.visible = false;
     this.driftMesh.visible = false;
-    this.rainMesh.visible = false;
-    this.rippleMesh.visible = false;
     this.fireflyMesh.visible = false;
     this.butterflyMesh.visible = false;
     this.dragonflyMesh.visible = false;
