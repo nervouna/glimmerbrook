@@ -1,71 +1,94 @@
-import { PALETTE as p, SEASONAL_PRESETS } from '../content/palette';
+import { PALETTE as p } from '../content/palette';
 import type { SeededRng } from '../sim/rng';
 import type { Season } from '../sim/state';
 import { GeometryBuilder, v3, type Vec3Tuple } from './GeometryBuilder';
+import {
+  ARCH_ATLAS_SPEC as arch, ARCH_SLOTS as wood, FOLIAGE_ATLAS_SPEC as foliage,
+  FOLIAGE_SLOTS, computeAtlasUVRect, TEXELS_PER_TILE,
+} from './PixelTextures';
 
 export const WINDOW = 4;
-const up = v3(0, 1, 0);
+export const CROWN = 5;
 
-function tier(
-  mesh: GeometryBuilder, base: Vec3Tuple, bottom: number, top: number,
-  radius: number, crown: number, sides: number, color: string,
-) {
-  const { x, y, z } = base;
-  const point = (angle: number, r: number, h: number) =>
-    v3(x + r * Math.sin(angle), y + h, z + r * Math.cos(angle));
-  for (let i = 0; i < sides; i++) {
-    const a = i * Math.PI * 2 / sides;
-    const b = (i + 1) * Math.PI * 2 / sides;
-    const normal = v3(Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2));
-    mesh.addQuad(point(a, radius, bottom), point(b, radius, bottom),
-      point(b, crown, top), point(a, crown, top), normal, 0, 0, 1, 1, color);
-    if (crown > 0.1) {
-      mesh.addOrientedTriangle(point(a, crown, top), point(b, crown, top), v3(x, y + top, z),
-        up, up, up, 0, 0, 1, 0, 0, 1, color, color, color);
-    }
+class CrownBuilder extends GeometryBuilder {
+  override addVertex(point: Vec3Tuple, normal: Vec3Tuple, u: number, v: number, color: string | number = 0xffffff) {
+    return super.addVertex(point, normal, u, v, color, 0, CROWN);
   }
 }
 
 export function addGroveTree(
   mesh: GeometryBuilder, base: Vec3Tuple, season: Season, rng: SeededRng, pine: boolean,
 ) {
-  const palette = SEASONAL_PRESETS[season];
-  const height = 1.7 + rng.next() * 2.6;
-  const width = height * (pine ? 0.26 : 0.36);
-  const leaf = rng.pick([palette.foliageDark, palette.grassMid, palette.accent, palette.foliageDark]);
-  const needles = rng.pick([p.springForestDeep, p.winterPine, p.springLeafDark]);
-  const green = pine ? needles : leaf;
-  const top = season === 'winter' ? p.snowHighlight : green;
-  tier(mesh, base, -0.45, height * 0.53, 0.16, 0.1, 4, p.warmBark);
+  const { x, y, z } = base;
+  const scale = 0.68 + rng.next() * 0.6;
+  const radius = scale * (0.86 + rng.next() * 0.18);
+  const lean = (rng.next() - 0.5) * 0.35;
+  const tint = rng.pick([0xffffff, 0xe5edf3, 0xf5ecd7]);
+  const tips = season === 'winter' ? p.snowHighlight : tint;
+  mesh.addHexPrism(x, y - 0.5, y + 1.8 * scale, z, 0.26 * scale, 0.14 * scale, arch, wood.treeBark);
+  const crown = new CrownBuilder();
   if (pine) {
-    tier(mesh, base, height * 0.2, height * 0.7, width, width * 0.22, 5, needles);
-    tier(mesh, base, height * 0.46, height, width * 0.8, 0.0625, 5, top);
+    const slot = FOLIAGE_SLOTS.pineNeedles;
+    const needles = (bottom: number, top: number, width: number, shift: number, color: string | number) => {
+      crown.addHexPrism(x + shift, y + bottom * scale, y + top * scale, z - shift * 0.5,
+        radius * width, radius * width * 0.35, foliage, slot, color, { capTop: true });
+    };
+    needles(0.85, 1.92, 1, 0, 0xc9d5cd);
+    needles(1.53, 2.55, 0.81, lean * 0.5, tint);
+    needles(2.18, 3.2, 0.54, lean, tips);
   } else {
-    tier(mesh, base, height * 0.28, height * 0.65, width * 0.56, width, 6, palette.foliageDeep);
-    tier(mesh, base, height * 0.65, height, width, width * 0.55, 6, top);
+    const slot = rng.chance(0.27) ? FOLIAGE_SLOTS.accentCanopy : FOLIAGE_SLOTS.leafCanopy;
+    const angle = rng.next() * Math.PI * 2;
+    crown.addVoxelPuff(x, y + 1.96 * scale, z, radius, 0.76 * scale, foliage, slot, tint);
+    crown.addVoxelPuff(x + Math.cos(angle) * radius * 0.66, y + 1.78 * scale,
+      z + Math.sin(angle) * radius * 0.66, radius * 0.54, 0.46 * scale, foliage, slot, tint);
+    crown.addHexPrism(x + lean, y + 2.36 * scale, y + 3.06 * scale, z - lean,
+      radius * 0.75, radius * 0.36, foliage, slot, tips, { capTop: true });
   }
+  mesh.append(crown);
 }
 
-export function addHillFarm(mesh: GeometryBuilder, base: Vec3Tuple, season: Season) {
-  const point = (x: number, y: number, z: number) => v3(base.x + x, base.y + y, base.z + z);
+export function addHillFarm(mesh: GeometryBuilder, base: Vec3Tuple, season: Season, variant: number) {
+  const { x, y, z } = base;
+  const half = [1.5, 1.125, 1.875, 1.375][variant]!;
+  const pitch = [1.12, 1.36, 0.88, 1.22][variant]!;
+  const wall = variant % 2 === 0 ? wood.plasterTimber : wood.cedarPlanks;
+  const eave = y + 1.75;
+  const peak = eave + pitch;
+  const span = half + 0.25;
+  mesh.addTiledBox(x, y - 0.375, z, half * 2 + 0.125, 1.25, 2.125, arch, wood.dressedStone);
+  mesh.addTiledBox(x, y + 1, z, half * 2, 1.5, 2, arch, wall);
+  const gable = computeAtlasUVRect(arch, wood.cedarPlanks, 0, 0, 32, pitch * TEXELS_PER_TILE);
   for (const sign of [-1, 1]) {
-    const front = v3(0, 0, sign);
+    const end = x + sign * half;
     const side = v3(sign, 0, 0);
-    mesh.addQuad(point(-1.5, -1.5, sign), point(1.5, -1.5, sign),
-      point(1.5, 1.5, sign), point(-1.5, 1.5, sign), front, 0, 0, 1, 1, p.creamPlaster);
-    mesh.addQuad(point(sign * 1.5, -1.5, -1), point(sign * 1.5, -1.5, 1),
-      point(sign * 1.5, 1.5, 1), point(sign * 1.5, 1.5, -1), side, 0, 0, 1, 1, p.warmCedar);
-    mesh.addOrientedTriangle(point(sign * 1.5, 1.5, -1), point(sign * 1.5, 1.5, 1),
-      point(sign * 1.5, 2.5, 0), side, side, side, 0, 0, 1, 0, 0, 1, p.warmBark, p.warmBark, p.warmBark);
-    const roof = season === 'winter' ? p.snowHighlight : p.roofTerracotta;
-    mesh.addQuad(point(-1.75, 1.25, sign * 1.25), point(1.75, 1.25, sign * 1.25),
-      point(1.75, 2.5, 0), point(-1.75, 2.5, 0), up, 0, 0, 1, 1, roof);
-    for (const x of [-1, 0.5]) {
-      const z = sign * 1.0625;
-      mesh.addQuad(point(x, 0.5, z), point(x + 0.5, 0.5, z),
-        point(x + 0.5, 1, z), point(x, 1, z), front,
-        0, 0, 1, 1, p.warmLantern, 0, 0, 0, 0, WINDOW);
+    mesh.addOrientedTriangle(v3(end, eave, z - 1), v3(end, eave, z + 1), v3(end, peak, z),
+      side, side, side, gable.u0, gable.v1, gable.u1, gable.v1, (gable.u0 + gable.u1) / 2, gable.v0);
+    mesh.addSlopedRoofSlab(x - span, x + span, eave - pitch * 0.25, peak,
+      z + sign * 1.25, z, 0.125, arch, wood.roofTerracotta, {
+        roofColor: variant === 2 ? 0xcad3db : 0xffffff,
+        trimSlot: wood.slateTrim, trimColor: 0xffffff, soffitColor: 0xffffff,
+      });
+    const front = v3(0, 0, sign);
+    const count = variant === 1 ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+      const cx = x + (i - (count - 1) / 2) * half;
+      mesh.addTiledBox(cx, y + 0.9375, z + sign * 1.03125, 0.875, 0.875, 0.125, arch, wood.slateTrim);
+      mesh.addTiledBox(cx, y + 0.5, z + sign * 1.125, 1, 0.125, 0.25, arch, wood.cedarPlanks);
+      for (const offset of [-0.3125, 0.0625]) {
+        const left = cx + offset;
+        const face = z + sign * 1.125;
+        mesh.addQuad(v3(left, y + 0.625, face), v3(left + 0.25, y + 0.625, face),
+          v3(left + 0.25, y + 1.25, face), v3(left, y + 1.25, face), front,
+          0, 0, 1, 1, p.warmLantern, 0, 0, 0, 0, WINDOW);
+      }
     }
   }
-  tier(mesh, point(0.875, 0, 0.375), 1.5, 2.875, 0.3125, 0.3125, 4, p.slate);
+  const ridge = season === 'winter' ? p.snowHighlight : p.roofTerracotta;
+  mesh.addTiledBox(x, peak, z, span * 2 + 0.125, 0.1875, 0.25, arch, wood.roofTerracotta, ridge);
+  if (variant !== 2) {
+    const chimney = x + (variant === 1 ? -0.5 : 0.75);
+    mesh.addTiledBox(chimney, peak - 0.375, z + 0.5, 0.4375, 1.625, 0.4375, arch, wood.dressedStone);
+    mesh.addTiledBox(chimney, peak + 0.4375, z + 0.5, 0.5625, 0.1875, 0.5625, arch, wood.slateTrim);
+  }
 }

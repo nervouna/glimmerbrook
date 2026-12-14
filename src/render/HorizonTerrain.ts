@@ -15,7 +15,7 @@ interface Outlet {
 }
 
 const skirt = VALLEY_SKIRT_MARGIN;
-const distances = [skirt - 3, skirt - 1, skirt, 17, 19, 22, 25, 29, 34, 40, 49, 62, 84, 112];
+const distances = [skirt - 3, skirt - 1, skirt, 16, 17.5, 19, 21, 23, 25, 27, 29, 32, 35, 39, 44, 50, 56, 62, 84, 112];
 const up = v3(0, 1, 0);
 
 function outlets(zone: Zone, edge: Edge): Outlet[] {
@@ -58,9 +58,9 @@ function ridge(zone: Zone, x: number, z: number, distance: number) {
   const wave = Math.sin(x * 0.37 + z * 0.19) + Math.cos(z * 0.43 - x * 0.22);
   const shelf = zone.id === 'quarry' && x >= 22 && z < 0 ? 1.5 : 2.25;
   const lip = shelf + 0.08 + 0.14 * (wave + 2);
-  const folds = 3.8 + wave * 1.3 + Math.sin(z * 0.76 + x * 0.57) * 0.72;
-  const peaks = Math.abs(Math.sin(x * 0.18 + z * 0.13) * Math.cos(z * 0.25 - x * 0.08));
-  const hills = folds + rise(18, 32, distance) * (1.5 + 10 * peaks);
+  const folds = 3.6 + wave * 0.82 + Math.sin(z * 0.57 + x * 0.47) * 0.44;
+  const peaks = Math.sin(x * 0.15 + z * 0.11) * Math.cos(z * 0.19 - x * 0.08);
+  const hills = folds + rise(20, 36, distance) * (5.5 + 5.2 * peaks);
   return lip + (hills - lip) * rise(14, 22, distance) - rise(0, 3, skirt - distance);
 }
 
@@ -76,12 +76,12 @@ function section(outlet: Outlet, distance: number) {
 
 function bankHeight(bank: Outlet, gap: number, distance: number, high: number) {
   const run = distance - skirt;
-  const shoulder = rise(0, 3.5, gap);
+  const shoulder = rise(1.5, 5.5, gap);
   const close = rise(24, 46, run);
-  const road = 0.025 + rise(0, 18, run) * 2.5;
+  const road = 0.0125 + rise(1, 18, run) * 2.5;
   const floor = bank.kind === 'water' ? (bank.level ?? -0.1) + 0.125 : road;
   const height = floor + (high - floor) * Math.max(shoulder, close);
-  return run < 0 ? height - 0.3 : height;
+  return run < 0 ? height - 0.05 : height;
 }
 
 function woodland(point: Vec3Tuple) {
@@ -92,7 +92,21 @@ export function buildHorizon(zone: Zone, season: Season) {
   const land = new GeometryBuilder();
   const water = new GeometryBuilder();
   let hasWater = false;
-  for (const edge of ['north', 'south', 'west', 'east'] as const) {
+  const groundVertices = new Map<string, number>();
+  const shade = new Map<Vec3Tuple, number>();
+
+  function vertex(point: Vec3Tuple, mode: number, across: number) {
+    const key = [point.x, point.z, mode].join(',');
+    const existing = groundVertices.get(key);
+    if (existing !== undefined) return existing;
+    const color = shade.get(point) ?? 0xffffff;
+    const index = land.addVertex(point, up, across, 0, color, 0, mode);
+    groundVertices.set(key, index);
+    return index;
+  }
+
+  const edges = ['north', 'south', 'west', 'east'] as const;
+  for (const [variant, edge] of edges.entries()) {
     const horizontal = edge === 'north' || edge === 'south';
     const length = horizontal ? zone.width : zone.height;
     const exits = outlets(zone, edge);
@@ -115,10 +129,14 @@ export function buildHorizon(zone: Zone, season: Season) {
         const previous = exits[i - 1];
         const from = previous ? previous.center + previous.half : -skirt;
         const to = exit ? exit.center - exit.half : length + skirt;
-        const steps = Math.max(3, Math.ceil((to - from) / 2.25));
+        const steps = Math.max(4, Math.ceil((to - from) / 1.4));
         for (let j = 0; j <= steps; j++) {
-          const inset = j > 0 && j < steps ? Math.sin(j * 17 + d * 5) * 0.22 : 0;
-          const u = start + (end - start) * (j + inset) / steps;
+          const inset = j > 0 && j < steps ? Math.sin(j * 17 + d * 5) * 0.12 : 0;
+          let u = start + (end - start) * (j + inset) / steps;
+          if (j === 0) u = start;
+          if (j === steps) u = end;
+          if (previous && j === 1) u = start + Math.min(1.375, (end - start) / steps);
+          if (exit && j === steps - 1) u = end - Math.min(1.375, (end - start) / steps);
           const pt = world(u, d, 0);
           const high = ridge(zone, pt.x, pt.z, d);
           const bank = u - start < end - u ? previous : exit;
@@ -142,33 +160,65 @@ export function buildHorizon(zone: Zone, season: Season) {
           modes.push(mode);
         }
       }
-      return { points, modes, channels, cuts };
+      return { points, modes, channels, cuts, d };
     }
 
-    let inner = row(distances[0]!);
-    let farm: Vec3Tuple | undefined;
-    for (const d of distances.slice(1)) {
-      const outer = row(d);
-      for (let i = 0; i < inner.modes.length; i++) {
-        const a = inner.points[i]!;
-        const b = inner.points[i + 1]!;
-        const c = outer.points[i + 1]!;
-        const f = outer.points[i]!;
-        land.addQuad(a, b, c, f, up, 0, 0, 1, 1, 0xffffff, 0, 0, 0, 0, inner.modes[i]!);
+    const rows = distances.map(row);
+    const sites: Vec3Tuple[] = [];
+    const grove: { point: Vec3Tuple; density: number }[] = [];
+    for (const { d, points, cuts } of rows) {
+      if (d < skirt || d > 32) continue;
+      for (const point of points) {
+        const u = horizontal ? point.x : point.z;
+        if (u < -d + 2 || u > length + d - 2 || point.y > 6.5) continue;
+        const gap = Math.min(...cuts.map(cut => Math.abs(cut.center - u) - cut.half));
+        if (gap < 3.5) continue;
+        if (d >= 21 && d <= 25 && gap > 7 && u > -2 && u < length + 2) sites.push(point);
+        const density = woodland(point) + rng.next() * 1.3;
+        if (density > 0.68) grove.push({ point, density });
+      }
+    }
 
-        if (d < skirt || d > 34 || i === 0 || i + 1 === inner.modes.length) continue;
-        const u = horizontal ? f.x : f.z;
-        const nearCut = outer.cuts.some(cut => Math.abs(cut.center - u) < cut.half + 3);
-        if (nearCut || f.y > 6.5) continue;
-        if (!farm && d >= 19 && u > length * 0.35 && Math.abs(f.y - c.y) < 1 && woodland(f) < 0) {
-          addHillFarm(land, f, season);
-          farm = f;
-          continue;
+    const farm = rng.pick(sites);
+    for (const { d, points } of rows) {
+      if (d <= skirt) continue;
+      for (const point of points) {
+        const gap = Math.max(Math.abs(point.x - farm.x) - 2.25, Math.abs(point.z - farm.z) - 1.5);
+        point.y += (farm.y - point.y) * (1 - rise(1.5, 3.5, gap));
+        if (gap < 1) shade.set(point, 0xc7bac1);
+      }
+    }
+    addHillFarm(land, farm, season, variant);
+
+    const planted: Vec3Tuple[] = [];
+    grove.sort((a, b) => b.density - a.density);
+    for (const { point } of grove) {
+      if (planted.length >= 48) break;
+      if (Math.abs(point.x - farm.x) < 5 && Math.abs(point.z - farm.z) < 4) continue;
+      if (planted.some(other => Math.hypot(point.x - other.x, point.z - other.z) < 2)) continue;
+      const pine = rng.chance(zone.id === 'quarry' ? 0.88 : 0.58);
+      addGroveTree(land, point, season, rng, pine);
+      shade.set(point, 0x9dadb7);
+      planted.push(point);
+    }
+
+    for (let r = 1; r < rows.length; r++) {
+      const inner = rows[r - 1]!;
+      const outer = rows[r]!;
+      const d = outer.d;
+      for (let i = 0; i < inner.modes.length; i++) {
+        const mode = inner.modes[i]!;
+        const a = vertex(inner.points[i]!, mode, 0);
+        const b = vertex(inner.points[i + 1]!, mode, 1);
+        const c = vertex(outer.points[i + 1]!, mode, 1);
+        const f = vertex(outer.points[i]!, mode, 0);
+        if (edge === 'north' || edge === 'east') {
+          land.addTriangle(a, b, c);
+          land.addTriangle(a, c, f);
+        } else {
+          land.addTriangle(a, c, b);
+          land.addTriangle(a, f, c);
         }
-        if (farm && Math.hypot(f.x - farm.x, f.z - farm.z) < 3) continue;
-        if (woodland(f) + rng.next() * 0.8 < 0.44) continue;
-        const pine = rng.chance(zone.id === 'quarry' ? 0.88 : 0.58);
-        addGroveTree(land, f, season, rng, pine);
       }
       if (d > skirt && d <= 62) {
         for (let i = 0; i < outer.channels.length; i++) {
@@ -178,7 +228,6 @@ export function buildHorizon(zone: Zone, season: Season) {
           hasWater = true;
         }
       }
-      inner = outer;
     }
   }
   const terrain = land.build();

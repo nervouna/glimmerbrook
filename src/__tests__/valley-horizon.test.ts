@@ -4,7 +4,9 @@ import { PALETTE } from '../content/palette';
 import { riverCenterX, riverHalfWidth } from '../content/zones/riverbank';
 import { VALLEY_SKIRT_MARGIN } from '../render/GeometryBuilder';
 import { LightingController } from '../render/LightingController';
-import { PixelTextures } from '../render/PixelTextures';
+import {
+  ARCH_ATLAS_SPEC, ARCH_SLOTS, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS, PixelTextures, computeAtlasUVRect,
+} from '../render/PixelTextures';
 import { ValleyHorizon } from '../render/ValleyHorizon';
 import { LAYER_OPAQUE, LAYER_WATER } from '../render/layers';
 import { createInitialWorldState, ensureZone } from '../sim/grid';
@@ -52,6 +54,91 @@ function hasColor(mesh: THREE.Mesh, hex: string) {
 }
 
 describe('valley horizon', () => {
+  it('keeps both shoulders of the north stone road low through the skirt join', () => {
+    const { horizon, show, dispose } = fixture();
+    show('homestead');
+    for (const distance of [margin, margin + 0.5, margin + 1]) {
+      for (const x of [22, 22.5, 23.5, 24.5, 25.5, 26]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, 30, -distance), new THREE.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(horizon.group)[0]!;
+        expect(hit.point.y).toBeGreaterThanOrEqual(0);
+        expect(hit.point.y).toBeLessThan(0.13);
+      }
+    }
+    dispose();
+  });
+
+  it('uses seasonal model UVs, varied roof pitches and clear space around the eaves', () => {
+    const { horizon, show, dispose } = fixture();
+    show('homestead');
+    const land = horizon.group.children[0] as THREE.Mesh;
+    const positions = land.geometry.getAttribute('position');
+    const modes = land.geometry.getAttribute('aTerrainMode');
+    const uv = land.geometry.getAttribute('uv');
+    const normals = land.geometry.getAttribute('normal');
+    const roof = computeAtlasUVRect(ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta);
+    const trim = computeAtlasUVRect(ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+    const bark = computeAtlasUVRect(ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
+    const plaster = computeAtlasUVRect(ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
+    const pine = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles);
+    const leaf = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.leafCanopy);
+    const pitches = new Set<number>();
+    const slots = new Set();
+    const trees: THREE.Vector3[] = [];
+    const eaves: THREE.Vector3[] = [];
+    for (let i = 0; i < positions.count; i++) {
+      const mode = modes.getX(i);
+      if (mode !== 0 && mode !== 5) continue;
+      const u = uv.getX(i);
+      const v = uv.getY(i);
+      const choices = mode === 5 ? [pine, leaf] : [roof, trim, bark, plaster];
+      const slot = choices.find(s => u >= s.u0 - 1e-6 && u <= s.u1 + 1e-6 &&
+        v >= s.v0 - 1e-6 && v <= s.v1 + 1e-6);
+      if (slot) slots.add(slot);
+      if (mode === 5 || slot === bark) trees.push(new THREE.Vector3().fromBufferAttribute(positions, i));
+      if (slot === roof) {
+        pitches.add(Math.round(normals.getY(i) * 100));
+        eaves.push(new THREE.Vector3().fromBufferAttribute(positions, i));
+      }
+    }
+    expect(slots.size).toBe(6);
+    expect(pitches.size).toBeGreaterThan(1);
+    const intrusion = eaves.some(point => trees.some(tree =>
+      Math.abs(tree.x - point.x) < 0.75 && Math.abs(tree.z - point.z) < 0.75));
+    expect(intrusion).toBe(false);
+    dispose();
+  });
+
+  it('shares terrain normals across adjacent faces and keeps detail on distant rock', () => {
+    const { horizon, show, dispose } = fixture();
+    show('homestead');
+    const land = horizon.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const pos = land.geometry.getAttribute('position');
+    const normal = land.geometry.getAttribute('normal');
+    const mode = land.geometry.getAttribute('aTerrainMode');
+    const index = land.geometry.getIndex()!;
+    const seen = new Map<string, number>();
+    const shared = new Set<string>();
+    let largestJump = 0;
+    for (let corner = 0; corner < index.count; corner++) {
+      const i = index.getX(corner);
+      if (mode.getX(i) !== 1 || pos.getY(i) < 7) continue;
+      const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].join(',');
+      const previous = seen.get(key);
+      if (previous !== undefined) {
+        const a = new THREE.Vector3().fromBufferAttribute(normal, previous);
+        const b = new THREE.Vector3().fromBufferAttribute(normal, i);
+        largestJump = Math.max(largestJump, a.distanceTo(b));
+        if (previous === i) shared.add(key);
+      }
+      seen.set(key, i);
+    }
+    expect(largestJump).toBeLessThan(0.001);
+    expect(shared.size).toBeGreaterThan(100);
+    expect(land.material.fragmentShader).toMatch(/mix\(uRock, uSnow, snow\) \* rockDetail/);
+    dispose();
+  });
+
   it.each(outdoors)('frames %s with bounded opaque and channel batches clear of play at every yaw', (id) => {
     const { horizon, show, dispose } = fixture();
     const { width, height } = show(id);
@@ -156,6 +243,8 @@ describe('valley horizon', () => {
       expect(next.length).toBe(positions.length);
       expect(next.every((v, i) => v === positions[i])).toBe(true);
       expect(material.uniforms['uMap']!.value).toBe(bundle.terrainAtlas);
+      expect(material.uniforms['uArchitecture']!.value).toBe(bundle.archAtlas);
+      expect(material.uniforms['uFoliage']!.value).toBe(bundle.foliageAtlas);
       expect(material.uniforms['uSunIntensity']).toBe(lighting.sharedUniforms.uSunIntensity);
       expect(material.uniforms['uLanternEmissiveIntensity']).toBe(lighting.sharedUniforms.uLanternEmissiveIntensity);
       expect(hasColor(land(), PALETTE.snowHighlight)).toBe(season === 'winter');
