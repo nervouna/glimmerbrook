@@ -1,3 +1,4 @@
+import { DEFAULT_APPEARANCE } from '../content/appearance';
 import { buildCavernFloorZone } from '../content/zones/cavern';
 import { buildFarmhouseZone } from '../content/zones/farmhouse';
 import { buildHomesteadZone } from '../content/zones/homestead';
@@ -336,6 +337,7 @@ export function createInitialWorldState(seed = 1024): WorldState {
       farmhouse,
     },
     player: {
+      appearance: { ...DEFAULT_APPEARANCE },
       x: homesteadDef.spawnX,
       y: homesteadDef.spawnY,
       facing: 'south',

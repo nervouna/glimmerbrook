@@ -1,3 +1,5 @@
+import { DEFAULT_APPEARANCE, type Appearance } from '../content/appearance';
+import { hasGuestBond } from '../sim/appearance';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
 import type { GuestVisit } from '../sim/guests';
@@ -187,6 +189,8 @@ export interface GameUIActions {
   openJournal: (tab?: JournalTabKind) => void;
   setJournalTab: (tab: JournalTabKind) => void;
   closeJournal: () => void;
+  previewAppearance: (look: Appearance | null) => void;
+  applyAppearance: () => void;
   swapInventorySlots: (fromIndex: number, toIndex: number) => void;
   sortInventory: () => void;
   craftItem: (recipeId: string) => void;
@@ -322,6 +326,9 @@ export interface GameUIState {
   shopModal: ShopModalKind | null;
   journalOpen: boolean;
   journalTab: JournalTabKind;
+  appearance: Readonly<Appearance>;
+  wardrobeDraft: Appearance | null;
+  guestBond: boolean;
   chestModal: ChestModalTarget | null;
   chestPlaceableId: 'chest' | 'auto_collector';
   chestInventory: ItemStack[];
@@ -783,6 +790,9 @@ export function createGameStore() {
     shopModal: null,
     journalOpen: false,
     journalTab: 'inventory',
+    appearance: DEFAULT_APPEARANCE,
+    wardrobeDraft: null,
+    guestBond: false,
     chestModal: null,
     chestPlaceableId: 'chest',
     chestInventory: [],
@@ -867,7 +877,7 @@ export function createGameStore() {
     setTime: (minuteOfDay) => set({ minuteOfDay }),
     setQATelemetry: (qaTelemetryEnabled, qaTelemetry) =>
       set({ qaTelemetryEnabled, qaTelemetry }),
-    setActions: (actions) => set({ actions }),
+    setActions: (actions) => set({ actions, wardrobeDraft: null }),
     setToast: (toast) => set({ toast }),
     bumpStaminaGuardPulse: () =>
       set((state) => ({ staminaGuardPulse: state.staminaGuardPulse + 1 })),
@@ -897,6 +907,7 @@ export function createGameStore() {
       set((state) => ({
         journalOpen,
         journalTab: tab ?? state.journalTab,
+        wardrobeDraft: null,
       })),
     setChestModal: (chestModal) => set({ chestModal }),
     setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
@@ -921,6 +932,7 @@ export function createGameStore() {
         saveSlots,
         hasValidSave: saveSlots.some((slot) => slot.status === 'valid'),
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
+        wardrobeDraft: activeSlot && activeSlot !== state.activeSaveSlot ? null : state.wardrobeDraft,
       })),
     syncFishing: (fishing, playerScreenPos) =>
       set((state) => {
@@ -963,6 +975,9 @@ export function createGameStore() {
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
+        const guestBond = hasGuestBond(world);
+        const sameFarmer = state.appearance === world.player.appearance && state.guestBond === guestBond;
+        const sameMinute = Math.floor(state.totalMinutes) === Math.floor(world.calendar.totalMinutes);
         const showField = state.hudVisible && !state.titleScreenOpen && !state.photoModeOpen &&
           !state.garden && !state.guest && !state.restBenchOpen;
         const fieldHint = showField ? inspectField(world, hoveredTile) : null;
@@ -1116,11 +1131,12 @@ export function createGameStore() {
           state.season === world.calendar.season &&
           state.day === world.calendar.day &&
           Math.floor(state.minuteOfDay) === Math.floor(world.calendar.minuteOfDay) &&
-          Math.floor(state.totalMinutes) === Math.floor(world.calendar.totalMinutes) &&
+          sameMinute &&
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
           state.guestVisits === world.guests.today &&
+          sameFarmer &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -1166,7 +1182,13 @@ export function createGameStore() {
           return state;
         }
 
+        const keepDraft = sameFarmer && sameTile && sameMinute &&
+          state.zone === world.activeZone && state.weather === world.weather &&
+          state.totalCropsHarvested === world.totalCropsHarvested;
         return {
+          appearance: world.player.appearance,
+          wardrobeDraft: keepDraft ? state.wardrobeDraft : null,
+          guestBond,
           year: world.calendar.year,
           season: world.calendar.season,
           day: world.calendar.day,

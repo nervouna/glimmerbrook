@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ALMANAC_BY_CATEGORY,
   ALMANAC_CATEGORY_IDS,
@@ -41,6 +41,7 @@ import type {
 import { formatClock } from '../sim/time';
 import { PixelHeart } from './DialogueBox';
 import { ItemIcon } from './ItemIcon';
+import { Wardrobe, WardrobeEntry } from './Wardrobe';
 import { AlmanacPlanner } from './PlantingPlanner';
 import { getRestorationStageBadge } from './uiHelpers';
 
@@ -187,6 +188,13 @@ export function JournalModal({
   onPlayUiClick,
 }: JournalModalProps) {
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
+  const fitting = useGameStore(s => s.wardrobeDraft !== null);
+  const wardrobeEntry = useRef<HTMLButtonElement>(null);
+  const wasFitting = useRef(false);
+  useLayoutEffect(() => {
+    if (wasFitting.current && !fitting) wardrobeEntry.current?.focus();
+    wasFitting.current = fitting;
+  }, [fitting]);
   const [craftableOnly, setCraftableOnly] = useState(initialCraftableOnly);
   const [almanacCategory, setAlmanacCategory] = useState<AlmanacCategoryId>(initialAlmanacCategory);
   const [selectedAlmanacId, setSelectedAlmanacId] = useState<string | null>(null);
@@ -251,7 +259,7 @@ export function JournalModal({
       aria-labelledby="glimmer-journal-title"
       data-testid="journal-modal"
       onKeyDown={(event) => {
-        if (tab === 'almanac' && event.key === 'Tab') event.stopPropagation();
+        if ((tab === 'inventory' || tab === 'almanac') && event.key === 'Tab') event.stopPropagation();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
@@ -326,9 +334,11 @@ export function JournalModal({
         </div>
 
         <div className="glimmer-journal-body">
-          {tab === 'inventory' && (
+          {tab === 'inventory' && fitting && <Wardrobe locale={locale} />}
+          {tab === 'inventory' && !fitting && (
             <div className="glimmer-inventory-panel" data-testid="journal-inventory-panel">
               <div className="glimmer-inventory-toolbar" data-testid="inventory-action-bar">
+                <WardrobeEntry ref={wardrobeEntry} locale={locale} onOpen={() => setSelectedSlotIdx(null)} />
                 <span className="glimmer-shop-item-sub">{t(locale, 'journal.swapHint')}</span>
                 <button
                   type="button"

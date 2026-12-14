@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { DEFAULT_APPEARANCE, type Appearance } from '../content/appearance';
+import { BOOT, coat, face, sleeve, type Block } from '../content/farmerArt';
+import { farmerGeometry } from './FarmerGeometry';
 import { PALETTE } from '../content/palette';
 import type { FishingPhase } from '../sim/fishing';
 import type { Direction, ToolTier } from '../sim/state';
@@ -130,7 +133,11 @@ export class CharacterRig {
   private readonly rightLegPivot = new THREE.Group();
   private readonly handAnchor = new THREE.Group();
 
-  private readonly geometries: THREE.BufferGeometry[] = [];
+  private appearance: Appearance;
+  private readonly torso: THREE.Mesh;
+  private readonly head: THREE.Mesh;
+  private readonly arms: THREE.Mesh[];
+  private readonly legs: THREE.Mesh[];
   private readonly toolGeometries = new Map<string, THREE.BufferGeometry>();
   private readonly handToolMesh: THREE.Mesh;
 
@@ -153,7 +160,8 @@ export class CharacterRig {
   private fishingPhaseElapsed = 0;
   private sitting = false;
 
-  constructor(sharedUniforms: SharedLightingUniforms) {
+  constructor(sharedUniforms: SharedLightingUniforms, look: Appearance = DEFAULT_APPEARANCE) {
+    this.appearance = { ...look };
     this.material = new PixelToonMaterial({
       sharedUniforms,
       vertexColors: true,
@@ -163,85 +171,22 @@ export class CharacterRig {
     this.bodyPivot.rotation.order = 'YXZ';
     this.root.add(this.bodyPivot);
 
-    // Torso, vest trim, collar, belt, buckle, backpack, scarf
-    const torsoData = { pos: [], norm: [], col: [], idx: [] };
-    appendColoredBox(torsoData, 0, 0.54, 0, 0.42, 0.4, 0.26, PALETTE.springGrassMid);
-    appendColoredBox(torsoData, 0, 0.55, 0.01, 0.44, 0.32, 0.22, PALETTE.springLeafDark);
-    appendColoredBox(torsoData, 0, 0.54, 0.03, 0.22, 0.34, 0.24, PALETTE.springGrassMid);
-    appendColoredBox(torsoData, -0.14, 0.62, 0.02, 0.07, 0.26, 0.28, PALETTE.warmCedar);
-    appendColoredBox(torsoData, 0.14, 0.62, 0.02, 0.07, 0.26, 0.28, PALETTE.warmCedar);
-    appendColoredBox(torsoData, 0, 0.71, 0.03, 0.3, 0.08, 0.25, PALETTE.creamPlaster);
-    appendColoredBox(torsoData, 0, 0.41, 0, 0.45, 0.08, 0.29, PALETTE.warmBark);
-    appendColoredBox(torsoData, 0, 0.41, 0.15, 0.11, 0.09, 0.035, PALETTE.sunflowerGold);
-    // Cozy scarf collar + back tail
-    appendColoredBox(torsoData, 0, 0.74, 0, 0.38, 0.095, 0.31, PALETTE.mapleCrimson);
-    appendColoredBox(torsoData, 0.09, 0.63, -0.15, 0.11, 0.19, 0.08, PALETTE.roofTerracotta);
-    // Backpack + bedroll
-    appendColoredBox(torsoData, 0, 0.56, -0.18, 0.33, 0.3, 0.14, PALETTE.warmCedar);
-    appendColoredBox(torsoData, 0, 0.73, -0.19, 0.35, 0.1, 0.12, PALETTE.creamPlaster);
-    appendColoredBox(torsoData, 0, 0.56, -0.255, 0.22, 0.07, 0.03, PALETTE.warmBark);
-    const torsoGeom = finalizeColoredGeometry(torsoData);
-    this.geometries.push(torsoGeom);
-    const torsoMesh = new THREE.Mesh(torsoGeom, this.material);
-    torsoMesh.castShadow = true;
-    torsoMesh.receiveShadow = true;
-    this.bodyPivot.add(torsoMesh);
-
-    // Head, hair, expressive pixel eyes, wide straw sunhat + contrasting brim & ribbon
-    const headData = { pos: [], norm: [], col: [], idx: [] };
-    appendColoredBox(headData, 0, 0.18, 0, 0.34, 0.32, 0.32, PALETTE.sand);
-    // Hair back & sides
-    appendColoredBox(headData, 0, 0.21, -0.06, 0.37, 0.26, 0.24, PALETTE.warmBark);
-    // Crisp dark pixel eyes on +Z front face
-    appendColoredBox(headData, -0.08, 0.18, 0.165, 0.055, 0.075, 0.025, '#2b2633');
-    appendColoredBox(headData, 0.08, 0.18, 0.165, 0.055, 0.075, 0.025, '#2b2633');
-    appendColoredBox(headData, 0, 0.301, 0, 0.68, 0.028, 0.68, PALETTE.warmCedar);
-    appendColoredBox(headData, 0, 0.342, 0, 0.65, 0.055, 0.65, PALETTE.sunflowerGold);
-    appendColoredBox(headData, 0, 0.402, 0, 0.42, 0.068, 0.42, PALETTE.mapleCrimson);
-    appendColoredBox(headData, 0.18, 0.405, 0.19, 0.09, 0.075, 0.05, PALETTE.creamPlaster);
-    appendColoredBox(headData, 0, 0.495, 0, 0.36, 0.14, 0.36, PALETTE.sand);
-    const headGeom = finalizeColoredGeometry(headData);
-    this.geometries.push(headGeom);
-    const headMesh = new THREE.Mesh(headGeom, this.material);
-    headMesh.castShadow = true;
-    headMesh.receiveShadow = true;
+    this.torso = this.attach(this.bodyPivot, coat(look));
     this.headPivot.position.set(0, 0.76, 0);
-    this.headPivot.add(headMesh);
-    this.bodyPivot.add(this.headPivot);
-
-    // Articulated arms
-    const buildArm = (xOffset: number, pivot: THREE.Group) => {
-      const armData = { pos: [], norm: [], col: [], idx: [] };
-      appendColoredBox(armData, 0, -0.1, 0, 0.13, 0.22, 0.14, PALETTE.springGrassMid);
-      appendColoredBox(armData, 0, -0.24, 0, 0.11, 0.09, 0.12, PALETTE.sand);
-      const geom = finalizeColoredGeometry(armData);
-      this.geometries.push(geom);
-      const mesh = new THREE.Mesh(geom, this.material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      pivot.position.set(xOffset, 0.7, 0);
-      pivot.add(mesh);
-      this.bodyPivot.add(pivot);
-    };
-    buildArm(-0.28, this.leftArmPivot);
-    buildArm(0.28, this.rightArmPivot);
-
-    // Articulated legs + boots
-    const buildLeg = (xOffset: number, pivot: THREE.Group) => {
-      const legData = { pos: [], norm: [], col: [], idx: [] };
-      appendColoredBox(legData, 0, -0.11, 0, 0.15, 0.22, 0.16, PALETTE.slate);
-      appendColoredBox(legData, 0, -0.27, 0.02, 0.16, 0.12, 0.2, PALETTE.wetTilled);
-      const geom = finalizeColoredGeometry(legData);
-      this.geometries.push(geom);
-      const mesh = new THREE.Mesh(geom, this.material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      pivot.position.set(xOffset, 0.34, 0);
-      pivot.add(mesh);
-      this.bodyPivot.add(pivot);
-    };
-    buildLeg(-0.11, this.leftLegPivot);
-    buildLeg(0.11, this.rightLegPivot);
+    this.head = this.attach(this.headPivot, face(look));
+    this.leftArmPivot.position.set(-0.28, 0.7, 0);
+    this.rightArmPivot.position.set(0.28, 0.7, 0);
+    this.arms = [
+      this.attach(this.leftArmPivot, sleeve(look)),
+      this.attach(this.rightArmPivot, sleeve(look)),
+    ];
+    this.leftLegPivot.position.set(-0.11, 0.34, 0);
+    this.rightLegPivot.position.set(0.11, 0.34, 0);
+    this.legs = [
+      this.attach(this.leftLegPivot, BOOT),
+      this.attach(this.rightLegPivot, BOOT),
+    ];
+    this.bodyPivot.add(this.headPivot, this.leftArmPivot, this.rightArmPivot, this.leftLegPivot, this.rightLegPivot);
 
     this.handAnchor.position.set(0, -0.25, 0.04);
     this.rightArmPivot.add(this.handAnchor);
@@ -254,6 +199,36 @@ export class CharacterRig {
 
     assignRenderLayers(this.root, [LAYER_OPAQUE, LAYER_OUTLINE], true);
     assignRenderLayers(this.handToolMesh, [LAYER_OPAQUE, LAYER_OUTLINE], false);
+  }
+
+  private attach(pivot: THREE.Group, blocks: Block[]): THREE.Mesh {
+    const mesh = new THREE.Mesh(farmerGeometry(blocks), this.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    pivot.add(mesh);
+    return mesh;
+  }
+
+  setAppearance(look: Appearance): boolean {
+    const previous = this.appearance;
+    const skinChanged = previous.skin !== look.skin;
+    const coatChanged = previous.outfit !== look.outfit;
+    const headChanged = skinChanged || previous.hair !== look.hair ||
+      previous.tint !== look.tint || previous.hat !== look.hat;
+    if (!headChanged && !coatChanged) return false;
+
+    function replace(part: THREE.Mesh, blocks: Block[]) {
+      part.geometry.dispose();
+      part.geometry = farmerGeometry(blocks);
+    }
+
+    if (headChanged) replace(this.head, face(look));
+    if (coatChanged) replace(this.torso, coat(look));
+    if (skinChanged || coatChanged) {
+      for (const arm of this.arms) replace(arm, sleeve(look));
+    }
+    this.appearance = { ...look };
+    return true;
   }
 
   setPosition(x: number, y: number, z: number): void {
@@ -404,27 +379,23 @@ export class CharacterRig {
       this.baseBodyPitch = lean;
       this.headPivot.position.y = 0.76 + bob * 0.15;
     } else if (this.sitting) {
-      this.idlePhase += safeDt * 1.8;
       const relax = 1 - Math.exp(-14 * safeDt);
       this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, -1.42, relax);
       this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, -1.42, relax);
       this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, -0.38, relax);
       this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(this.rightArmPivot.rotation.x, -0.38, relax);
       this.baseBodyPitch = THREE.MathUtils.lerp(this.baseBodyPitch, -0.05, relax);
-      const breath = Math.sin(this.idlePhase) * 0.012;
-      this.bodyPivot.position.y = 0.1 + breath * 0.5;
-      this.headPivot.position.y = 0.76 + breath;
+      this.bodyPivot.position.y = 0.1;
+      this.headPivot.position.y = 0.76;
     } else {
-      this.idlePhase += safeDt * 2.4;
       const relax = 1 - Math.exp(-14 * safeDt);
       this.leftLegPivot.rotation.x *= 1 - relax;
       this.rightLegPivot.rotation.x *= 1 - relax;
       this.leftArmPivot.rotation.x *= 1 - relax;
       this.rightArmPivot.rotation.x *= 1 - relax;
       this.baseBodyPitch *= 1 - relax;
-      const breath = Math.sin(this.idlePhase) * 0.015;
-      this.bodyPivot.position.y = breath * 0.5;
-      this.headPivot.position.y = 0.76 + breath;
+      this.bodyPivot.position.y = 0;
+      this.headPivot.position.y = 0.76;
     }
 
     const fishingActive = this.fishingPhase !== 'idle' && this.fishingPhase !== 'escaped';
@@ -502,12 +473,27 @@ export class CharacterRig {
       this.bodyPivot.rotation.x = this.baseBodyPitch;
     }
 
+    if (this.rightArmPivot.rotation.x < -1.15) {
+      const lift = THREE.MathUtils.smoothstep(-this.rightArmPivot.rotation.x, 1.15, 1.62);
+      const wristTurn = !fishingActive && this.swingToolId === 'tool_pickaxe' ? 0.54 : 0.34;
+      this.rightArmPivot.rotation.z = lift * 0.39;
+      this.handAnchor.rotation.y = lift * wristTurn;
+    }
+
+    const resting = moveNorm <= 0.04 && !fishingActive && !this.isSwinging();
+    this.idlePhase = resting ? (this.idlePhase + safeDt) % 9 : 0;
+    const glance = Math.max(0, 1 - Math.abs(this.idlePhase - 4));
+    const turn = THREE.MathUtils.clamp(shortestAngleDiff(this.facingYaw, this.targetYaw), -0.14, 0.14);
+    const follow = 1 - Math.exp(-10 * safeDt);
+    const pitch = -this.bodyPivot.rotation.x * 0.35 - glance * 0.05;
+    this.headPivot.rotation.y = THREE.MathUtils.lerp(this.headPivot.rotation.y, turn + glance * 0.14, follow);
+    this.headPivot.rotation.x = THREE.MathUtils.lerp(this.headPivot.rotation.x, pitch, follow);
     return stepped;
   }
 
   dispose(): void {
-    for (const geom of this.geometries) {
-      geom.dispose();
+    for (const part of [this.torso, this.head, ...this.arms, ...this.legs]) {
+      part.geometry.dispose();
     }
     for (const geom of this.toolGeometries.values()) {
       geom.dispose();

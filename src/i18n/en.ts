@@ -1,9 +1,11 @@
+import { wardrobeEn } from './wardrobe';
 import { fieldEn } from './field';
 import { scoreEn } from './gardenScore';
 import { guestsEn } from './guests';
 import type { Dictionary } from './zh';
 
 export const en: Dictionary = {
+  wardrobe: wardrobeEn,
   field: fieldEn,
   score: scoreEn,
   guests: guestsEn,
