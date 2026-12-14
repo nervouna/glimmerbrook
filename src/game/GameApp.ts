@@ -1,4 +1,6 @@
 import { GardenPlayer } from '../audio/GardenPlayer';
+import { changePlan, contribute, finishEnsemble, nearbyProject, projectAvailable, projectStory } from '../sim/projects';
+import { setupBrookside } from './projectPreset';
 import { isGardenScore, saveFavorite } from '../sim/gardenScore';
 import { openScore, runScore, type ScoreCommand, type ScoreView } from './ScoreStudio';
 import { GuestVoice } from '../audio/GuestVoice';
@@ -253,6 +255,7 @@ import {
   type ChestModalTarget,
   type ContextualPromptState,
   type DialogueSnapshot,
+  type ProjectCommand,
   type FestivalAudioCue,
   type JournalTabKind,
   type ShopModalKind,
@@ -261,6 +264,7 @@ import {
 } from './store';
 
 type ContextualTarget =
+  | { kind: 'project'; key: string }
   | { kind: 'guest'; visit: GuestVisit }
   | { kind: 'npc'; npcId: NpcId }
   | { kind: 'festival_stand'; festivalId: FestivalId; promptKey: string }
@@ -753,10 +757,10 @@ export class GameApp {
     if (document.hidden) this.stopScore();
   };
 
-  private stopScore(): void {
+  private stopScore(curtainCall = false): void {
     this.scorePlayer.stop();
     if (!this.garden?.score?.mode) return;
-    this.garden.score = { ...this.garden.score, mode: null, step: -1 };
+    this.garden.score = { ...this.garden.score, mode: null, step: -1, curtainCall };
     this.syncGarden();
   }
 
@@ -797,7 +801,11 @@ export class GameApp {
     const pulse = this.scorePlayer.update(dt);
     if (!view.mode) return;
     if (!pulse) {
-      this.stopScore();
+      if (view.mode === 'concert') {
+        const result = finishEnsemble(this.world, view.parts);
+        if (result.changed) this.sceneManager.handleSimEvents(result.events, this.world);
+      }
+      this.stopScore(view.mode === 'concert' && view.parts.length === NPC_IDS.length);
     } else if (pulse.step !== view.step) {
       this.garden.score = { ...view, step: pulse.step };
       const garden = gameStore.getState().garden;
@@ -1111,7 +1119,7 @@ export class GameApp {
     gameStore.getState().setToast(null);
     delete this.world.morningNoteKey;
 
-    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score';
+    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score' || name === 'brookside_projects';
     if (wildsong) this.world = createInitialWorldState(1024);
     const targetZone = preset.activeZone ?? 'homestead';
     this.world.calendar = createCalendarState(
@@ -1125,6 +1133,9 @@ export class GameApp {
     if (preset.restorationStage !== undefined) {
       this.world.restorationStage = preset.restorationStage;
     }
+    if (name === 'brookside_projects') setupBrookside(this.world);
+    if (name === 'wildsong_score') setupScoreGarden(this.world);
+    if (name === 'wildsong_garden') setupGuestGarden(this.world);
     ensureZone(this.world, targetZone);
     this.world.activeZone = targetZone;
     syncNpcsToScheduleImmediate(this.world);
@@ -1134,8 +1145,6 @@ export class GameApp {
     gameStore.getState().setPaused(preset.paused);
 
     if (wildsong) {
-      if (name === 'wildsong_score') setupScoreGarden(this.world);
-      else setupGuestGarden(this.world);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'farming_showcase') {
@@ -1544,6 +1553,7 @@ export class GameApp {
         gameStore.getState().setMorningNoteKey(null);
       },
       dismissFishingCatch: () => this.dismissFishingCatch(),
+      projectCommand: (view, command) => this.handleProject(view, command),
       closeDialogue: () => this.closeDialogue(),
       giftInDialogue: () => this.handleGiftNpc(),
       deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
@@ -4456,6 +4466,11 @@ export class GameApp {
       return;
     }
 
+    if (target.kind === 'project') {
+      this.showToast(`${target.key}.moment`);
+      return;
+    }
+
     if (target.kind === 'guest') {
       this.openGuest(target.visit);
       return;
@@ -5137,6 +5152,10 @@ export class GameApp {
         }
       }
     }
+    if (!bestTarget && zone.id === 'square') {
+      const key = nearbyProject(this.world);
+      if (key) return { kind: 'project', key };
+    }
     return bestTarget;
   }
 
@@ -5174,6 +5193,9 @@ export class GameApp {
       return null;
     }
 
+    if (target.kind === 'project') {
+      return { actionKey: 'projects.inspect', itemKey: `${target.key}.name` };
+    }
     if (target.kind === 'guest') {
       return { actionKey: 'guests.greet', itemKey: `guests.species.${target.visit.id}.name` };
     }
@@ -5409,6 +5431,7 @@ export class GameApp {
     this.sceneManager.foleySynth.playUiClick();
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: res.expression,
@@ -5437,6 +5460,7 @@ export class GameApp {
     gameStore.getState().setBulletinOpen(false);
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: expressionOverride ?? res.expression,
@@ -5594,6 +5618,26 @@ export class GameApp {
       points: res.pointsAwarded,
     });
     this.applySimResult(res);
+  }
+
+  private handleProject(view: DialogueSnapshot, command: ProjectCommand): void {
+    const { npcId } = view;
+    if (this.activeDialogue !== view || !projectAvailable(this.world, npcId)) return;
+    if (command !== 'open') {
+      if (!view.projectOpen) return;
+      const result = 'plan' in command
+        ? changePlan(this.world, npcId, command.plan)
+        : contribute(this.world, npcId, command);
+      this.applySimResult(result);
+      if (!result.changed) return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    this.activeDialogue = {
+      ...view, projectOpen: true, instantReveal: true, giftGainPoints: null, textParamKeys: undefined,
+      expression: 'happy', textKey: projectStory(npcId, this.world.projects[npcId]),
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+    };
+    gameStore.getState().setDialogue(this.activeDialogue);
   }
 
   private handleDeliverQuestInDialogue(requestId: string): void {

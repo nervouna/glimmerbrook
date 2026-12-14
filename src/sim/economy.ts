@@ -7,6 +7,7 @@ import { pruneExpiredBuffs } from './buffs';
 import { applyMorningSprinklers, runAutoCollectorsDaily } from './crafting';
 import { clearUncollectedTimedDiscoveries } from './curios';
 import type { SimActionResult, SimEvent } from './events';
+import { buildProjects } from './projects';
 import { welcomeGuests } from './guests';
 import { advanceCropsForNewDay } from './farming';
 import { isFestivalDay } from './festivals';
@@ -189,6 +190,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   }
 
   const events: SimEvent[] = [
+    ...buildProjects(world),
     ...guestEvents,
     ...cropEvents,
     ...autoCollectEvents,

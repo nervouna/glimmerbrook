@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { SaveSlotSummary } from '../game/Persistence';
 import { gameStore, useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
 import { SaveConfirmation } from './SaveConfirmation';
+import { latestByWriteTime } from '../game/Persistence';
 import { TitleActionArt, WoodlandWordmark } from './WoodlandArt';
 import { useSaveFlow } from './saveSafety';
 import { formatSlotSummaryLine, saveText, slotLabel } from './saveText';
@@ -25,26 +25,6 @@ function SpeakerGlyph({ muted }: { muted: boolean }) {
   );
 }
 
-function findLatestValidSlot(
-  slots: readonly SaveSlotSummary[],
-): Extract<SaveSlotSummary, { status: 'valid' }> | null {
-  const valid = slots.filter(
-    (slot): slot is Extract<SaveSlotSummary, { status: 'valid' }> => slot.status === 'valid',
-  );
-  if (valid.length === 0) {
-    return null;
-  }
-  valid.sort((a, b) => {
-    const tA = Date.parse(a.meta.savedAtIso);
-    const tB = Date.parse(b.meta.savedAtIso);
-    if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) {
-      return tB - tA;
-    }
-    return b.meta.savedAtIso.localeCompare(a.meta.savedAtIso);
-  });
-  return valid[0] ?? null;
-}
-
 export function ConnectedTitleDiorama() {
   const open = useGameStore((s) => s.titleScreenOpen);
   return open ? <TitleMenu /> : null;
@@ -62,9 +42,9 @@ function TitleMenu() {
   const [slotsOpen, setSlotsOpen] = useState(false);
   const [newValleySlotMode, setNewValleySlotMode] = useState(false);
 
-  const latestValid = findLatestValidSlot(saveSlots);
   const slotsLoading = actions !== null && saveSlots === gameStore.getInitialState().saveSlots;
   const emptySlot = saveSlots.find((slot) => slot.status === 'empty');
+  const latestValid = latestByWriteTime(saveSlots.filter((slot) => slot.status === 'valid'));
 
   const handleNewValleyClick = () => {
     if (slotsLoading || saveSlots !== gameStore.getState().saveSlots) return;
