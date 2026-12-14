@@ -540,6 +540,7 @@ export class PixelPipeline {
     renderer.copyTextureToTexture(this.colorRT.depthTexture!, this.compositeRT.depthTexture!);
 
     waterRenderer?.setOpaqueDepthTexture(this.colorRT.depthTexture);
+    waterRenderer?.setSurfaceInputs(this.colorRT.texture, camera, lightingController.currentLighting);
     renderer.setRenderTarget(this.compositeRT);
     renderer.autoClear = false;
 
