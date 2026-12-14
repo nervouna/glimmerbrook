@@ -1,3 +1,7 @@
+import { GardenPlayer } from '../audio/GardenPlayer';
+import { MusicSequencer } from '../audio/MusicSequencer';
+import { NPC_IDS, type NpcId } from '../content/npcs';
+import { DUSK_DUET } from '../content/gardenScore';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { AudioEngine, type ReverbPreset, generateStereoReverbIR } from '../audio/AudioEngine';
@@ -723,4 +727,46 @@ describe('CropMeshes 14-crop 3D geometry, tilled soil atlas, farmhouse interior 
 
     fx.dispose();
   });
+});
+
+it('mixes each Brookside part and the quartet cadence on the original music clock and bus', async () => {
+  const mock = createMockAudioContext();
+  const engine = new AudioEngine({ contextFactory: () => mock.ctx as unknown as AudioContext });
+  await engine.unlock();
+  const music = new MusicSequencer(engine);
+  const player = new GardenPlayer(engine, music);
+  const score = { notes: DUSK_DUET, voice: 'hare', bpm: 120 } as const;
+  function play(parts: readonly NpcId[]) {
+    const start = mock.createdSources.length;
+    player.play(score, 'summer', false, parts);
+    for (let step = 0; step < 16; step++) {
+      mock.ctx.currentTime += 0.25;
+      player.update(0.25);
+    }
+    mock.ctx.currentTime += 0.031;
+    player.update(0.031);
+    const sources = mock.createdSources.slice(start);
+    expect(player.pulse?.step).toBe(16);
+    mock.ctx.currentTime += 0.55;
+    expect(player.update(0.55)).toBeNull();
+    for (const source of sources) expect(source.connect).toHaveBeenCalledWith(engine.getMusicInput());
+    return sources.length;
+  }
+  const solo = play([]);
+  expect(solo).toBeGreaterThan(0);
+  let total = solo;
+  for (const id of NPC_IDS) {
+    const extra = play([id]) - solo;
+    expect(extra).toBeGreaterThan(0);
+    total += extra;
+  }
+  expect(play(NPC_IDS)).toBeGreaterThan(total);
+  engine.setMuted(true);
+  expect(play(NPC_IDS)).toBe(0);
+  engine.setMuted(false);
+  engine.setMusicVolume(0);
+  expect(play(NPC_IDS)).toBe(0);
+  player.dispose();
+  music.dispose();
+  engine.dispose();
 });

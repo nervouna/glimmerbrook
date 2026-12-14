@@ -199,6 +199,96 @@ describe('Garden editor input boundaries', () => {
     return gameStore.getState().actions!.scoreCommand(box(), command);
   }
 
+  it('cancels stale Brookside deliveries across interruptions, repeat clicks, inventory changes and slot loads', async () => {
+    game.applyPreset('brookside_projects');
+    const actions = gameStore.getState().actions!;
+    const dialogue = () => gameStore.getState().dialogue!;
+    const reopen = () => {
+      game.openNpcDialogue('mina');
+      actions.projectCommand(dialogue(), 'open');
+    };
+    reopen();
+    expect(dialogue().textKey).toBe('projects.mina.invite');
+    actions.projectCommand(dialogue(), { plan: 'a' });
+    const project = game.world.projects.mina!;
+    const slot = game.world.player.inventory.findIndex((item) => item?.itemId === 'turnip' && item.quality === 1);
+    const item = game.world.player.inventory[slot]!;
+    const payment = { ...item, count: 1, slot, project };
+    const stale = dialogue();
+    actions.closeDialogue();
+    actions.projectCommand(stale, payment);
+    reopen();
+    actions.projectCommand(stale, payment);
+    expect(game.world.projects.mina?.given).toBe(0);
+    game.world.player.inventory[slot] = { ...item, quality: 0 };
+    actions.projectCommand(dialogue(), payment);
+    expect(game.world.projects.mina).toEqual(project);
+    expect(game.world.player.inventory[slot]?.count).toBe(item.count);
+    game.world.player.inventory[slot] = item;
+    actions.closeDialogue();
+    reopen();
+    const current = dialogue();
+    actions.projectCommand(current, payment);
+    actions.projectCommand(current, payment);
+    expect(game.world.projects.mina?.given).toBe(1);
+    expect(dialogue().textKey).toBe('projects.mina.a.progress');
+    expect(await game.saveToSlot('slot-1')).toBe(true);
+    const previous = dialogue();
+    actions.projectCommand(previous, { plan: 'b' });
+    expect(dialogue().textKey).toBe('projects.mina.b.progress');
+    expect(await game.loadFromSlot('slot-1')).toBe(true);
+    expect(dialogue()).toBeNull();
+    reopen();
+    actions.projectCommand(previous, { plan: 'b' });
+    expect(dialogue().textKey).toBe('projects.mina.a.progress');
+    game.applyPreset('wildsong_score');
+    expect(dialogue()).toBeNull();
+    expect(gameStore.getState().projects).toEqual({});
+  });
+
+  it('keeps the favorite and visitor intact and remembers only a finished four-part concert', async () => {
+    game.applyPreset('brookside_projects');
+    const actions = gameStore.getState().actions!;
+    game.enterZone('homestead');
+    actions.gardenCommand('toggle');
+    actions.gardenCommand('score');
+    expect(box().parts).toEqual(['bram', 'sora', 'oren']);
+    await score({ part: 'mina' });
+    expect(box().parts).not.toContain('mina');
+    actions.gardenCommand('toggle');
+    const world = game.world;
+    game.openNpcDialogue('bram');
+    const revealed = structuredClone(world);
+    actions.projectCommand(gameStore.getState().dialogue!, 'open');
+    expect(gameStore.getState().dialogue?.textKey).toBe('projects.bram.b.reveal');
+    expect(world).toEqual(revealed);
+    actions.closeDialogue();
+    const favorite = structuredClone(world.gardenScore);
+    expect(favorite?.voice).toBe('hare');
+    world.projects = { ...world.projects, mina: { stage: 'built', plan: 'a', given: 3 } };
+    actions.gardenCommand('toggle');
+    actions.gardenCommand('score');
+    await score('concert');
+    game.stepFrames(15);
+    await score('stop');
+    expect(world.ensemblePlayed).toBe(false);
+    await score({ part: 'bram' });
+    await score('concert');
+    game.stepFrames(420);
+    expect(world.ensemblePlayed).toBe(false);
+    await score({ part: 'bram' });
+    for (let i = 0; i < 2; i++) {
+      await score('concert');
+      game.stepFrames(420);
+      expect(box().mode).toBeNull();
+      expect(world.ensemblePlayed).toBe(true);
+      expect(world.gardenScore).toEqual(favorite);
+      expect(box().draft).toEqual(favorite);
+      expect(world.guests.today).toHaveLength(3);
+      expect(game.sceneManager.musicSequencer.setGardenPlaying).toHaveBeenLastCalledWith(false);
+    }
+  });
+
   it('keeps a deliberate favorite local through cancel, edit, undo, reset, slot changes and stale commands', async () => {
     await game.saveToSlot('slot-2');
     key('KeyB');

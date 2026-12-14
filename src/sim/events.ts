@@ -1,3 +1,4 @@
+import type { Plan } from '../content/projects';
 import type { GuestVisit } from './guests';
 import type { GardenPiece } from '../content/garden';
 import type {
@@ -23,6 +24,12 @@ export type RockKind = Extract<
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 
 export type SimEvent =
+  | { type: 'PROJECT_PLANNED' | 'PROJECT_REMODELED'; npcId: NpcId; plan: Plan; totalMinutes: number }
+  | { type: 'PROJECT_BUILT'; npcId: NpcId; plan: Plan; totalMinutes: number }
+  | { type: 'PROJECT_REVEALED'; npcId: NpcId; plan: Plan; totalMinutes: number }
+  | { type: 'PROJECT_CONTRIBUTED'; npcId: NpcId; itemId: string; quality: Quality;
+      count: number; given: number; totalMinutes: number }
+  | { type: 'ENSEMBLE_PLAYED'; totalMinutes: number }
   | ({ type: 'GUEST_ARRIVED'; totalDay: number } & GuestVisit)
   | ({ type: 'GUEST_LEFT' } & GuestVisit)
   | ({ type: 'GUEST_ECHOED'; totalDay: number; trust: number; reward: number } & GuestVisit)
