@@ -34,6 +34,7 @@ function createStores() {
   const put = vi.fn((write: { commit: () => void; abort: () => void }) => {
     queueMicrotask(write.commit);
   });
+  const deletePrimary = vi.fn((commit: () => void) => queueMicrotask(commit));
   const db = {
     close() {},
     transaction() {
@@ -56,7 +57,7 @@ function createStores() {
             });
           },
           delete(slotId: SaveSlotId) {
-            queueMicrotask(() => {
+            deletePrimary(() => {
               primary.delete(slotId);
               transaction.oncomplete();
             });
@@ -83,7 +84,7 @@ function createStores() {
       put.mockImplementationOnce(({ commit }) => resolve(commit));
     });
   }
-  return { primary, fallback, localStorage, open, put, holdNextPut, reload };
+  return { primary, fallback, localStorage, open, put, deletePrimary, holdNextPut, reload };
 }
 
 async function expectCheckpoint(driver: PersistenceDriver, minuteOfDay: number) {
@@ -214,6 +215,67 @@ describe('Checkpoint continuity across storage failures', () => {
     expect(await reload().loadSlot('slot-1')).toMatchObject({ reason: 'empty' });
     expect((await reload().loadLatestValidSave())?.slotId).toBe('slot-2');
     expect(fallback.get(ACCESSIBILITY_STORAGE_KEY)).toBe('settings');
+  });
+
+  it('retries removal of a fallback-only save when the primary is readable but read-only', async () => {
+    const { reload, primary, put, deletePrimary, localStorage, fallback } = createStores();
+    const driver = reload();
+    put.mockImplementation(quotaExceeded);
+    deletePrimary.mockImplementation(quotaExceeded);
+    expect((await driver.saveSlot('slot-1', garden(900))).backend).toBe('localStorage');
+    expect(primary.has('slot-1')).toBe(false);
+    const original = fallback.get(key);
+    localStorage.setItem.mockImplementation(quotaExceeded);
+    localStorage.removeItem.mockImplementationOnce(quotaExceeded);
+
+    await driver.deleteSlot('slot-1');
+    expect(fallback.get(key)).toBe(original);
+    await expectCheckpoint(reload(), 900);
+
+    await driver.deleteSlot('slot-1');
+    expect(fallback.has(key)).toBe(false);
+    expect(localStorage.removeItem).toHaveBeenCalledTimes(2);
+    expect(await reload().loadSlot('slot-1')).toMatchObject({ reason: 'empty' });
+  });
+
+  it.each(['unavailable', 'corrupt', 'checkpoint', 'marker'])(
+    'retains the fallback when a deletion marker cannot be written over a primary in state %s',
+    async (state) => {
+      const { reload, primary, fallback, open, deletePrimary, localStorage } = createStores();
+      const backup = serializeSave(garden(900), 'Latest', now);
+      fallback.set(key, backup);
+      primary.set('slot-1', serializeSave(garden(600), 'Earlier', past));
+      if (state === 'corrupt') primary.set('slot-1', '{');
+      if (state === 'marker') primary.set('slot-1', { slotId: 'slot-1', deleted: true, writtenAt: 1 });
+      if (state === 'unavailable') open.mockImplementation(quotaExceeded);
+      const original = primary.get('slot-1');
+      deletePrimary.mockImplementation(quotaExceeded);
+      localStorage.setItem.mockImplementation(quotaExceeded);
+
+      await reload().deleteSlot('slot-1');
+      open.mockReset();
+      expect(localStorage.removeItem).not.toHaveBeenCalled();
+      expect(primary.get('slot-1')).toBe(original);
+      expect(fallback.get(key)).toBe(backup);
+      await expectCheckpoint(reload(), 900);
+    },
+  );
+
+  it('does not discard the fallback when accessing the IndexedDB factory itself throws', async () => {
+    const { fallback, localStorage } = createStores();
+    const backup = serializeSave(garden(900), 'Latest', now);
+    fallback.set(key, backup);
+    localStorage.setItem.mockImplementation(quotaExceeded);
+    vi.stubGlobal('indexedDB', null);
+    try {
+      Object.defineProperty(globalThis, 'indexedDB', { configurable: true, get: quotaExceeded });
+      const driver = new PersistenceDriver({ localStorage: localStorage as unknown as Storage });
+      await driver.deleteSlot('slot-1');
+      expect(fallback.get(key)).toBe(backup);
+      expect(localStorage.removeItem).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('handles temporary unavailability without claiming an unwritten checkpoint', async () => {

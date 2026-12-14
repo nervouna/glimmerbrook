@@ -231,7 +231,7 @@ import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
 import { type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
-import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
+import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
@@ -1028,20 +1028,26 @@ export class GameApp {
 
   async saveToSlot(slotId: SaveSlotId, isMidDay = true): Promise<boolean> {
     this.syncPlayerPositionToWorld();
-    const res = await this.persistence.saveSlot(slotId, this.world, {
-      slotName: slotId,
-      isMidDay,
-    });
-    if (this.disposed) return false;
-    if (this.activeSaveSlot !== slotId) this.closeWildsong();
-    this.activeSaveSlot = slotId;
-    const slots = await this.persistence.listSlots();
-    if (this.disposed) return false;
-    gameStore.getState().setSaveSlots(slots, slotId);
-    if (res.ok) {
-      this.showToast('pause.savedSuccess');
+    const world = this.world;
+    const active = this.activeSaveSlot;
+    let slots: SaveSlotSummary[] | null;
+    try {
+      const result = await this.persistence.saveSlot(slotId, world, { slotName: slotId, isMidDay });
+      slots = result.ok ? await this.persistence.listSlots() : null;
+    } catch {
+      slots = null;
     }
-    return res.ok;
+    if (this.disposed || world !== this.world || active !== this.activeSaveSlot) return false;
+    if (!slots) {
+      const kind = isMidDay ? 'manual' : 'overnight';
+      gameStore.setState({ saveFailure: { slotId, kind }, toast: null });
+      return false;
+    }
+    if (active !== slotId) this.closeWildsong();
+    this.activeSaveSlot = slotId;
+    gameStore.getState().setSaveSlots(slots, slotId);
+    this.showToast('pause.savedSuccess');
+    return true;
   }
 
   async loadFromSlot(slotId: SaveSlotId): Promise<boolean> {
@@ -1519,13 +1525,13 @@ export class GameApp {
       toggleWorldMap: () => this.toggleWorldMap(),
       closeWorldMap: () => this.closeWorldMap(),
       resumeGame: () => this.closePauseModal(),
-      saveNow: async () => {
+      saveNow: () => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(this.activeSaveSlot, true);
+        return this.saveToSlot(this.activeSaveSlot, true);
       },
-      saveToSlot: async (slotId) => {
+      saveToSlot: (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(slotId, true);
+        return this.saveToSlot(slotId, true);
       },
       loadFromSlot: async (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
@@ -1846,9 +1852,7 @@ export class GameApp {
       loadSlotFromTitle: async (slotId) => {
         await this.loadSlotFromTitle(slotId);
       },
-      deleteSaveSlot: async (slotId) => {
-        await this.deleteSaveSlot(slotId);
-      },
+      deleteSaveSlot: (slotId) => this.deleteSaveSlot(slotId),
       returnToTitle: () => {
         this.sceneManager.foleySynth.playUiClick();
         this.openTitleDiorama();
@@ -2057,13 +2061,24 @@ export class GameApp {
     this.renderSingleFrame(0);
   }
 
-  private async deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+  private async deleteSaveSlot(slotId: SaveSlotId): Promise<boolean> {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
-    await this.persistence.deleteSlot(slotId);
-    if (this.disposed) return;
-    await this.refreshSlotList();
+    let slots: SaveSlotSummary[] | null;
+    try {
+      await this.persistence.deleteSlot(slotId);
+      slots = await this.persistence.listSlots();
+    } catch {
+      slots = null;
+    }
+    if (this.disposed || !this.titleScreenOpen) return false;
+    if (!slots?.some((slot) => slot.slotId === slotId && slot.status === 'empty')) {
+      gameStore.setState({ saveFailure: { slotId, kind: 'delete' }, toast: null });
+      return false;
+    }
+    gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
     this.showToast('title.slotDeletedToast');
+    return true;
   }
 
   openArrivalLetter(fromDesk = false, playClick = true): void {
@@ -3950,7 +3965,7 @@ export class GameApp {
   private async refreshSlotList(): Promise<void> {
     const slots = await this.persistence.listSlots();
     if (!this.disposed) {
-      gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
+      gameStore.getState().setSaveSlots(slots);
     }
   }
 
