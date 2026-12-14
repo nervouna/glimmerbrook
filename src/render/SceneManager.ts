@@ -15,6 +15,7 @@ import { ensureZone, getActiveZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
+import { CharacterPoseBatch } from './CharacterPoseBatch';
 import { CharacterRig } from './CharacterRig';
 import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
@@ -126,6 +127,7 @@ export class SceneManager {
   readonly pipeline: PixelPipeline;
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
+  private readonly characterPose: CharacterPoseBatch;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
@@ -319,7 +321,8 @@ export class SceneManager {
     const spawnY = samplePlayerGroundY(activeZone, spawnX, spawnZ);
     this.characterRig.setPosition(spawnX, spawnY, spawnZ);
     this.cameraRig.snapToTarget(spawnX, spawnY + 0.45, spawnZ);
-    this.scene.add(this.characterRig.root);
+    this.characterPose = new CharacterPoseBatch(this.characterRig);
+    this.scene.add(this.characterPose);
 
     this.applyActiveZoneVisibility(world);
     this.syncZoneState(world);
@@ -443,6 +446,7 @@ export class SceneManager {
   }
 
   private renderPhotoCanvas(includeFrame: boolean, caption: string): HTMLCanvasElement {
+    this.characterPose.sync();
     this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
     const sourceCanvas = this.renderer.domElement;
     if (!includeFrame) {
@@ -892,6 +896,7 @@ export class SceneManager {
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
+    this.characterPose.sync();
 
     if (this.titleScreenActive) {
       const driftX = Math.sin(this.elapsedSeconds * 0.24) * 0.35;
@@ -1085,6 +1090,7 @@ export class SceneManager {
     this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
     this.festivalRenderer.dispose();
+    this.characterPose.dispose();
     this.characterRig.dispose();
     this.musicSequencer.dispose();
     this.audioEngine.dispose();
