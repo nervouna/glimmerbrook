@@ -370,6 +370,6 @@ describe('M11-C: Year 2+ Valley Mastery Hall, Blessings, Crown & v2.0.0', () => 
       expect(t(locale, 'journal.tabs.mastery').trim().length).toBeGreaterThan(0);
     }
 
-    expect(pkg.version).toBe('2.0.0');
+    expect(pkg.version).toBe('3.0.0');
   });
 });
