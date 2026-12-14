@@ -1,8 +1,12 @@
+import { projectsEn } from './projects';
+import { fieldEn } from './field';
 import { scoreEn } from './gardenScore';
 import { guestsEn } from './guests';
 import type { Dictionary } from './zh';
 
 export const en: Dictionary = {
+  projects: projectsEn,
+  field: fieldEn,
   score: scoreEn,
   guests: guestsEn,
   app: {

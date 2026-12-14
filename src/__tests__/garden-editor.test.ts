@@ -97,6 +97,100 @@ describe('Garden editor input boundaries', () => {
     vi.unstubAllGlobals();
   });
 
+  it('walks the first keyboard sequence from the letter to a watered seed', () => {
+    game.setWeather('sunny');
+    game.openArrivalLetter();
+    key('Enter');
+    key('Space');
+    expect(game.world.objectiveStep).toBe(1);
+    key('Digit8');
+    key('Space');
+    expect(gameStore.getState().fieldHint).toMatchObject({ cropId: 'turnip', watered: false });
+    key('Digit2');
+    key('Space');
+    expect(game.world.objectiveStep).toBe(3);
+    expect(gameStore.getState().fieldHint?.watered).toBe(true);
+    gameStore.getState().actions?.dismissObjective();
+    expect(game.world.objectiveDismissed).toBe(true);
+  });
+
+  it('cycles snapped play views and restores the target across temporary cameras', () => {
+    const rig = game.sceneManager.cameraRig;
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyV');
+    key('KeyV', true);
+    expect(rig.targetWorldHeight).toBe(10);
+    key('KeyP');
+    gameStore.getState().actions?.setPhotoZoom(19);
+    key('KeyV');
+    expect(rig.targetWorldHeight).toBe(19);
+    key('Escape');
+    expect(rig.targetWorldHeight).toBe(10);
+    key('KeyB');
+    key('KeyV');
+    expect(gameStore.getState().garden?.overview).toBe(true);
+    rig.setZoom(26, true);
+    key('Escape');
+    expect(rig.worldHeight).toBe(10);
+    expect(rig.isSnappingActive).toBe(true);
+    expect(rig.getTexelWorldSize()).toBe(10 / rig.logicalHeight);
+    gameStore.getState().actions?.setAccessibilitySettings({ reducedMotion: true });
+    gameStore.getState().actions?.cycleView();
+    expect(rig.worldHeight).toBe(21);
+    game.setPlayerPosition(19.5, 8.5);
+    key('KeyF');
+    expect(gameStore.getState().restBenchOpen).toBe(true);
+    key('KeyV');
+    gameStore.getState().actions?.standUpFromBench();
+    expect(rig.worldHeight).toBe(21);
+    key('KeyV');
+    expect(rig.worldHeight).toBe(15);
+  });
+
+  it('keeps the chosen view during a guest call and resets it for QA presets', () => {
+    const rig = game.sceneManager.cameraRig;
+    key('KeyV');
+    game.applyPreset('wildsong_garden');
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyV');
+    key('KeyF');
+    expect(gameStore.getState().guest?.visit.id).toBe('wren');
+    key('KeyV');
+    key('Escape');
+    expect(rig.targetWorldHeight).toBe(10);
+  });
+
+  it('keeps native range keys while forwarding only photo commands from a focused slider', () => {
+    class Slider {
+      tagName = 'INPUT';
+      type = 'range';
+    }
+    vi.stubGlobal('HTMLElement', Slider);
+    const target = new Slider() as unknown as HTMLElement;
+    const press = (code: string) => {
+      const preventDefault = vi.fn();
+      game.inputController.handleKey({ code, target, repeat: false, shiftKey: false, preventDefault });
+      return preventDefault;
+    };
+    const rig = game.sceneManager.cameraRig;
+    press('KeyP');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+    press('KeyV');
+    expect(rig.targetWorldHeight).toBe(15);
+    key('KeyP');
+    expect(press('ArrowLeft')).not.toHaveBeenCalled();
+    press('KeyQ');
+    expect(rig.isRotating).toBe(true);
+    press('Escape');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+    rig.setAzimuthIndex(0, true);
+    key('KeyP');
+    press('KeyE');
+    expect(rig.isRotating).toBe(true);
+    press('KeyP');
+    expect(gameStore.getState().photoModeOpen).toBe(false);
+  });
+
   function box() {
     return gameStore.getState().garden!.score!;
   }
@@ -104,6 +198,96 @@ describe('Garden editor input boundaries', () => {
   function score(command: ScoreCommand) {
     return gameStore.getState().actions!.scoreCommand(box(), command);
   }
+
+  it('cancels stale Brookside deliveries across interruptions, repeat clicks, inventory changes and slot loads', async () => {
+    game.applyPreset('brookside_projects');
+    const actions = gameStore.getState().actions!;
+    const dialogue = () => gameStore.getState().dialogue!;
+    const reopen = () => {
+      game.openNpcDialogue('mina');
+      actions.projectCommand(dialogue(), 'open');
+    };
+    reopen();
+    expect(dialogue().textKey).toBe('projects.mina.invite');
+    actions.projectCommand(dialogue(), { plan: 'a' });
+    const project = game.world.projects.mina!;
+    const slot = game.world.player.inventory.findIndex((item) => item?.itemId === 'turnip' && item.quality === 1);
+    const item = game.world.player.inventory[slot]!;
+    const payment = { ...item, count: 1, slot, project };
+    const stale = dialogue();
+    actions.closeDialogue();
+    actions.projectCommand(stale, payment);
+    reopen();
+    actions.projectCommand(stale, payment);
+    expect(game.world.projects.mina?.given).toBe(0);
+    game.world.player.inventory[slot] = { ...item, quality: 0 };
+    actions.projectCommand(dialogue(), payment);
+    expect(game.world.projects.mina).toEqual(project);
+    expect(game.world.player.inventory[slot]?.count).toBe(item.count);
+    game.world.player.inventory[slot] = item;
+    actions.closeDialogue();
+    reopen();
+    const current = dialogue();
+    actions.projectCommand(current, payment);
+    actions.projectCommand(current, payment);
+    expect(game.world.projects.mina?.given).toBe(1);
+    expect(dialogue().textKey).toBe('projects.mina.a.progress');
+    expect(await game.saveToSlot('slot-1')).toBe(true);
+    const previous = dialogue();
+    actions.projectCommand(previous, { plan: 'b' });
+    expect(dialogue().textKey).toBe('projects.mina.b.progress');
+    expect(await game.loadFromSlot('slot-1')).toBe(true);
+    expect(dialogue()).toBeNull();
+    reopen();
+    actions.projectCommand(previous, { plan: 'b' });
+    expect(dialogue().textKey).toBe('projects.mina.a.progress');
+    game.applyPreset('wildsong_score');
+    expect(dialogue()).toBeNull();
+    expect(gameStore.getState().projects).toEqual({});
+  });
+
+  it('keeps the favorite and visitor intact and remembers only a finished four-part concert', async () => {
+    game.applyPreset('brookside_projects');
+    const actions = gameStore.getState().actions!;
+    game.enterZone('homestead');
+    actions.gardenCommand('toggle');
+    actions.gardenCommand('score');
+    expect(box().parts).toEqual(['bram', 'sora', 'oren']);
+    await score({ part: 'mina' });
+    expect(box().parts).not.toContain('mina');
+    actions.gardenCommand('toggle');
+    const world = game.world;
+    game.openNpcDialogue('bram');
+    const revealed = structuredClone(world);
+    actions.projectCommand(gameStore.getState().dialogue!, 'open');
+    expect(gameStore.getState().dialogue?.textKey).toBe('projects.bram.b.reveal');
+    expect(world).toEqual(revealed);
+    actions.closeDialogue();
+    const favorite = structuredClone(world.gardenScore);
+    expect(favorite?.voice).toBe('hare');
+    world.projects = { ...world.projects, mina: { stage: 'built', plan: 'a', given: 3 } };
+    actions.gardenCommand('toggle');
+    actions.gardenCommand('score');
+    await score('concert');
+    game.stepFrames(15);
+    await score('stop');
+    expect(world.ensemblePlayed).toBe(false);
+    await score({ part: 'bram' });
+    await score('concert');
+    game.stepFrames(420);
+    expect(world.ensemblePlayed).toBe(false);
+    await score({ part: 'bram' });
+    for (let i = 0; i < 2; i++) {
+      await score('concert');
+      game.stepFrames(420);
+      expect(box().mode).toBeNull();
+      expect(world.ensemblePlayed).toBe(true);
+      expect(world.gardenScore).toEqual(favorite);
+      expect(box().draft).toEqual(favorite);
+      expect(world.guests.today).toHaveLength(3);
+      expect(game.sceneManager.musicSequencer.setGardenPlaying).toHaveBeenLastCalledWith(false);
+    }
+  });
 
   it('keeps a deliberate favorite local through cancel, edit, undo, reset, slot changes and stale commands', async () => {
     await game.saveToSlot('slot-2');

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SaveSlotId, SaveSlotSummary } from '../game/Persistence';
+import { latestByWriteTime, type SaveSlotId, type SaveSlotSummary } from '../game/Persistence';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
 import { formatClock } from '../sim/time';
@@ -21,26 +21,6 @@ function SpeakerGlyph({ muted }: { muted: boolean }) {
       )}
     </svg>
   );
-}
-
-function findLatestValidSlot(
-  slots: readonly SaveSlotSummary[],
-): Extract<SaveSlotSummary, { status: 'valid' }> | null {
-  const valid = slots.filter(
-    (slot): slot is Extract<SaveSlotSummary, { status: 'valid' }> => slot.status === 'valid',
-  );
-  if (valid.length === 0) {
-    return null;
-  }
-  valid.sort((a, b) => {
-    const tA = Date.parse(a.meta.savedAtIso);
-    const tB = Date.parse(b.meta.savedAtIso);
-    if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) {
-      return tB - tA;
-    }
-    return b.meta.savedAtIso.localeCompare(a.meta.savedAtIso);
-  });
-  return valid[0] ?? null;
 }
 
 function slotNumber(slotId: SaveSlotId): string {
@@ -77,7 +57,7 @@ export function ConnectedTitleDiorama() {
     return null;
   }
 
-  const latestValid = findLatestValidSlot(saveSlots);
+  const latestValid = latestByWriteTime(saveSlots.filter((slot) => slot.status === 'valid'));
   const hasEmptySlot = saveSlots.some((slot) => slot.status === 'empty');
 
   const handleNewValleyClick = () => {

@@ -1,8 +1,12 @@
+import type { Plan } from '../content/projects';
+import type { Contribution, Projects } from '../sim/projects';
+import { knownVoices } from '../sim/gardenScore';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
 import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
+import { shallow } from 'zustand/vanilla/shallow';
 import { useStore } from 'zustand';
 import type { CurioId } from '../content/curios';
 import type { FishId } from '../content/fish';
@@ -15,6 +19,7 @@ import {
   normalizeAccessibilitySettings,
 } from '../sim/accessibility';
 import type { FestivalParticipationResult } from '../sim/festivals';
+import { inspectField, type FieldHint } from '../sim/fieldHint';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
@@ -84,7 +89,10 @@ export interface ContextualPromptState {
   itemKey?: string;
 }
 
+export type ProjectCommand = 'open' | { plan: Plan } | Contribution;
+
 export interface DialogueSnapshot {
+  projectOpen?: boolean;
   npcId: NpcId;
   expression: NpcExpression;
   textKey: string;
@@ -151,6 +159,7 @@ export interface ChestModalTarget {
 
 export interface GameUIActions {
   guestCommand: (view: GuestView, command: GuestCommand) => void;
+  cycleView: () => void;
   gardenCommand: (command: GardenCommand) => void;
   scoreCommand: (view: ScoreView, command: ScoreCommand) => Promise<void>;
   selectHotbarSlot: (slotIndex: number) => void;
@@ -168,6 +177,7 @@ export interface GameUIActions {
   dismissObjective: () => void;
   dismissMorningNote: () => void;
   dismissFishingCatch: () => void;
+  projectCommand: (view: DialogueSnapshot, command: ProjectCommand) => void;
   closeDialogue: () => void;
   giftInDialogue: () => void;
   deliverQuestInDialogue: (requestId: string) => void;
@@ -262,6 +272,8 @@ export interface GameUIActions {
 
 export interface GameUIState {
   guest: GuestView | null;
+  projects: Projects;
+  learnedCalls: number;
   guestVisits: readonly GuestVisit[];
   garden: GardenSnapshot | null;
   locale: Locale;
@@ -279,6 +291,7 @@ export interface GameUIState {
   playerTile: { x: number; y: number };
   cameraYawIndex: CameraYawIndex;
   hoveredTile: HoveredTileSnapshot | null;
+  fieldHint: FieldHint | null;
   qaTelemetryEnabled: boolean;
   qaTelemetry: QATelemetry | null;
 
@@ -712,6 +725,8 @@ export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
     guest: null,
+    projects: {},
+    learnedCalls: 0,
     guestVisits: [],
     garden: null,
     hudVisible: true,
@@ -728,6 +743,7 @@ export function createGameStore() {
     playerTile: { x: 17, y: 7 },
     cameraYawIndex: 0,
     hoveredTile: null,
+    fieldHint: null,
     qaTelemetryEnabled: false,
     qaTelemetry: null,
 
@@ -958,6 +974,9 @@ export function createGameStore() {
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
+        const showField = state.hudVisible && !state.titleScreenOpen && !state.photoModeOpen &&
+          !state.garden && !state.guest && !state.restBenchOpen;
+        const fieldHint = showField ? inspectField(world, hoveredTile) : null;
         const sameHover =
           state.hoveredTile === hoveredTile ||
           (state.hoveredTile !== null &&
@@ -1093,6 +1112,7 @@ export function createGameStore() {
         const sameFocus =
           Math.abs(state.photoFocus.x - nextFocus.x) < 0.05 &&
           Math.abs(state.photoFocus.y - nextFocus.y) < 0.05;
+        const learnedCalls = knownVoices(world).length;
         const nextDailySketch: DailySketchState = world.dailySketch ?? state.dailySketch;
         const sameDailySketch = areDailySketchesEqual(state.dailySketch, nextDailySketch);
         const nextPhotoAlbum = world.photoAlbum ?? [];
@@ -1112,6 +1132,8 @@ export function createGameStore() {
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
+          state.projects === world.projects &&
+          state.learnedCalls === learnedCalls &&
           state.guestVisits === world.guests.today &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
@@ -1126,6 +1148,7 @@ export function createGameStore() {
           state.objectiveDismissed === world.objectiveDismissed &&
           sameTile &&
           sameHover &&
+          shallow(state.fieldHint, fieldHint) &&
           sameHotbar &&
           sameInventory &&
           samePins &&
@@ -1166,11 +1189,14 @@ export function createGameStore() {
           weather: world.weather,
           tomorrowWeather: world.tomorrowWeather,
           restorationStage: world.restorationStage,
+          projects: world.projects,
+          learnedCalls,
           guestVisits: world.guests.today,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,
           hoveredTile,
+          fieldHint,
           paused,
           gold: world.player.gold,
           stamina: world.player.stamina,

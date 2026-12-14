@@ -70,6 +70,7 @@ export interface InputCallbacks {
   onGiftNpc?: () => void;
   onDialogueAdvance?: () => void;
   onDismissArrivalLetter?: () => void;
+  onCycleView?: () => void;
   onTogglePhotoMode?: () => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
@@ -359,13 +360,20 @@ export class InputController {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (this.isTypingTarget(event.target)) return;
     if ((this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.() || this.callbacks.isScoreOpen?.()) &&
         (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)) return;
     this.handleKey(event);
   };
 
-  handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'>): void {
+  handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'> & {
+    target?: EventTarget | null;
+  }): void {
+    const target = event.target;
+    if (target && this.isTypingTarget(target)) {
+      const photoRange = this.callbacks.isPhotoModeOpen?.() &&
+        (target as HTMLInputElement).type === 'range';
+      if (!photoRange || !['Escape', 'KeyP', 'KeyQ', 'KeyE'].includes(event.code)) return;
+    }
     if (this.callbacks.isScoreOpen?.()) {
       if (event.repeat) return;
       if (event.code === 'KeyN') this.callbacks.onToggleMute?.();
@@ -524,6 +532,11 @@ export class InputController {
 
     if (event.code === 'KeyF' && !event.repeat) {
       this.callbacks.onSecondaryInteract?.(event.shiftKey);
+      return;
+    }
+
+    if (event.code === 'KeyV') {
+      if (!event.repeat) this.callbacks.onCycleView?.();
       return;
     }
 

@@ -3,6 +3,7 @@ import type { Season, Weather, ZoneId } from '../sim/state';
 import { DAYS_PER_SEASON, MINUTES_PER_DAY } from '../sim/time';
 
 export type QAPresetName =
+  | 'brookside_projects'
   | 'wildsong_score'
   | 'wildsong_garden'
   | 'dawn'
@@ -59,6 +60,18 @@ export interface QAPresetConfig {
 }
 
 export const QA_PRESETS: Record<QAPresetName, QAPresetConfig> = {
+  brookside_projects: {
+    name: 'brookside_projects',
+    year: 1,
+    season: 'spring',
+    day: 6,
+    minuteOfDay: 600,
+    weather: 'breezy',
+    activeZone: 'square',
+    cameraYawIndex: 0,
+    playerPosition: { x: 10.5, z: 8.5 },
+    paused: false,
+  },
   wildsong_score: {
     name: 'wildsong_score',
     year: 1,
