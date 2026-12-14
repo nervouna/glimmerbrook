@@ -5,6 +5,15 @@ import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { TileGround, ZoneId, ZoneLayoutProp, ZoneState } from '../sim/state';
 import {
+  buildCutaway,
+  buildFloor,
+  buildNorthWall,
+  buildWestWall,
+  buildWindow,
+} from './FarmhouseArt';
+import { addFarmhouseEffects, buildEmbers, buildFlame, cutAwayNearWall } from './FarmhouseEffects';
+import { buildCrown, buildFurniture, buildTrophy } from './FarmhouseFurniture';
+import {
   BASIN_DEEP_Y,
   BASIN_SHALLOW_Y,
   GeometryBuilder,
@@ -2880,649 +2889,118 @@ export function buildFarmhouseScene(
   initialGrandMaster = false,
 ): FarmhouseSceneObjects {
   const group = new THREE.Group();
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
 
-  const floorY = PORCH_HEIGHT;
+  function addSolid(
+    name: string,
+    geometry: THREE.BufferGeometry,
+    outlineObjectId: number,
+    options: Partial<ConstructorParameters<typeof PixelToonMaterial>[0]> = {},
+  ) {
+    const material = new PixelToonMaterial({
+      sharedUniforms, vertexColors: true, outlineObjectId, ...options,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.position.y = PORCH_HEIGHT;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(mesh);
+    return mesh;
+  }
 
-  // 1. Warm Cedar Plank Floorboards + Dark Timber Surround Skirt + Woven Rug + Door Mat
-  const floorBuilder = new GeometryBuilder();
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const uv = computeAtlasUVRect(
-        TERRAIN_ATLAS_SPEC,
-        TERRAIN_SLOTS.wood,
-        (tx & 1) * 16,
-        (ty & 1) * 16,
-        16,
-        16,
-      );
-      floorBuilder.addQuad(
-        v3(tx, floorY, ty),
-        v3(tx + 1, floorY, ty),
-        v3(tx + 1, floorY, ty + 1),
-        v3(tx, floorY, ty + 1),
-        v3(0, 1, 0),
-        uv.u0,
-        uv.v0,
-        uv.u1,
-        uv.v1,
-      );
+  function addGlow(name: string, geometry: THREE.BufferGeometry, id: number, emissive: string) {
+    const mesh = addSolid(name, geometry, id, { emissive, emissiveNightScaled: false });
+    mesh.castShadow = false;
+    assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
+    return mesh;
+  }
+
+  const floor = addSolid('farmhouse_floor', buildFloor(zone.width, zone.height), 1, {
+    map: bundle.terrainAtlas,
+  });
+  floor.castShadow = false;
+  addSolid('farmhouse_cutaway_walls', buildCutaway(), 10);
+  const backdrop = { occlusionCutout: true, occlusionRadius: 0.11, occlusionInnerRadius: 0.055 };
+  const north = addSolid('farmhouse_backdrop_walls', buildNorthWall(), 10, backdrop);
+  const west = addSolid('farmhouse_west_wall', buildWestWall(), 10, backdrop);
+  const window = addGlow('farmhouse_window', buildWindow(), 12, PALETTE.snowHighlight);
+  cutAwayNearWall(north, 'z');
+  cutAwayNearWall(west, 'x');
+  cutAwayNearWall(window, 'x');
+
+  addSolid('farmhouse_furniture', buildFurniture(), 20);
+  const flame = addGlow('farmhouse_flame', buildFlame(), 36, PALETTE.hearthOrange);
+  flame.position.set(7, PORCH_HEIGHT + 7 / 16, 27 / 16);
+  const embers = addGlow('farmhouse_kitchen_burner', buildEmbers(), 38, PALETTE.warmLantern);
+  const effects = addFarmhouseEffects(group, window.material, flame, embers.material);
+  effects.setSeason(bundle.season);
+
+  const trophies = [1, 2, 3, 4].map(stage => {
+    const trophy = addSolid(`farmhouse_trophy_${stage}`, buildTrophy(stage), 39 + stage, {
+      emissive: PALETTE.fireflyGlow,
+      emissiveIntensity: stage === 4 ? 0.4 : 0,
+      emissiveNightScaled: false,
+    });
+    trophy.position.set((145 + stage * 6) / 16, PORCH_HEIGHT + 18 / 16, 1.5);
+    if (stage === 4) trophy.layers.enable(LAYER_EMISSIVE);
+    return trophy;
+  });
+  function setRestorationStage(stage: number) {
+    for (let index = 0; index < trophies.length; index++) {
+      trophies[index]!.visible = stage >= index + 1;
     }
   }
-  // Dark outer foundation plinth under cabin (#1b1620 / deep bark)
-  floorBuilder.addTiledBox(
-    zone.width * 0.5,
-    floorY - 0.42,
-    zone.height * 0.5,
-    zone.width + 0.25,
-    0.75,
-    zone.height + 0.25,
-    TERRAIN_ATLAS_SPEC,
-    TERRAIN_SLOTS.cliff,
-    '#342938',
-  );
-  // Braided woven hearth rug (x: 5.0..8.6, z: 2.8..5.4) rendered as one cohesive woven frame
-  const rugUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.hearthRug, 0, 0, 32, 32);
-  floorBuilder.addQuad(
-    v3(5.0, floorY + 0.025, 2.8),
-    v3(8.6, floorY + 0.025, 2.8),
-    v3(8.6, floorY + 0.025, 5.4),
-    v3(5.0, floorY + 0.025, 5.4),
-    v3(0, 1, 0),
-    rugUv.u0,
-    rugUv.v0,
-    rugUv.u1,
-    rugUv.v1,
-  );
-  // Warm entry exit doormat (x: 5..7, z: 9..10)
-  floorBuilder.addQuad(
-    v3(5.125, floorY + 0.025, 9.05),
-    v3(6.875, floorY + 0.025, 9.05),
-    v3(6.875, floorY + 0.025, 9.8),
-    v3(5.125, floorY + 0.025, 9.8),
-    v3(0, 1, 0),
-    rugUv.u0,
-    rugUv.v0,
-    rugUv.u1,
-    rugUv.v1,
-    PALETTE.sand,
-  );
+  setRestorationStage(initialRestorationStage);
 
-  const floorGeom = floorBuilder.build();
-  geometries.push(floorGeom);
-  const floorMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
-    outlineObjectId: 1,
-    receiveShadow: true,
-  });
-  materials.push(floorMat);
-  const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-  floorMesh.receiveShadow = true;
-  assignRenderLayers(floorMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(floorMesh);
-
-  // 2. Interior Walls: Backdrop North & West Walls keep occlusionCutout; South & East Cutaway Walls stay crisp & un-stippled
-  const backdropWallBuilder = new GeometryBuilder();
-  const cutawayWallBuilder = new GeometryBuilder();
-  const northHeight = 2.125;
-  const cutawayHeight = 0.4375;
-
-  // North Wall segments leaving recess for Mullioned Window at x=1.5..3.0
-  backdropWallBuilder.addTiledBox(
-    0.75,
-    floorY + northHeight * 0.5,
-    0.5,
-    1.5,
-    northHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    7.5,
-    floorY + northHeight * 0.5,
-    0.5,
-    9.0,
-    northHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    2.25,
-    floorY + 0.4375,
-    0.5,
-    1.5,
-    0.875,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    2.25,
-    floorY + 1.875,
-    0.5,
-    1.5,
-    0.5,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    6.0,
-    floorY + northHeight + 0.09375,
-    0.5,
-    12.0,
-    0.1875,
-    1.0,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  // West Wall (x: 0.0625..0.9375, z: 0.9375..10.0) flush against North wall
-  backdropWallBuilder.addTiledBox(
-    0.5,
-    floorY + northHeight * 0.5,
-    5.46875,
-    0.875,
-    northHeight,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    0.5,
-    floorY + northHeight + 0.09375,
-    5.5,
-    1.0,
-    0.1875,
-    9.0,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  const backdropWallGeom = backdropWallBuilder.build();
-  geometries.push(backdropWallGeom);
-  const wallMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: true,
-    occlusionRadius: 0.11,
-    occlusionInnerRadius: 0.055,
-  });
-  materials.push(wallMat);
-  const wallMesh = new THREE.Mesh(backdropWallGeom, wallMat);
-  wallMesh.name = 'farmhouse_backdrop_walls';
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  assignRenderLayers(wallMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(wallMesh);
-
-  // East Cutaway Wainscot Wall (x: 11.0625..11.9375, z: 0.9375..10.0)
-  cutawayWallBuilder.addTiledBox(
-    11.5,
-    floorY + cutawayHeight * 0.5,
-    5.46875,
-    0.875,
-    cutawayHeight,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    11.5,
-    floorY + cutawayHeight + 0.0625,
-    5.46875,
-    0.95,
-    0.125,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  // South Cutaway Front Walls flush against West/East corners & doorway jambs (no stipple or seam gaps)
-  cutawayWallBuilder.addTiledBox(
-    2.953125,
-    floorY + cutawayHeight * 0.5,
-    9.5,
-    4.03125,
-    cutawayHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    2.953125,
-    floorY + cutawayHeight + 0.0625,
-    9.5,
-    4.03125,
-    0.125,
-    0.95,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    9.046875,
-    floorY + cutawayHeight * 0.5,
-    9.5,
-    4.03125,
-    cutawayHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    9.028125,
-    floorY + cutawayHeight + 0.0625,
-    9.5,
-    3.99375,
-    0.125,
-    0.95,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  // Full-depth doorway timber jamb caps + stone threshold sill
-  cutawayWallBuilder.addTiledBox(
-    5.0625,
-    floorY + 0.36,
-    9.5,
-    0.1875,
-    0.72,
-    0.98,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    6.9375,
-    floorY + 0.36,
-    9.5,
-    0.1875,
-    0.72,
-    0.98,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    6.0,
-    floorY + 0.008,
-    9.5,
-    1.6875,
-    0.016,
-    0.92,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.dressedStone,
-  );
-
-  const cutawayWallGeom = cutawayWallBuilder.build();
-  geometries.push(cutawayWallGeom);
-  const cutawayWallMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: false,
-  });
-  materials.push(cutawayWallMat);
-  const cutawayWallMesh = new THREE.Mesh(cutawayWallGeom, cutawayWallMat);
-  cutawayWallMesh.name = 'farmhouse_cutaway_walls';
-  cutawayWallMesh.castShadow = true;
-  cutawayWallMesh.receiveShadow = true;
-  assignRenderLayers(cutawayWallMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(cutawayWallMesh);
-
-  // 3. Mullioned Window Pane + Soft Dynamic Daylight/Moonlight Shaft
-  const winBuilder = new GeometryBuilder();
-  winBuilder.addTiledBox(
-    2.25,
-    floorY + 1.25,
-    0.9375,
-    1.25,
-    0.875,
-    0.125,
-    EMISSIVE_ATLAS_SPEC,
-    EMISSIVE_SLOTS.windowPane,
-  );
-  const winGeom = winBuilder.build();
-  geometries.push(winGeom);
-  const winMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 12,
-    emissive: PALETTE.warmLantern,
-    emissiveIntensity: 0.72,
+  const crown = addSolid('farmhouse_mastery_crown', buildCrown(), 45, {
+    emissive: PALETTE.sunflowerGold,
+    emissiveIntensity: 0.5,
     emissiveNightScaled: false,
   });
-  materials.push(winMat);
-  const winMesh = new THREE.Mesh(winGeom, winMat);
-  assignRenderLayers(winMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(winMesh);
-
-  const shaftGeom = new THREE.PlaneGeometry(1.35, 2.5);
-  shaftGeom.rotateX(-Math.PI * 0.5);
-  geometries.push(shaftGeom);
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#ffdf9a'),
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-  });
-  materials.push(shaftMat);
-  const shaftMesh = new THREE.Mesh(shaftGeom, shaftMat);
-  shaftMesh.position.set(2.35, floorY + 0.012, 2.25);
-  shaftMesh.rotation.y = 0.18;
-  assignRenderLayers(shaftMesh, [LAYER_FX]);
-  group.add(shaftMesh);
-
-  // 4. Cozy Furniture Props (Bed, Stone Hearth Fireplace, Trophy Shelf Frame, Almanac Desk)
-  const furnBuilder = new GeometryBuilder();
-
-  // Quilted Wooden Bed (x: 3..5, z: 2..4)
-  furnBuilder.addTiledBox(4.0, floorY + 0.25, 3.0, 1.75, 0.25, 1.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(4.0, floorY + 0.6875, 2.125, 1.8125, 0.75, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(4.0, floorY + 0.4375, 3.875, 1.8125, 0.375, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  // Mattress & fluffy cream pillow
-  furnBuilder.addTiledBox(4.0, floorY + 0.4375, 2.95, 1.5625, 0.1875, 1.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(4.0, floorY + 0.59375, 2.4375, 1.125, 0.125, 0.4375, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  // Patchwork quilt blocks
-  furnBuilder.addTiledBox(3.625, floorY + 0.5625, 3.25, 0.75, 0.125, 0.9375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(4.375, floorY + 0.5625, 3.25, 0.75, 0.125, 0.9375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.waterMid);
-  furnBuilder.addTiledBox(4.0, floorY + 0.575, 3.3125, 0.4375, 0.125, 0.4375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  // Nightstand + small lantern (x: 2.35, z: 2.4)
-  furnBuilder.addTiledBox(2.35, floorY + 0.3125, 2.4, 0.625, 0.625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-
-  // Kitchen Counter + Cast-Iron Hearth Stove + Simmering Copper Pot + Spice Shelf (x: 1..3, z: 1..2)
-  // Cast-iron hearth stove (west half, x: 1.0..1.875, z: 1.0..1.875)
-  furnBuilder.addTiledBox(1.4375, floorY + 0.0625, 1.4375, 0.875, 0.125, 0.875, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.darkStone);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.4375, 1.4375, 0.75, 0.625, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.slate);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.375, 1.78125, 0.4375, 0.3125, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.nightAmbient);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.78125, 1.4375, 0.8125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
-  furnBuilder.addTiledBox(1.25, floorY + 1.4375, 1.25, 0.25, 1.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
-  // Simmering copper soup pot
-  furnBuilder.addTiledBox(1.5, floorY + 0.9375, 1.46875, 0.375, 0.25, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.hearthOrange);
-  furnBuilder.addTiledBox(1.5, floorY + 1.09375, 1.46875, 0.3125, 0.0625, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.autumnOchre);
-  furnBuilder.addTiledBox(1.5, floorY + 1.15625, 1.46875, 0.125, 0.0625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  // Warm oak & terracotta prep counter (east half under window, top at 0.8125 < window sill 0.875)
-  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.4375, 1.0625, 0.75, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
-  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.8125, 0.875, 0.5, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(2.40625, floorY + 0.78125, 1.4375, 1.125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sand);
-  furnBuilder.addTiledBox(2.3125, floorY + 0.828125, 1.4375, 0.4375, 0.03125, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(2.75, floorY + 0.84375, 1.375, 0.1875, 0.0625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassMid);
-  // Warm spice shelf on solid west wall above stove
-  furnBuilder.addTiledBox(1.0625, floorY + 1.3125, 1.6875, 0.1875, 0.0625, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.5, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.6875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassLight);
-
-  // Stone Hearth Fireplace (x: 6..8, z: 1..2) with recessed opening for firebox
-  furnBuilder.addTiledBox(7.0, floorY + 0.09375, 1.5, 2.0, 0.1875, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 1.0, 1.22, 1.875, 1.875, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(6.265625, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.734375, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 1.4375, 1.375, 1.875, 1.0, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 2.1875, 1.3125, 1.125, 0.5625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  // Cedar mantle & decorative candle/kettle
-  furnBuilder.addTiledBox(7.0, floorY + 1.1875, 1.625, 2.0, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(6.4, floorY + 1.375, 1.625, 0.1875, 0.25, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(7.55, floorY + 1.34375, 1.625, 0.25, 0.1875, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.autumnOchre);
-  // Dark firebox backing recessed cleanly behind firewood logs & flames
-  furnBuilder.addTiledBox(7.0, floorY + 0.5625, 1.56, 1.0625, 0.75, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#221a24');
-  furnBuilder.addTiledBox(7.0, floorY + 0.25, 1.74, 0.75, 0.15625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, PALETTE.wetTilled);
-
-  // Valley Trophy Shelf (x: 9..11, z: 1..2) with recessed back panel so trophies sit visibly on the ledges
-  furnBuilder.addTiledBox(10.0, floorY + 0.875, 1.15, 1.875, 1.75, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(9.15, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.85, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.0, floorY + 1.70, 1.40, 1.875, 0.125, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.0, floorY + 0.5, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  furnBuilder.addTiledBox(10.0, floorY + 1.0625, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-
-  // Weathervane / Almanac Desk & Stool (x: 9..11, z: 4..6)
-  furnBuilder.addTiledBox(10.0, floorY + 0.75, 5.0, 1.375, 0.125, 1.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  for (const [lx, lz] of [
-    [9.4, 4.25],
-    [10.6, 4.25],
-    [9.4, 5.75],
-    [10.6, 5.75],
-  ] as const) {
-    furnBuilder.addTiledBox(lx, floorY + 0.375, lz, 0.15625, 0.75, 0.15625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  }
-  furnBuilder.addTiledBox(8.75, floorY + 0.375, 5.0, 0.5, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(8.75, floorY + 0.1875, 5.0, 0.25, 0.375, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  // Open Almanac parchment + bookmark
-  furnBuilder.addTiledBox(9.8, floorY + 0.85, 4.65, 0.5, 0.08, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(9.8, floorY + 0.9, 4.65, 0.0625, 0.03, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.roofTerracotta);
-  // Elder Oren's Day 1 arrival envelope + red wax seal
-  furnBuilder.addTiledBox(9.95, floorY + 0.84, 5.45, 0.4375, 0.04, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(9.95, floorY + 0.865, 5.45, 0.1, 0.03, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.mapleCrimson);
-  // Brass desk weathervane model
-  furnBuilder.addTiledBox(10.4, floorY + 1.0, 5.1, 0.125, 0.4, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
-  furnBuilder.addTiledBox(10.4, floorY + 1.2, 5.1, 0.4375, 0.0625, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
-
-  const furnGeom = furnBuilder.build();
-  geometries.push(furnGeom);
-  const furnMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 20,
-    receiveShadow: true,
-  });
-  materials.push(furnMat);
-  const furnMesh = new THREE.Mesh(furnGeom, furnMat);
-  furnMesh.castShadow = true;
-  furnMesh.receiveShadow = true;
-  assignRenderLayers(furnMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(furnMesh);
-
-  // 5. Flickering Fireplace Flames & Nightstand Lamp ([LAYER_OPAQUE, LAYER_EMISSIVE])
-  const flameBuilder = new GeometryBuilder();
-  flameBuilder.addTiledBox(0, 0.20, 0, 0.54, 0.38, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
-  flameBuilder.addTiledBox(-0.12, 0.34, 0.02, 0.24, 0.34, 0.18, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
-  flameBuilder.addTiledBox(0.12, 0.30, -0.01, 0.20, 0.28, 0.16, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
-  const flameGeom = flameBuilder.build();
-  geometries.push(flameGeom);
-  const flameMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 36,
-    emissive: PALETTE.hearthOrange,
-    emissiveIntensity: 1.45,
-    emissiveNightScaled: false,
-  });
-  materials.push(flameMat);
-  const flameMesh = new THREE.Mesh(flameGeom, flameMat);
-  flameMesh.position.set(7.0, floorY + 0.28, 1.80);
-  assignRenderLayers(flameMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(flameMesh);
-
-  const bedsideLampGeom = new THREE.BoxGeometry(0.22, 0.26, 0.22);
-  geometries.push(bedsideLampGeom);
-  const bedsideLampMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 37,
-    emissive: PALETTE.warmLantern,
-    emissiveIntensity: 1.2,
-    emissiveNightScaled: false,
-  });
-  materials.push(bedsideLampMat);
-  const bedsideLampMesh = new THREE.Mesh(bedsideLampGeom, bedsideLampMat);
-  bedsideLampMesh.position.set(2.35, floorY + 0.76, 2.4);
-  assignRenderLayers(bedsideLampMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(bedsideLampMesh);
-
-  const stoveEmberGeom = new THREE.BoxGeometry(0.28, 0.16, 0.04);
-  geometries.push(stoveEmberGeom);
-  const stoveEmberMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 38,
-    emissive: PALETTE.hearthOrange,
-    emissiveIntensity: 1.25,
-    emissiveNightScaled: false,
-  });
-  materials.push(stoveEmberMat);
-  const stoveEmberMesh = new THREE.Mesh(stoveEmberGeom, stoveEmberMat);
-  stoveEmberMesh.name = 'farmhouse_kitchen_burner';
-  stoveEmberMesh.position.set(1.4375, floorY + 0.375, 1.825);
-  assignRenderLayers(stoveEmberMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(stoveEmberMesh);
-
-  // 6. Stage-Reactive Valley Trophies on Trophy Shelf (Stages 1..4)
-  const trophyMeshes: THREE.Mesh[] = [];
-  const createTrophy = (
-    x: number,
-    y: number,
-    z: number,
-    colorHex: string,
-    emissive: boolean,
-  ): THREE.Mesh => {
-    const tb = new GeometryBuilder();
-    tb.addTiledBox(0, 0.06, 0, 0.26, 0.12, 0.26, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-    if (emissive) {
-      tb.addTiledBox(0, 0.18, 0, 0.2, 0.12, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-      tb.addTiledBox(-0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(-0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0, 0.32, 0, 0.1, 0.18, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
-    } else {
-      tb.addTiledBox(0, 0.24, 0, 0.2, 0.26, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-    }
-    const tGeom = tb.build();
-    geometries.push(tGeom);
-    const tMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 40 + trophyMeshes.length,
-      ...(emissive
-        ? {
-            emissive: PALETTE.fireflyGlow,
-            emissiveIntensity: 0.85,
-            emissiveNightScaled: false,
-          }
-        : {}),
-    });
-    materials.push(tMat);
-    const tMesh = new THREE.Mesh(tGeom, tMat);
-    tMesh.position.set(x, floorY + y, z);
-    tMesh.castShadow = true;
-    assignRenderLayers(
-      tMesh,
-      emissive ? [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE] : [LAYER_OPAQUE, LAYER_OUTLINE],
-    );
-    group.add(tMesh);
-    trophyMeshes.push(tMesh);
-    return tMesh;
-  };
-
-  createTrophy(9.45, 1.12, 1.48, PALETTE.stone, false);
-  createTrophy(9.82, 1.12, 1.48, PALETTE.sunflowerGold, false);
-  createTrophy(10.18, 1.12, 1.48, PALETTE.creamPlaster, false);
-  createTrophy(10.55, 1.12, 1.48, PALETTE.fireflyGlow, true);
-
-  let currentStage = initialRestorationStage;
-  const applyRestorationStage = (stage: number) => {
-    currentStage = Math.max(0, Math.min(4, Math.floor(stage)));
-    trophyMeshes.forEach((mesh, idx) => {
-      mesh.visible = currentStage >= idx + 1;
-    });
-  };
-  applyRestorationStage(initialRestorationStage);
-
-  // 7. Radiant 3D Golden Valley Mastery Crown atop Trophy Shelf (6/6 Grand Master)
-  const crownBuilder = new GeometryBuilder();
-  crownBuilder.addTiledBox(0, 0.04, 0, 0.56, 0.08, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.mapleCrimson);
-  crownBuilder.addTiledBox(0, 0.13, 0, 0.42, 0.1, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-  crownBuilder.addTiledBox(0, 0.22, 0, 0.28, 0.08, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.mapleCrimson);
-  for (const [cx, cz] of [
-    [-0.17, -0.13],
-    [0.17, -0.13],
-    [-0.17, 0.13],
-    [0.17, 0.13],
-  ] as const) {
-    crownBuilder.addTiledBox(cx, 0.24, cz, 0.08, 0.14, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-    crownBuilder.addTiledBox(cx, 0.33, cz, 0.06, 0.06, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
-  }
-  crownBuilder.addTiledBox(0, 0.27, 0.14, 0.1, 0.18, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-  crownBuilder.addTiledBox(0, 0.38, 0.14, 0.08, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
-  crownBuilder.addTiledBox(0, 0.31, 0, 0.12, 0.14, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
-
-  const crownGeom = crownBuilder.build();
-  geometries.push(crownGeom);
-  const crownMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 45,
-    emissive: PALETTE.fireflyGlow,
-    emissiveIntensity: 0.9,
-    emissiveNightScaled: false,
-  });
-  materials.push(crownMat);
-  const crownMesh = new THREE.Mesh(crownGeom, crownMat);
-  crownMesh.name = 'farmhouse_mastery_crown';
-  crownMesh.position.set(10.0, floorY + 1.7625, 1.4);
-  crownMesh.castShadow = true;
-  crownMesh.visible = initialGrandMaster;
-  assignRenderLayers(crownMesh, [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE]);
-  group.add(crownMesh);
-
-  const hearthPointLight: PointLightSource = {
-    id: 'farmhouse_hearth_fire',
-    position: new THREE.Vector3(7.0, floorY + 0.85, 2.05),
-    color: PALETTE.hearthOrange,
-    radius: 7.5,
-    intensity: 1.25,
-    emissiveScaled: false,
-  };
-  const lampPointLight: PointLightSource = {
-    id: 'farmhouse_bedside_lamp',
-    position: new THREE.Vector3(2.35, floorY + 0.95, 2.4),
-    color: PALETTE.warmLantern,
-    radius: 5.5,
-    intensity: 0.72,
-    emissiveScaled: false,
-  };
-  const pointLights: PointLightSource[] = [hearthPointLight, lampPointLight];
+  crown.position.set(10, PORCH_HEIGHT + 2, 1.5);
+  crown.layers.enable(LAYER_EMISSIVE);
+  crown.visible = initialGrandMaster;
 
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
 
   return {
     group,
-    pointLights,
+    pointLights: effects.pointLights,
     hoverReticle,
     hoverReticleMaterial,
-    applySeasonBundle(nextBundle: SeasonalTextureBundle) {
-      floorMat.setMap(nextBundle.terrainAtlas, [
-        TERRAIN_ATLAS_SPEC.width,
-        TERRAIN_ATLAS_SPEC.height,
-      ]);
-      wallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      cutawayWallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      furnMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      crownMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
+    applySeasonBundle(nextBundle) {
+      floor.material.setMap(nextBundle.terrainAtlas);
+      effects.setSeason(nextBundle.season);
     },
-    setRestorationStage(stage: number) {
-      applyRestorationStage(stage);
+    setRestorationStage,
+    setGrandMaster(active) {
+      crown.visible = active;
     },
-    setGrandMaster(active: boolean) {
-      crownMesh.visible = active;
+    getVisibleTrophyCount() {
+      return trophies.filter(mesh => mesh.visible).length;
     },
-    getVisibleTrophyCount(): number {
-      return trophyMeshes.filter((m) => m.visible).length;
+    isMasteryCrownVisible() {
+      return crown.visible;
     },
-    isMasteryCrownVisible(): boolean {
-      return crownMesh.visible;
-    },
-    update(_dt: number, elapsedSeconds: number, lighting: LightingState) {
-      const flicker =
-        1.0 +
-        Math.sin(elapsedSeconds * 11.5) * 0.08 +
-        Math.cos(elapsedSeconds * 19.3) * 0.05;
-      flameMesh.scale.set(1.0 + (flicker - 1) * 0.4, flicker, 1.0);
-      hearthPointLight.intensity = 1.18 + (flicker - 1.0) * 0.85;
-      if (crownMesh.visible && crownMat.uniforms['uEmissiveIntensity']) {
-        crownMat.uniforms['uEmissiveIntensity'].value = 0.86 + Math.sin(elapsedSeconds * 2.8) * 0.14;
+    update(_dt, elapsedSeconds, lighting) {
+      effects.update(elapsedSeconds, lighting);
+      if (crown.visible) {
+        crown.material.uniforms['uEmissiveIntensity']!.value = 0.5 + Math.sin(elapsedSeconds * 2.8) * 0.1;
       }
-
-      const isNight = lighting.minuteOfDay >= 1170 || lighting.minuteOfDay < 360;
-      const isRain = lighting.weather === 'rainy';
-      shaftMat.color.set(isNight ? '#7a96cc' : isRain ? '#9ab0c8' : '#ffe1a0');
-      shaftMat.opacity = isNight ? 0.11 : isRain ? 0.07 : 0.18;
     },
     updateHoverReticle(targetZone, hovered, time) {
       updateTileHoverReticle(hoverReticle, hoverReticleMaterial, targetZone, hovered, time);
     },
     dispose() {
-      for (const geom of geometries) {
-        geom.dispose();
-      }
-      for (const mat of materials) {
-        mat.dispose();
-      }
-      hoverReticleMaterial.dispose();
+      group.traverse(obj => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+          obj.geometry.dispose();
+          obj.material.dispose();
+        }
+      });
+      group.clear();
     },
   };
 }
