@@ -51,6 +51,8 @@ export interface HoveredTileResult {
   inRange: boolean;
 }
 
+export type GardenPointerAction = 'hover' | 'touch' | 'place' | 'pin';
+
 export interface InputCallbacks {
   isGuestOpen?: () => boolean;
   isGuideOpen?: () => boolean;
@@ -58,7 +60,7 @@ export interface InputCallbacks {
   isScoreOpen?: () => boolean;
   isGardenOpen?: () => boolean;
   onGardenCommand?: (command: GardenCommand) => void;
-  onGardenPointer?: (action: 'aim' | 'place' | 'pin') => void;
+  onGardenPointer?: (action: GardenPointerAction) => void;
   isPaused?: () => boolean;
   isTitleScreenOpen?: () => boolean;
   isArrivalLetterOpen?: () => boolean;
@@ -572,7 +574,9 @@ export class InputController {
   private readonly onPointerMove = (event: PointerEvent): void => {
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
-    if (this.callbacks.isGardenOpen?.()) this.callbacks.onGardenPointer?.('aim');
+    if (this.callbacks.isGardenOpen?.()) {
+      this.callbacks.onGardenPointer?.(event.pointerType === 'touch' ? 'touch' : 'hover');
+    }
   };
 
   private readonly onPointerLeave = (): void => {
@@ -585,7 +589,7 @@ export class InputController {
     this.pointerClientY = event.clientY;
     if (this.callbacks.isGardenOpen?.()) {
       event.preventDefault();
-      if (event.pointerType === 'touch') this.callbacks.onGardenPointer?.('aim');
+      if (event.pointerType === 'touch') this.callbacks.onGardenPointer?.('touch');
       else if (event.button === 0) this.callbacks.onGardenPointer?.('place');
       else if (event.button === 2) this.callbacks.onGardenPointer?.('pin');
       return;
