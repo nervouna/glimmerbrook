@@ -1,0 +1,225 @@
+.glimmer-letter-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: clamp(10px, 3vmin, 30px);
+  background: #1f274766;
+  color: #4f3222;
+  font-size: calc(16px * var(--glimmer-font-scale));
+}
+
+.glimmer-letter-card {
+  --hand: 'Kaiti SC', KaiTi, STKaiti, 'Bradley Hand', 'Segoe Print', Georgia, serif;
+  width: min(100%, 41em);
+  max-height: 100%;
+  padding: clamp(16px, 3.5vmin, 32px) clamp(16px, 4.5vmin, 42px);
+  border: 2px solid #6e442c;
+  border-radius: 3px;
+  background:
+    linear-gradient(135deg, transparent 70%, #dec28c 70%) bottom right / 32px 32px no-repeat,
+    linear-gradient(90deg, #dec28c55, transparent 8% 92%, #dec28c55),
+    #efe4cf;
+  box-shadow:
+    inset 0 0 0 5px #efe4cf,
+    inset 0 0 0 7px #dec28c,
+    0 3px #dec28c,
+    0 5px #6e442c,
+    0 12px 24px #4f322266;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.glimmer-letter-header {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding-bottom: .8em;
+  border-bottom: 3px double #a86a3d;
+}
+
+.glimmer-letter-portrait-frame {
+  flex: none;
+  padding: 3px;
+  border: 2px solid #6e442c;
+  background: #dec28c;
+  box-shadow: 2px 3px #6e442c40;
+  transform: rotate(-3deg);
+}
+
+.glimmer-letter-portrait {
+  display: block;
+  width: clamp(48px, 10vmin, 72px);
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.glimmer-letter-heading-col {
+  flex: 1;
+}
+
+.glimmer-letter-eyebrow {
+  color: #6e442c;
+  font-size: .78em;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+
+.glimmer-letter-title {
+  margin-top: .2em;
+  font: bold 1.5em/1.2 Georgia, 'Songti SC', SimSun, serif;
+  text-wrap: balance;
+}
+
+.glimmer-letter-stamp {
+  width: clamp(60px, 11vmin, 88px);
+  transform: rotate(5deg);
+}
+
+.glimmer-letter-parchment {
+  padding-block: .6em;
+  font: 1.06em/1.58 Georgia, 'Kaiti SC', KaiTi, STKaiti, 'Songti SC', serif;
+}
+
+.glimmer-letter-salutation,
+.glimmer-letter-signature-row strong {
+  font: bold 1.2em/1.35 var(--hand);
+  color: #264c30;
+}
+
+.glimmer-letter-paragraph {
+  margin-top: .45em;
+  background: linear-gradient(transparent calc(100% - 1px), #a86a3d36 0) 0 0 / 100% 1.58em;
+}
+
+.glimmer-letter-signoff,
+.glimmer-letter-footer,
+.glimmer-letter-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.glimmer-letter-signoff {
+  margin-top: .3em;
+}
+
+.glimmer-letter-gift-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: .5em 1em;
+  border: 2px dashed #a86a3d;
+  background: #dec28c55;
+  font-size: .86em;
+  line-height: 1.4;
+}
+
+.glimmer-letter-gift-strip span {
+  display: block;
+}
+
+.glimmer-letter-seed-packet {
+  width: 44px;
+  transform: rotate(-7deg);
+  filter: drop-shadow(2px 3px #6e442c40);
+}
+
+.glimmer-letter-signature-row {
+  margin-left: auto;
+  text-align: right;
+}
+
+.glimmer-letter-signature-row span {
+  display: block;
+  margin-top: .3em;
+  color: #6e442c;
+  font-size: .84em;
+}
+
+.glimmer-letter-forecast-box {
+  margin-top: 1em;
+  padding: .6em .9em;
+  border-left: 4px solid #2e5c4a;
+  background: #8cc6dc33;
+  color: #264c30;
+  font-size: .92em;
+  line-height: 1.45;
+}
+
+.glimmer-letter-footer {
+  margin-top: 1em;
+  padding-top: 1em;
+  border-top: 1px solid #a86a3d;
+}
+
+.glimmer-letter-kbd-hint {
+  font-size: .82em;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.glimmer-letter-footer-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.glimmer-letter-footer-actions button {
+  white-space: normal;
+  min-height: 42px;
+}
+
+.glimmer-letter-footer-actions button:focus-visible {
+  outline: 3px solid #215375;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glimmer-letter-footer-actions button {
+    transition: none;
+  }
+}
+
+@media (max-height: 680px) {
+  .glimmer-letter-card {
+    padding-block: 16px;
+  }
+
+  .glimmer-letter-header {
+    padding-bottom: .5em;
+  }
+
+  .glimmer-letter-footer {
+    margin-top: .65em;
+    padding-top: .65em;
+  }
+}
+
+@media (max-width: 520px) {
+  .glimmer-letter-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: .6em;
+  }
+
+  .glimmer-letter-portrait-frame {
+    justify-self: start;
+  }
+
+  .glimmer-letter-stamp {
+    grid-area: 1 / 2;
+  }
+
+  .glimmer-letter-heading-col {
+    grid-column: 1 / -1;
+  }
+
+  .glimmer-letter-title {
+    font-size: 1.25em;
+  }
+}
