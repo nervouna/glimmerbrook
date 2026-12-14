@@ -37,6 +37,13 @@ interface StoredSlotRecord {
   slotId: SaveSlotId;
   meta: SaveSlotMetadata;
   rawSave: string;
+  writtenAt: number;
+}
+
+interface DeletedSlotRecord {
+  slotId: SaveSlotId;
+  deleted: true;
+  writtenAt: number;
 }
 
 export type SaveSlotSummary =
@@ -70,6 +77,23 @@ export type LoadSlotResult =
       reason: 'empty' | 'corrupt';
       error?: string;
     };
+
+type Checkpoint = {
+  writtenAt: number;
+  value: LoadSlotResult;
+};
+
+type SlotRead = Checkpoint | Extract<LoadSlotResult, { ok: false }>;
+
+function selectSlot(primary: SlotRead, fallback: SlotRead): SlotRead {
+  if (!('value' in primary)) {
+    return 'value' in fallback || fallback.reason === 'corrupt' ? fallback : primary;
+  }
+  if ('value' in fallback && fallback.writtenAt >= primary.writtenAt) {
+    return fallback;
+  }
+  return primary;
+}
 
 export interface SaveSlotResult {
   ok: boolean;
@@ -142,6 +166,8 @@ export class PersistenceDriver {
   private readonly idbFactory: IDBFactory | null;
   private readonly fallbackStorage: Storage | null;
   private readonly nowIso: () => string;
+  private readonly pending = new Map<SaveSlotId, Promise<unknown>>();
+  private lastWrittenAt = 0;
 
   constructor(options: PersistenceOptions = {}) {
     this.idbFactory =
@@ -151,12 +177,24 @@ export class PersistenceDriver {
     this.nowIso = options.nowIso ?? (() => new Date().toISOString());
   }
 
+  private enqueue<T>(slotId: SaveSlotId, operation: () => Promise<T>): Promise<T> {
+    const previous = this.pending.get(slotId) ?? Promise.resolve();
+    const current = previous.then(operation, operation);
+    this.pending.set(slotId, current);
+    return current.finally(() => {
+      if (this.pending.get(slotId) === current) {
+        this.pending.delete(slotId);
+      }
+    });
+  }
+
   async saveSlot(
     slotId: SaveSlotId,
     world: WorldState,
     options: SaveSlotOptions = {},
   ): Promise<SaveSlotResult> {
-    const savedAtIso = options.savedAtIso ?? this.nowIso();
+    const now = this.nowIso();
+    const savedAtIso = options.savedAtIso ?? now;
     const slotName = options.slotName ?? slotId;
     const isMidDay = options.isMidDay ?? world.calendar.minuteOfDay > DAY_START_MINUTE;
 
@@ -173,9 +211,28 @@ export class PersistenceDriver {
       isMidDay,
     };
 
-    const rawSave = serializeSave(world, slotName, savedAtIso);
-    const record: StoredSlotRecord = { slotId, meta, rawSave };
+    let rawSave: string;
+    try {
+      rawSave = serializeSave(world, slotName, savedAtIso);
+      deserializeSave(rawSave);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Invalid save data';
+      return { ok: false, backend: null, meta, error };
+    }
 
+    const writtenAt = Date.parse(now) || 0;
+    return this.enqueue(slotId, () => this.writeSlot({ slotId, meta, rawSave, writtenAt }));
+  }
+
+  private nextWriteTime(now: number, previous: SlotRead): number {
+    const previousTime = 'value' in previous ? previous.writtenAt : 0;
+    this.lastWrittenAt = Math.max(now, previousTime + 1, this.lastWrittenAt + 1);
+    return this.lastWrittenAt;
+  }
+
+  private async writeSlot(record: StoredSlotRecord): Promise<SaveSlotResult> {
+    const { slotId, meta } = record;
+    record.writtenAt = this.nextWriteTime(record.writtenAt, this.readFallback(slotId));
     if (this.idbFactory) {
       try {
         await this.putIdbRecord(record);
@@ -188,6 +245,7 @@ export class PersistenceDriver {
 
     if (this.fallbackStorage) {
       try {
+        record.writtenAt = this.nextWriteTime(record.writtenAt, await this.readPrimary(slotId));
         this.fallbackStorage.setItem(getFallbackSlotKey(slotId), JSON.stringify(record));
         return { ok: true, backend: 'localStorage', meta };
       } catch (err) {
@@ -209,17 +267,15 @@ export class PersistenceDriver {
   }
 
   async loadSlot(slotId: SaveSlotId): Promise<LoadSlotResult> {
-    const raw = await this.readRawSlot(slotId);
-    if (raw === null) {
-      return { ok: false, slotId, reason: 'empty' };
-    }
-    return this.validateRawRecord(slotId, raw);
+    const slot = await this.readSlot(slotId);
+    return 'value' in slot ? slot.value : slot;
   }
 
   async listSlots(): Promise<SaveSlotSummary[]> {
     const summaries: SaveSlotSummary[] = [];
-    for (const slotId of SAVE_SLOT_IDS) {
-      const result = await this.loadSlot(slotId);
+    const slots = await Promise.all(SAVE_SLOT_IDS.map((id) => this.loadSlot(id)));
+    for (const result of slots) {
+      const { slotId } = result;
       if (result.ok) {
         summaries.push({ slotId, status: 'valid', meta: result.meta });
       } else if (result.reason === 'corrupt') {
@@ -237,38 +293,45 @@ export class PersistenceDriver {
   }
 
   async loadLatestValidSave(): Promise<Extract<LoadSlotResult, { ok: true }> | null> {
-    const loaded: Array<Extract<LoadSlotResult, { ok: true }>> = [];
-    for (const slotId of SAVE_SLOT_IDS) {
-      const res = await this.loadSlot(slotId);
-      if (res.ok) {
-        loaded.push(res);
+    const slots = await Promise.all(SAVE_SLOT_IDS.map((id) => this.readSlot(id)));
+    let latest: Extract<LoadSlotResult, { ok: true }> | null = null;
+    let latestTime = -Infinity;
+    for (const slot of slots) {
+      if ('value' in slot && slot.value.ok && slot.writtenAt > latestTime) {
+        latest = slot.value;
+        latestTime = slot.writtenAt;
       }
     }
-    if (loaded.length === 0) {
-      return null;
-    }
-
-    loaded.sort((a, b) => {
-      const timeA = Date.parse(a.meta.savedAtIso);
-      const timeB = Date.parse(b.meta.savedAtIso);
-      if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
-        return timeB - timeA;
-      }
-      return b.meta.savedAtIso.localeCompare(a.meta.savedAtIso);
-    });
-
-    return loaded[0] ?? null;
+    return latest;
   }
 
   async deleteSlot(slotId: SaveSlotId): Promise<void> {
-    if (this.idbFactory) {
+    return this.enqueue(slotId, async () => {
+      const primaryRemoved =
+        !this.idbFactory ||
+        (await this.deleteIdbRecord(slotId).then(
+          () => true,
+          () => false,
+        ));
+      if (primaryRemoved && this.removeFallbackRecord(slotId)) return;
+      if (!this.idbFactory || !this.fallbackStorage) return;
+
+      const remaining = primaryRemoved ? this.readFallback(slotId) : await this.readPrimary(slotId);
+      const marker: DeletedSlotRecord = {
+        slotId,
+        deleted: true,
+        writtenAt: this.nextWriteTime(Date.parse(this.nowIso()) || 0, remaining),
+      };
       try {
-        await this.deleteIdbRecord(slotId);
+        if (primaryRemoved) {
+          await this.putIdbRecord(marker);
+        } else {
+          this.fallbackStorage.setItem(getFallbackSlotKey(slotId), JSON.stringify(marker));
+        }
       } catch {
-        // Ignore IDB failure and clean fallback
+        return;
       }
-    }
-    this.removeFallbackRecord(slotId);
+    });
   }
 
   exportWorldJson(
@@ -362,44 +425,45 @@ export class PersistenceDriver {
     }
   }
 
-  private removeFallbackRecord(slotId: SaveSlotId): void {
-    if (!this.fallbackStorage) {
-      return;
-    }
+  private removeFallbackRecord(slotId: SaveSlotId): boolean {
     try {
-      this.fallbackStorage.removeItem(getFallbackSlotKey(slotId));
+      this.fallbackStorage?.removeItem(getFallbackSlotKey(slotId));
+      return true;
     } catch {
-      // Ignore storage errors on cleanup
+      return false;
     }
   }
 
-  private async readRawSlot(slotId: SaveSlotId): Promise<unknown | null> {
-    if (this.idbFactory) {
-      try {
-        const idbRecord = await this.getIdbRecord(slotId);
-        if (idbRecord !== undefined && idbRecord !== null) {
-          return idbRecord;
-        }
-      } catch {
-        // Seamless fallback to localStorage below
+  private readSlot(slotId: SaveSlotId): Promise<SlotRead> {
+    return this.enqueue(slotId, async () => {
+      const primary = await this.readPrimary(slotId);
+      const fallback = this.readFallback(slotId);
+      const selected = selectSlot(primary, fallback);
+      if ('value' in selected) {
+        this.lastWrittenAt = Math.max(this.lastWrittenAt, selected.writtenAt);
       }
-    }
-
-    if (this.fallbackStorage) {
-      try {
-        const rawText = this.fallbackStorage.getItem(getFallbackSlotKey(slotId));
-        if (rawText !== null) {
-          return rawText;
-        }
-      } catch {
-        return null;
-      }
-    }
-
-    return null;
+      return selected;
+    });
   }
 
-  private validateRawRecord(slotId: SaveSlotId, raw: unknown): LoadSlotResult {
+  private async readPrimary(slotId: SaveSlotId): Promise<SlotRead> {
+    const raw = this.idbFactory ? await this.getIdbRecord(slotId).catch(() => null) : null;
+    return this.validateRawRecord(slotId, raw);
+  }
+
+  private readFallback(slotId: SaveSlotId): SlotRead {
+    try {
+      const raw = this.fallbackStorage?.getItem(getFallbackSlotKey(slotId));
+      return this.validateRawRecord(slotId, raw);
+    } catch {
+      return { ok: false, slotId, reason: 'empty' };
+    }
+  }
+
+  private validateRawRecord(slotId: SaveSlotId, raw: unknown): SlotRead {
+    if (raw === undefined || raw === null) {
+      return { ok: false, slotId, reason: 'empty' };
+    }
     try {
       let parsed: unknown = raw;
       if (typeof raw === 'string') {
@@ -422,6 +486,14 @@ export class PersistenceDriver {
           reason: 'corrupt',
           error: 'Stored slot payload is not an object',
         };
+      }
+
+      const writtenAt =
+        typeof parsed.writtenAt === 'number' && Number.isSafeInteger(parsed.writtenAt)
+          ? parsed.writtenAt
+          : null;
+      if (parsed.deleted === true && parsed.slotId === slotId && writtenAt !== null) {
+        return { writtenAt, value: { ok: false, slotId, reason: 'empty' } };
       }
 
       const rawSave =
@@ -466,7 +538,10 @@ export class PersistenceDriver {
         isMidDay,
       };
 
-      return { ok: true, slotId, meta, saveData };
+      return {
+        writtenAt: writtenAt ?? (Date.parse(meta.savedAtIso) || 0),
+        value: { ok: true, slotId, meta, saveData },
+      };
     } catch (err) {
       const message =
         err instanceof SaveValidationError
@@ -514,7 +589,7 @@ export class PersistenceDriver {
     });
   }
 
-  private async putIdbRecord(record: StoredSlotRecord): Promise<void> {
+  private async putIdbRecord(record: StoredSlotRecord | DeletedSlotRecord): Promise<void> {
     const db = await this.openDatabase();
     try {
       await new Promise<void>((resolve, reject) => {
