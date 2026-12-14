@@ -324,7 +324,7 @@ export class SceneManager {
     this.foleySynth.setSeason(this.currentSeason);
     this.musicSequencer = new MusicSequencer(this.audioEngine);
 
-    this.characterRig = new CharacterRig(this.lightingController.sharedUniforms);
+    this.characterRig = new CharacterRig(this.lightingController.sharedUniforms, world.player.appearance);
     const activeZone = world.zones[world.activeZone] ?? homestead;
     const spawnX = world.player.subX ?? world.player.x + 0.5;
     const spawnZ = world.player.subY ?? world.player.y + 0.5;
@@ -586,6 +586,7 @@ export class SceneManager {
   }
 
   syncZoneState(world: WorldState): void {
+    this.characterRig.setAppearance(world.player.appearance);
     const zone = ensureZone(world, world.activeZone);
     this.applyActiveZoneVisibility(world);
     this.cropRenderer.syncFromZone(zone);
@@ -671,6 +672,9 @@ export class SceneManager {
 
     for (const ev of events) {
       switch (ev.type) {
+        case 'APPEARANCE_CHANGED':
+          shadowDirty = this.characterRig.setAppearance(world.player.appearance) || shadowDirty;
+          break;
         case 'GUEST_ECHOED': {
           const visit = world.guests.today.find((v) => v.id === ev.id);
           if (visit) this.guestRenderer.celebrate(visit, this.elapsedSeconds);
@@ -834,6 +838,7 @@ export class SceneManager {
     const safeDt = Math.max(0, dt);
     this.elapsedSeconds += safeDt;
 
+    if (this.characterRig.setAppearance(world.player.appearance)) this.pipeline.invalidateShadowMap();
     if (world.calendar.season !== this.currentSeason || world.weather !== this.currentWeather) {
       this.syncSeasonAndWeather(world.calendar.season, world.weather);
     }

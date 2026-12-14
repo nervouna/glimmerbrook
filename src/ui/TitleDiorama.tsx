@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { latestByWriteTime, type SaveSlotId, type SaveSlotSummary } from '../game/Persistence';
-import { useGameStore } from '../game/store';
-import { type Locale, t, translateKey } from '../i18n';
+import { latestByWriteTime } from '../game/Persistence';
+import { gameStore, useGameStore } from '../game/store';
+import { t, translateKey } from '../i18n';
 import { postcardText } from '../i18n/postcard';
-import { formatClock } from '../sim/time';
 import { PostcardStamp } from './PostcardStamp';
+import { SaveConfirmation } from './SaveConfirmation';
 import { TitleActionArt, WoodlandWordmark } from './WoodlandArt';
+import { useSaveFlow } from './saveSafety';
+import { formatSlotSummaryLine, saveText, slotLabel } from './saveText';
 import { isTitleLoadButtonDisabled } from './uiHelpers';
 import './TitleDiorama.css';
 
@@ -25,23 +27,6 @@ function SpeakerGlyph({ muted }: { muted: boolean }) {
   );
 }
 
-function slotNumber(slotId: SaveSlotId): string {
-  return slotId.replace('slot-', '');
-}
-
-function formatSlotSummaryLine(
-  locale: Locale,
-  meta: Extract<SaveSlotSummary, { status: 'valid' }>['meta'],
-): string {
-  const seasonName = translateKey(locale, `seasons.${meta.season}`);
-  const dayLine = translateKey(locale, 'title.yearDayMeta', {
-    year: meta.year,
-    season: seasonName,
-    day: meta.day,
-  });
-  return `${dayLine} · ${formatClock(meta.minuteOfDay)} · ${meta.gold} g`;
-}
-
 interface TitleProps {
   onExample?: () => void;
   returning?: boolean;
@@ -49,6 +34,10 @@ interface TitleProps {
 
 export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
   const open = useGameStore((s) => s.titleScreenOpen);
+  return open ? <TitleMenu onExample={onExample} returning={returning} /> : null;
+}
+
+function TitleMenu({ onExample, returning }: TitleProps) {
   const locale = useGameStore((s) => s.locale);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
   const audioMuted = useGameStore((s) => s.audioMuted);
@@ -61,18 +50,16 @@ export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
   const [newValleySlotMode, setNewValleySlotMode] = useState(false);
   const [focusExample, setFocusExample] = useState(returning);
 
-  if (!open) {
-    return null;
-  }
-
+  const slotsLoading = actions !== null && saveSlots === gameStore.getInitialState().saveSlots;
+  const emptySlot = saveSlots.find((slot) => slot.status === 'empty');
   const latestValid = latestByWriteTime(saveSlots.filter((slot) => slot.status === 'valid'));
-  const hasEmptySlot = saveSlots.some((slot) => slot.status === 'empty');
 
   const handleNewValleyClick = () => {
-    if (hasEmptySlot) {
+    if (slotsLoading || saveSlots !== gameStore.getState().saveSlots) return;
+    if (emptySlot) {
       setSlotsOpen(false);
       setNewValleySlotMode(false);
-      void actions?.startNewValley();
+      void actions?.startNewValley(emptySlot.slotId);
       return;
     }
     actions?.playUiClick();
@@ -164,6 +151,7 @@ export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
             type="button"
             className={`glimmer-title-cta${latestValid ? '' : ' is-primary'}`}
             data-testid="title-new-valley-btn"
+            disabled={slotsLoading}
             onClick={handleNewValleyClick}
           >
             <TitleActionArt action="new" />
@@ -193,6 +181,7 @@ export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
 
         {slotsOpen && (
           <TitleSlotsDrawer
+            key={newValleySlotMode ? 'new' : 'load'}
             newValleySlotMode={newValleySlotMode}
             onClose={() => {
               setSlotsOpen(false);
@@ -213,17 +202,25 @@ interface TitleSlotsDrawerProps {
 export function TitleSlotsDrawer({ newValleySlotMode, onClose }: TitleSlotsDrawerProps) {
   const locale = useGameStore((s) => s.locale);
   const saveSlots = useGameStore((s) => s.saveSlots);
-  const actions = useGameStore((s) => s.actions);
+  const failure = useGameStore((s) => s.saveFailure);
+  const { flow, prompt, busy, failed } = useSaveFlow('title');
 
   return (
     <div className="glimmer-title-slots-drawer" data-testid="title-slots-drawer">
-      {newValleySlotMode && (
+      {failure?.kind === 'delete' ? (
+        <p className="save-warning" role="alert">
+          {slotLabel(locale, failure.slotId)} {saveText[locale].deleteFailed}
+        </p>
+      ) : failed && <p className="glimmer-import-error" role="alert">{saveText[locale].failed}</p>}
+      {prompt && (
+        <SaveConfirmation locale={locale} prompt={prompt} busy={busy}
+          onCancel={flow.cancel} onConfirm={flow.confirm} />
+      )}
+      {newValleySlotMode && saveSlots.every((slot) => slot.status !== 'empty') && (
         <p className="glimmer-title-slot-prompt">{t(locale, 'title.chooseNewSlotHint')}</p>
       )}
       {saveSlots.map((slot) => {
-        const label = translateKey(locale, 'pause.slotLabel', {
-          slot: slotNumber(slot.slotId),
-        });
+        const label = slotLabel(locale, slot.slotId);
         return (
           <div
             key={slot.slotId}
@@ -259,10 +256,9 @@ export function TitleSlotsDrawer({ newValleySlotMode, onClose }: TitleSlotsDrawe
                   type="button"
                   className="glimmer-primary-btn glimmer-btn-xs"
                   data-testid={`title-load-${slot.slotId}`}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
+                  onClick={() => {
+                    void flow.request('load', slot);
                     onClose();
-                    void actions?.loadSlotFromTitle(slot.slotId);
                   }}
                 >
                   {t(locale, 'pause.loadSlot')}
@@ -273,10 +269,10 @@ export function TitleSlotsDrawer({ newValleySlotMode, onClose }: TitleSlotsDrawe
                   type="button"
                   className="glimmer-primary-btn glimmer-btn-xs"
                   data-testid={`title-new-${slot.slotId}`}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onClose();
-                    void actions?.startNewValley(slot.slotId);
+                  aria-haspopup={slot.status !== 'empty' ? 'dialog' : undefined}
+                  onClick={() => {
+                    void flow.request('new', slot);
+                    if (slot.status === 'empty') onClose();
                   }}
                 >
                   {t(locale, 'title.newInSlotBtn')}
@@ -287,10 +283,8 @@ export function TitleSlotsDrawer({ newValleySlotMode, onClose }: TitleSlotsDrawe
                   type="button"
                   className="glimmer-secondary-btn glimmer-btn-xs"
                   data-testid={`title-delete-${slot.slotId}`}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    void actions?.deleteSaveSlot(slot.slotId);
-                  }}
+                  aria-haspopup="dialog"
+                  onClick={() => flow.request('delete', slot)}
                 >
                   {t(locale, 'title.deleteSlotBtn')}
                 </button>

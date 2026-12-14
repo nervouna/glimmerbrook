@@ -1,4 +1,6 @@
 import { GardenPlayer } from '../audio/GardenPlayer';
+import { DEFAULT_APPEARANCE } from '../content/appearance';
+import { applyAppearance, canWear, hasGuestBond } from '../sim/appearance';
 import { changePlan, contribute, finishEnsemble, nearbyProject, projectAvailable, projectStory } from '../sim/projects';
 import { setupBrookside } from './projectPreset';
 import { isGardenScore, saveFavorite } from '../sim/gardenScore';
@@ -231,7 +233,7 @@ import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
 import { type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
-import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
+import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
@@ -615,7 +617,7 @@ export class GameApp {
     return this.paused || this.garden !== null || this.hasBlockingOverlay();
   }
 
-  private hasBlockingOverlay(): boolean {
+  private hasBlockingOverlay(exceptJournal = false): boolean {
     return (
       this.guest !== null ||
       this.wallpaperConfig !== null ||
@@ -626,7 +628,7 @@ export class GameApp {
       this.worldMapOpen ||
       this.bulletinOpen ||
       this.shopModal !== null ||
-      this.journalOpen ||
+      (this.journalOpen && !exceptJournal) ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.cavernElevatorOpen ||
@@ -873,6 +875,13 @@ export class GameApp {
     }
   }
 
+  private reconcileWardrobeAfterTimeJump(): void {
+    const look = this.world.player.appearance;
+    if (look.hat !== 'songbird' || hasGuestBond(this.world)) return;
+    const change = applyAppearance(this.world, { ...look, hat: DEFAULT_APPEARANCE.hat });
+    this.sceneManager.handleSimEvents(change.events, this.world);
+  }
+
   setSeason(season: Season, day?: number): void {
     const targetDay =
       day !== undefined
@@ -888,6 +897,7 @@ export class GameApp {
       this.world.calendar.minuteOfDay,
     );
     this.syncGuestDate();
+    this.reconcileWardrobeAfterTimeJump();
     syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(season, this.world.weather);
     this.syncGarden();
@@ -1029,20 +1039,26 @@ export class GameApp {
 
   async saveToSlot(slotId: SaveSlotId, isMidDay = true): Promise<boolean> {
     this.syncPlayerPositionToWorld();
-    const res = await this.persistence.saveSlot(slotId, this.world, {
-      slotName: slotId,
-      isMidDay,
-    });
-    if (this.disposed) return false;
-    if (this.activeSaveSlot !== slotId) this.closeWildsong();
-    this.activeSaveSlot = slotId;
-    const slots = await this.persistence.listSlots();
-    if (this.disposed) return false;
-    gameStore.getState().setSaveSlots(slots, slotId);
-    if (res.ok) {
-      this.showToast('pause.savedSuccess');
+    const world = this.world;
+    const active = this.activeSaveSlot;
+    let slots: SaveSlotSummary[] | null;
+    try {
+      const result = await this.persistence.saveSlot(slotId, world, { slotName: slotId, isMidDay });
+      slots = result.ok ? await this.persistence.listSlots() : null;
+    } catch {
+      slots = null;
     }
-    return res.ok;
+    if (this.disposed || world !== this.world || active !== this.activeSaveSlot) return false;
+    if (!slots) {
+      const kind = isMidDay ? 'manual' : 'overnight';
+      gameStore.setState({ saveFailure: { slotId, kind }, toast: null });
+      return false;
+    }
+    if (active !== slotId) this.closeWildsong();
+    this.activeSaveSlot = slotId;
+    gameStore.getState().setSaveSlots(slots, slotId);
+    this.showToast('pause.savedSuccess');
+    return true;
   }
 
   async loadFromSlot(slotId: SaveSlotId): Promise<boolean> {
@@ -1124,6 +1140,7 @@ export class GameApp {
       preset.minuteOfDay,
     );
     this.syncGuestDate();
+    this.reconcileWardrobeAfterTimeJump();
     this.world.weather = preset.weather;
     if (preset.restorationStage !== undefined) {
       this.world.restorationStage = preset.restorationStage;
@@ -1520,13 +1537,13 @@ export class GameApp {
       toggleWorldMap: () => this.toggleWorldMap(),
       closeWorldMap: () => this.closeWorldMap(),
       resumeGame: () => this.closePauseModal(),
-      saveNow: async () => {
+      saveNow: () => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(this.activeSaveSlot, true);
+        return this.saveToSlot(this.activeSaveSlot, true);
       },
-      saveToSlot: async (slotId) => {
+      saveToSlot: (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(slotId, true);
+        return this.saveToSlot(slotId, true);
       },
       loadFromSlot: async (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
@@ -1595,6 +1612,18 @@ export class GameApp {
         gameStore.getState().setJournalModal(true, tab);
       },
       closeJournal: () => this.closeJournal(),
+      previewAppearance: (look) => {
+        if (!this.canUseWardrobe() || (look !== null && !canWear(this.world, look))) return;
+        this.sceneManager.foleySynth.playUiClick();
+        gameStore.setState({ wardrobeDraft: look && { ...look } });
+      },
+      applyAppearance: () => {
+        const { wardrobeDraft } = gameStore.getState();
+        if (!wardrobeDraft || !this.canUseWardrobe()) return;
+        this.sceneManager.foleySynth.playUiClick();
+        gameStore.setState({ wardrobeDraft: null });
+        this.applySimResult(applyAppearance(this.world, wardrobeDraft));
+      },
       swapInventorySlots: (fromIndex, toIndex) => this.swapInventorySlots(fromIndex, toIndex),
       sortInventory: () => this.sortInventory(),
       craftItem: (recipeId) => {
@@ -1847,9 +1876,7 @@ export class GameApp {
       loadSlotFromTitle: async (slotId) => {
         await this.loadSlotFromTitle(slotId);
       },
-      deleteSaveSlot: async (slotId) => {
-        await this.deleteSaveSlot(slotId);
-      },
+      deleteSaveSlot: (slotId) => this.deleteSaveSlot(slotId),
       returnToTitle: () => {
         this.sceneManager.foleySynth.playUiClick();
         this.openTitleDiorama();
@@ -2059,13 +2086,24 @@ export class GameApp {
     this.renderSingleFrame(0);
   }
 
-  private async deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+  private async deleteSaveSlot(slotId: SaveSlotId): Promise<boolean> {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
-    await this.persistence.deleteSlot(slotId);
-    if (this.disposed) return;
-    await this.refreshSlotList();
+    let slots: SaveSlotSummary[] | null;
+    try {
+      await this.persistence.deleteSlot(slotId);
+      slots = await this.persistence.listSlots();
+    } catch {
+      slots = null;
+    }
+    if (this.disposed || !this.titleScreenOpen) return false;
+    if (!slots?.some((slot) => slot.slotId === slotId && slot.status === 'empty')) {
+      gameStore.setState({ saveFailure: { slotId, kind: 'delete' }, toast: null });
+      return false;
+    }
+    gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
     this.showToast('title.slotDeletedToast');
+    return true;
   }
 
   openArrivalLetter(fromDesk = false, playClick = true): void {
@@ -3540,6 +3578,12 @@ export class GameApp {
     this.syncQATelemetry(true);
   }
 
+  private canUseWardrobe(): boolean {
+    return !this.disposed && this.journalOpen && this.journalTab === 'inventory' &&
+      !this.garden && !this.hasBlockingOverlay(true) &&
+      gameStore.getState().activeSaveSlot === this.activeSaveSlot;
+  }
+
   openJournal(tab: JournalTabKind = 'inventory'): void {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
@@ -3952,7 +3996,7 @@ export class GameApp {
   private async refreshSlotList(): Promise<void> {
     const slots = await this.persistence.listSlots();
     if (!this.disposed) {
-      gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
+      gameStore.getState().setSaveSlots(slots);
     }
   }
 
@@ -6257,6 +6301,9 @@ export class GameApp {
   }
 
   private syncStore(hovered: HoveredTileResult | null): void {
+    if (gameStore.getState().wardrobeDraft && !this.canUseWardrobe()) {
+      gameStore.setState({ wardrobeDraft: null });
+    }
     const yaw = (((this.sceneManager.cameraRig.azimuthIndex % 4) + 4) % 4) as CameraYawIndex;
     const zone = getActiveZone(this.world);
     const prompt = this.garden || this.guest ? null : this.buildContextualPrompt(zone, hovered);

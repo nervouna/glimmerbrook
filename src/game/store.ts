@@ -1,8 +1,11 @@
+import { DEFAULT_APPEARANCE, type Appearance } from '../content/appearance';
+import { hasGuestBond } from '../sim/appearance';
 import type { Plan } from '../content/projects';
 import type { Contribution, Projects } from '../sim/projects';
 import { knownVoices } from '../sim/gardenScore';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
+import type { GuestId } from '../content/guests';
 import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
@@ -168,8 +171,8 @@ export interface GameUIActions {
   toggleWorldMap: () => void;
   closeWorldMap: () => void;
   resumeGame: () => void;
-  saveNow: () => Promise<void>;
-  saveToSlot: (slotId: SaveSlotId) => Promise<void>;
+  saveNow: () => Promise<boolean>;
+  saveToSlot: (slotId: SaveSlotId) => Promise<boolean>;
   loadFromSlot: (slotId: SaveSlotId) => Promise<void>;
   beginNewDay: () => Promise<void>;
   confirmSleep: () => void;
@@ -194,6 +197,8 @@ export interface GameUIActions {
   openJournal: (tab?: JournalTabKind) => void;
   setJournalTab: (tab: JournalTabKind) => void;
   closeJournal: () => void;
+  previewAppearance: (look: Appearance | null) => void;
+  applyAppearance: () => void;
   swapInventorySlots: (fromIndex: number, toIndex: number) => void;
   sortInventory: () => void;
   craftItem: (recipeId: string) => void;
@@ -241,7 +246,7 @@ export interface GameUIActions {
   continueFromTitle: () => Promise<void>;
   startNewValley: (slotId?: SaveSlotId) => Promise<void>;
   loadSlotFromTitle: (slotId: SaveSlotId) => Promise<void>;
-  deleteSaveSlot: (slotId: SaveSlotId) => Promise<void>;
+  deleteSaveSlot: (slotId: SaveSlotId) => Promise<boolean>;
   returnToTitle: () => void;
   dismissArrivalLetter: () => void;
   togglePhotoMode: () => void;
@@ -270,11 +275,18 @@ export interface GameUIActions {
   triggerVirtualGift: () => void;
 }
 
+interface GuestReminder {
+  id: GuestId;
+  key: number;
+}
+
 export interface GameUIState {
   guest: GuestView | null;
   projects: Projects;
   learnedCalls: number;
   guestVisits: readonly GuestVisit[];
+  guestReminder: GuestReminder | null;
+  finishGuestReminder: (reminder: GuestReminder) => void;
   garden: GardenSnapshot | null;
   locale: Locale;
   hudVisible: boolean;
@@ -331,6 +343,9 @@ export interface GameUIState {
   shopModal: ShopModalKind | null;
   journalOpen: boolean;
   journalTab: JournalTabKind;
+  appearance: Readonly<Appearance>;
+  wardrobeDraft: Appearance | null;
+  guestBond: boolean;
   chestModal: ChestModalTarget | null;
   chestPlaceableId: 'chest' | 'auto_collector';
   chestInventory: ItemStack[];
@@ -386,6 +401,7 @@ export interface GameUIState {
 
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
+  saveFailure: { slotId: SaveSlotId; kind: 'manual' | 'overnight' | 'delete' } | null;
   hasValidSave: boolean;
 
   audioMuted: boolean;
@@ -722,12 +738,43 @@ function areFishingSnapshotsEqual(
 }
 
 export function createGameStore() {
+  let guestWorld: WorldState | undefined;
+  let guestDay = 0;
+  let reminderKey = 0;
+  const announced = new Set<GuestId>();
+
+  function nextGuestReminder(world: WorldState, current: GuestReminder | null) {
+    const { totalDay } = world.calendar;
+    if (world !== guestWorld || totalDay !== guestDay) {
+      guestWorld = world;
+      guestDay = totalDay;
+      announced.clear();
+      current = null;
+    }
+    for (const { id } of world.guests.today) {
+      const record = world.guests.records[id];
+      if (record?.lastVisit !== totalDay || record.lastGreeting === totalDay) continue;
+      if (announced.has(id)) return null;
+      if (current?.id === id) return current;
+      reminderKey++;
+      return { id, key: reminderKey };
+    }
+    return null;
+  }
+
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
     guest: null,
     projects: {},
     learnedCalls: 0,
     guestVisits: [],
+    guestReminder: null,
+    finishGuestReminder: (reminder) =>
+      set((state) => {
+        if (state.guestReminder !== reminder) return state;
+        announced.add(reminder.id);
+        return { guestReminder: null };
+      }),
     garden: null,
     hudVisible: true,
     paused: false,
@@ -794,6 +841,9 @@ export function createGameStore() {
     shopModal: null,
     journalOpen: false,
     journalTab: 'inventory',
+    appearance: DEFAULT_APPEARANCE,
+    wardrobeDraft: null,
+    guestBond: false,
     chestModal: null,
     chestPlaceableId: 'chest',
     chestInventory: [],
@@ -849,6 +899,7 @@ export function createGameStore() {
 
     activeSaveSlot: 'slot-1',
     saveSlots: emptySlotSummaries(),
+    saveFailure: null,
     hasValidSave: false,
 
     audioMuted: false,
@@ -878,7 +929,7 @@ export function createGameStore() {
     setTime: (minuteOfDay) => set({ minuteOfDay }),
     setQATelemetry: (qaTelemetryEnabled, qaTelemetry) =>
       set({ qaTelemetryEnabled, qaTelemetry }),
-    setActions: (actions) => set({ actions }),
+    setActions: (actions) => set({ actions, wardrobeDraft: null }),
     setToast: (toast) => set({ toast }),
     bumpStaminaGuardPulse: () =>
       set((state) => ({ staminaGuardPulse: state.staminaGuardPulse + 1 })),
@@ -908,6 +959,7 @@ export function createGameStore() {
       set((state) => ({
         journalOpen,
         journalTab: tab ?? state.journalTab,
+        wardrobeDraft: null,
       })),
     setChestModal: (chestModal) => set({ chestModal }),
     setRestorationModalStage: (restorationModalStage) => set({ restorationModalStage }),
@@ -932,6 +984,8 @@ export function createGameStore() {
         saveSlots,
         hasValidSave: saveSlots.some((slot) => slot.status === 'valid'),
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
+        wardrobeDraft: activeSlot && activeSlot !== state.activeSaveSlot ? null : state.wardrobeDraft,
+        saveFailure: activeSlot ? null : state.saveFailure,
       })),
     syncFishing: (fishing, playerScreenPos) =>
       set((state) => {
@@ -974,6 +1028,9 @@ export function createGameStore() {
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
+        const guestBond = hasGuestBond(world);
+        const sameFarmer = state.appearance === world.player.appearance && state.guestBond === guestBond;
+        const sameMinute = Math.floor(state.totalMinutes) === Math.floor(world.calendar.totalMinutes);
         const showField = state.hudVisible && !state.titleScreenOpen && !state.photoModeOpen &&
           !state.garden && !state.guest && !state.restBenchOpen;
         const fieldHint = showField ? inspectField(world, hoveredTile) : null;
@@ -1113,6 +1170,7 @@ export function createGameStore() {
           Math.abs(state.photoFocus.x - nextFocus.x) < 0.05 &&
           Math.abs(state.photoFocus.y - nextFocus.y) < 0.05;
         const learnedCalls = knownVoices(world).length;
+        const guestReminder = nextGuestReminder(world, state.guestReminder);
         const nextDailySketch: DailySketchState = world.dailySketch ?? state.dailySketch;
         const sameDailySketch = areDailySketchesEqual(state.dailySketch, nextDailySketch);
         const nextPhotoAlbum = world.photoAlbum ?? [];
@@ -1128,13 +1186,15 @@ export function createGameStore() {
           state.season === world.calendar.season &&
           state.day === world.calendar.day &&
           Math.floor(state.minuteOfDay) === Math.floor(world.calendar.minuteOfDay) &&
-          Math.floor(state.totalMinutes) === Math.floor(world.calendar.totalMinutes) &&
+          sameMinute &&
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
           state.projects === world.projects &&
           state.learnedCalls === learnedCalls &&
           state.guestVisits === world.guests.today &&
+          sameFarmer &&
+          state.guestReminder === guestReminder &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -1180,7 +1240,13 @@ export function createGameStore() {
           return state;
         }
 
+        const keepDraft = sameFarmer && sameTile && sameMinute &&
+          state.zone === world.activeZone && state.weather === world.weather &&
+          state.totalCropsHarvested === world.totalCropsHarvested;
         return {
+          appearance: world.player.appearance,
+          wardrobeDraft: keepDraft ? state.wardrobeDraft : null,
+          guestBond,
           year: world.calendar.year,
           season: world.calendar.season,
           day: world.calendar.day,
@@ -1192,6 +1258,7 @@ export function createGameStore() {
           projects: world.projects,
           learnedCalls,
           guestVisits: world.guests.today,
+          guestReminder,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,

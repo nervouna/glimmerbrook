@@ -338,16 +338,22 @@ export class PersistenceDriver {
 
   async deleteSlot(slotId: SaveSlotId): Promise<void> {
     return this.enqueue(slotId, async () => {
-      const primaryRemoved =
-        !this.idbFactory ||
-        (await this.deleteIdbRecord(slotId).then(
-          () => true,
-          () => false,
-        ));
+      if (this.idbFactory === null) {
+        this.removeFallbackRecord(slotId);
+        return;
+      }
+      const primaryRemoved = await this.deleteIdbRecord(slotId).then(
+        () => true,
+        () => false,
+      );
       if (primaryRemoved && this.removeFallbackRecord(slotId)) return;
-      if (!this.idbFactory || !this.fallbackStorage) return;
+      if (!this.fallbackStorage) return;
 
       const remaining = primaryRemoved ? this.readFallback(slotId) : await this.readPrimary(slotId);
+      const primaryAbsent = !primaryRemoved && remaining !== 'unavailable' &&
+        'reason' in remaining && remaining.reason === 'empty';
+      if (primaryAbsent && this.removeFallbackRecord(slotId)) return;
+
       const order = primaryRemoved && remaining === 'unavailable'
         ? this.fallbackWrites.get(slotId)
         : orderOf(remaining);

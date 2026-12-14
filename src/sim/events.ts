@@ -24,6 +24,7 @@ export type RockKind = Extract<
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 
 export type SimEvent =
+  | { type: 'APPEARANCE_CHANGED'; totalMinutes: number }
   | { type: 'PROJECT_PLANNED' | 'PROJECT_REMODELED'; npcId: NpcId; plan: Plan; totalMinutes: number }
   | { type: 'PROJECT_BUILT'; npcId: NpcId; plan: Plan; totalMinutes: number }
   | { type: 'PROJECT_REVEALED'; npcId: NpcId; plan: Plan; totalMinutes: number }
