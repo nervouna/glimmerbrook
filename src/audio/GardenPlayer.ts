@@ -1,4 +1,5 @@
 import { STEPS } from '../content/gardenScore';
+import { NPC_IDS, type NpcId } from '../content/npcs';
 import type { GuestNote } from '../content/guests';
 import { guestAnswer, type GardenScore, type ScorePulse } from '../sim/gardenScore';
 import { createRng } from '../sim/rng';
@@ -6,12 +7,22 @@ import type { Season } from '../sim/state';
 import type { AudioEngine } from './AudioEngine';
 import { generateKarplusStrongBuffer, midiToFrequency, type MusicSequencer } from './MusicSequencer';
 
-type Part = 'pluck' | 'reed' | 'bass' | 'brush';
+type Part = 'pluck' | 'reed' | 'bass' | 'brush' | NpcId;
+
+const FILLS: Record<NpcId, { step: number; pitches: readonly GuestNote[]; ending: GuestNote }> = {
+  mina: { step: 2, pitches: [3, 5], ending: 3 },
+  bram: { step: 6, pitches: [4, 2], ending: 4 },
+  sora: { step: 9, pitches: [5, 4, 3], ending: 1 },
+  oren: { step: 13, pitches: [2, 3, 1], ending: 1 },
+};
 
 const ROOT = { spring: 60, summer: 62, autumn: 57, winter: 65 };
 const BRIGHTNESS = { spring: 0.5, summer: 0.72, autumn: 0.31, winter: 0.61 };
 const INTERVALS = [0, 2, 4, 7, 9];
-const LENGTH = { pluck: 0.52, reed: 0.38, bass: 0.55, brush: 0.09 };
+const LENGTH = {
+  pluck: 0.52, reed: 0.38, bass: 0.55, brush: 0.09,
+  mina: 0.18, bram: 0.46, sora: 0.32, oren: 0.4,
+};
 
 function instrument(ctx: AudioContext, season: Season, part: Part, pitch: GuestNote): AudioBuffer {
   const rate = ctx.sampleRate;
@@ -40,6 +51,18 @@ function instrument(ctx: AudioContext, season: Season, part: Part, pitch: GuestN
       const breath = 2 * angle + 0.16 * Math.sin(32 * t);
       const tone = Math.sin(breath) + brightness * 0.21 * Math.sin(breath * 2) + air * 0.19;
       signal[i] = tone * 0.084 * Math.sin(Math.PI * (t / duration) ** 0.68) ** 2;
+    } else if (part === 'mina') {
+      const clay = Math.sin(angle) + 0.38 * Math.sin(angle * 2.8);
+      signal[i] = clay * 0.11 * Math.min(1, t * 500) * Math.exp(-22 * t) * fade;
+    } else if (part === 'bram') {
+      const bronze = Math.sin(angle * 2) + 0.32 * Math.sin(angle * 5.1) * Math.exp(-11 * t);
+      signal[i] = bronze * 0.071 * Math.min(1, t * 400) * Math.exp(-6 * t) * fade;
+    } else if (part === 'sora') {
+      const glass = Math.sin(angle * 4 + 0.16 * Math.sin(angle * 2));
+      signal[i] = glass * 0.055 * Math.sin(Math.PI * t / duration) ** 2;
+    } else if (part === 'oren') {
+      const pipe = Math.sin(angle / 2) + 0.16 * Math.sin(1.5 * angle);
+      signal[i] = pipe * 0.09 * Math.min(1, t * 24) * Math.exp(-2 * t) * fade;
     } else {
       air += (rng.next() * 2 - 1 - air) * 0.08;
       signal[i] = air * 0.19 * Math.min(1, t / 0.003) * Math.exp(-44 * t) * fade;
@@ -54,6 +77,7 @@ export class GardenPlayer {
   private readonly sounds = new Map<string, AudioBuffer>();
   private readonly sources = new Set<AudioBufferSourceNode>();
   private score: GardenScore | null = null;
+  private parts: readonly NpcId[] = [];
   private season: Season = 'spring';
   private end = STEPS;
   private elapsed = 0;
@@ -67,9 +91,10 @@ export class GardenPlayer {
     this.music = music;
   }
 
-  play(score: GardenScore, season: Season, loop: boolean): void {
+  play(score: GardenScore, season: Season, loop: boolean, parts: readonly NpcId[] = []): void {
     if (this.disposed) return;
     this.stop();
+    this.parts = parts;
     this.score = score;
     this.season = season;
     this.end = loop ? Infinity : STEPS;
@@ -83,7 +108,7 @@ export class GardenPlayer {
   setLoop(loop: boolean): void {
     if (!this.score) return;
     if (this.next > this.end) {
-      this.play(this.score, this.season, loop);
+      this.play(this.score, this.season, loop, this.parts);
       return;
     }
     const phrases = Math.max(1, Math.ceil(this.next / STEPS));
@@ -124,12 +149,22 @@ export class GardenPlayer {
 
   private schedule(ctx: AudioContext, score: GardenScore, step: number, time: number): void {
     if (step === STEPS) {
+      if (this.parts.length === NPC_IDS.length) {
+        NPC_IDS.forEach((id, index) => {
+          this.sound(ctx, id, FILLS[id].ending, time + index * 0.035);
+        });
+      }
       if (score.voice || score.notes.some(Boolean)) {
         this.sound(ctx, 'bass', 1, time);
         this.sound(ctx, 'pluck', 1, time);
         this.sound(ctx, 'reed', 4, time + 0.025);
       }
       return;
+    }
+    for (const id of this.parts) {
+      const fill = FILLS[id];
+      const note = fill.pitches[step - fill.step];
+      if (note) this.sound(ctx, id, note, time);
     }
     const pitch = score.notes[step];
     if (pitch) {

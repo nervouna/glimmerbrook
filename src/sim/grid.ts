@@ -325,6 +325,8 @@ export function createInitialWorldState(seed = 1024): WorldState {
   const weather = forecastWeather(seed, 1, 'spring');
 
   const world: WorldState = {
+    projects: {},
+    ensemblePlayed: false,
     guests: { today: [], records: {} },
     seed,
     calendar,
