@@ -104,9 +104,13 @@ void main() {
         vec2 nUv = vUv + offset * uTexelSize;
         vec4 nidN = texture2D(uNormalIdTex, nUv);
         float idN = floor(nidN.a * 255.0 + 0.5);
-        if (idN < 0.5) break;
         float depthN = texture2D(uOutlineDepthTex, nUv).r;
         float opaqueDepth = texture2D(uColorDepthTex, nUv).r;
+        if (idN < 0.5) {
+          bool clearSky = opaqueDepth == 1.0 && depthN == 1.0 && nidN.r == 0.0;
+          if (radius == 1 && clearSky) isSilhouetteEdge = true;
+          break;
+        }
         if (abs(opaqueDepth - depthN) * depthRange >= 0.002) break;
 
         float dz = (depthC - depthN) * depthRange;

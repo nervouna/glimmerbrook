@@ -227,6 +227,15 @@ export class LightingController {
   private _currentLighting: LightingState;
   private pointLightPool: readonly PointLightSource[] = [];
   private activePooledLights: PooledPointLight[] = [];
+  private readonly cavernLamp: PooledPointLight = {
+    id: 'cavern_player_lamp',
+    position: new THREE.Vector3(),
+    color: new THREE.Color(PALETTE.warmLantern).lerp(new THREE.Color(PALETTE.creamPlaster), 0.42),
+    radius: 4.5,
+    intensity: 2.15,
+    emissiveScaled: false,
+    distanceSq: 0,
+  };
 
   private readonly focusVec = new THREE.Vector3();
   private readonly lightRight = new THREE.Vector3();
@@ -416,7 +425,11 @@ export class LightingController {
     if (params.pointLights !== undefined) {
       this.pointLightPool = params.pointLights;
     }
-    this.updatePointLightUniforms(this.focusVec, u.uLanternEmissiveIntensity.value);
+    this.updatePointLightUniforms(
+      this.focusVec,
+      u.uLanternEmissiveIntensity.value,
+      params.cavernStratum !== undefined,
+    );
 
     return lighting;
   }
@@ -470,8 +483,19 @@ export class LightingController {
     this.syncShadowUniforms();
   }
 
-  private updatePointLightUniforms(focus: THREE.Vector3, lanternEmissive: number): void {
-    const selected = selectNearestPointLights(focus, this.pointLightPool, MAX_POINT_LIGHTS);
+  private updatePointLightUniforms(
+    focus: THREE.Vector3,
+    lanternEmissive: number,
+    inCavern: boolean,
+  ): void {
+    const limit = inCavern ? MAX_POINT_LIGHTS - 1 : MAX_POINT_LIGHTS;
+    const selected = selectNearestPointLights(focus, this.pointLightPool, limit);
+    if (inCavern) {
+      const lamp = this.cavernLamp;
+      lamp.position.set(focus.x, focus.y + 1.15, focus.z);
+      lamp.distanceSq = lamp.position.distanceToSquared(focus);
+      selected.push(lamp);
+    }
     this.activePooledLights = selected;
 
     const u = this.sharedUniforms;

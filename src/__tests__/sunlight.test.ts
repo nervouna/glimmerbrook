@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, sampleLightingState } from '../content/palette';
 import { CameraRig } from '../render/CameraRig';
-import { LightingController } from '../render/LightingController';
+import { LightingController, MAX_POINT_LIGHTS } from '../render/LightingController';
 import { NormalIdMaterial } from '../render/NormalIdMaterial';
 import { PixelPipeline } from '../render/PixelPipeline';
 import { PixelToonMaterial, SAMPLE_PIXEL_SHARP_GLSL } from '../render/PixelToonMaterial';
@@ -65,6 +65,71 @@ describe('valley lighting', () => {
     expect(u.uFogColor.value.b).toBeGreaterThan(rain.b);
     expect(u.uCloudShadowStrength.value).toBe(0);
     expect(u.uLanternEmissiveIntensity.value).toBeGreaterThan(1);
+    light.dispose();
+  });
+
+  it('keeps one warm lamp over the moving farmer in every stratum and releases it on exit', () => {
+    const light = new LightingController();
+    const u = light.sharedUniforms;
+    const center = new THREE.Vector3(9.5, 0.45, 9.5);
+    const night = { ...dawn, minuteOfDay: 1320, focusTarget: center };
+    for (const cavernStratum of ['amber_moss', 'cobalt_crystal', 'glimmer_heart'] as const) {
+      light.update({ ...night, cavernStratum });
+      expect(u.uPointLightCount.value).toBe(1);
+      const position = u.uPointLightPos.value[0]!;
+      const color = u.uPointLightColor.value[0]!;
+      expect(position.x).toBe(center.x);
+      expect(position.z).toBe(center.z);
+      expect(position.y).within(1.3, 1.9);
+      expect(color.r).toBeGreaterThan(color.g);
+      expect(color.g).toBeGreaterThan(color.b);
+      expect(color.g).toBeGreaterThan(1);
+      expect(u.uPointLightRadius.value[0]).within(3.5, 5);
+      const ambient = u.uAmbientColor.value.clone();
+      const intensity = u.uAmbientIntensity.value;
+      const moved = new THREE.Vector3(5.75, 0.95, 12.25);
+      const offset = position.y - center.y;
+      const glow = color.clone();
+      light.update({ ...night, cavernStratum, focusTarget: moved });
+      expect(u.uPointLightCount.value).toBe(1);
+      expect(position).toEqual(new THREE.Vector3(moved.x, moved.y + offset, moved.z));
+      expect(color).toEqual(glow);
+      expect(u.uAmbientColor.value).toEqual(ambient);
+      expect(u.uAmbientIntensity.value).toBe(intensity);
+      light.update(night);
+      expect(light.getPooledPointLights()).toHaveLength(0);
+      expect(u.uPointLightCount.value).toBe(0);
+      expect(u.uPointLightRadius.value[0]).toBe(0);
+      expect(color.getHex()).toBe(0);
+    }
+    light.dispose();
+  });
+
+  it('reserves a cavern lamp even when eight closer lights compete and restores the original pool', () => {
+    const light = new LightingController();
+    const pillars = Array.from({ length: MAX_POINT_LIGHTS }, (_, i) => ({
+      id: `pillar_${i}`,
+      position: new THREE.Vector3(focusTarget.x + i * 0.05, focusTarget.y, focusTarget.z),
+      radius: 8.5,
+      color: PALETTE.warmLantern,
+      emissiveScaled: false,
+    }));
+    light.setPointLights(pillars);
+    const u = light.sharedUniforms;
+    for (const cavernStratum of ['amber_moss', 'cobalt_crystal', 'glimmer_heart'] as const) {
+      light.update({ ...dawn, cavernStratum });
+      expect(u.uPointLightCount.value).toBe(MAX_POINT_LIGHTS);
+      const selected = light.getPooledPointLights();
+      expect(selected).toHaveLength(MAX_POINT_LIGHTS);
+      const nearest = pillars.slice(0, -1).map((pillar) => pillar.id);
+      expect(selected.slice(0, -1).map((source) => source.id)).toEqual(nearest);
+      expect(selected.at(-1)!.id).toBe('cavern_player_lamp');
+      expect(u.uPointLightRadius.value.at(-1)).toBeLessThan(5);
+    }
+    light.update({ ...dawn, indoor: true });
+    const restored = light.getPooledPointLights().map((source) => source.id);
+    expect(restored).toEqual(pillars.map((pillar) => pillar.id));
+    expect(u.uPointLightRadius.value).toEqual(pillars.map((pillar) => pillar.radius));
     light.dispose();
   });
 
@@ -134,9 +199,7 @@ describe('native lighting passes', () => {
     light.dispose();
   });
 
-  it('reconstructs world height and rejects coplanar slopes at different zooms and angles', () => {
-    const light = new LightingController();
-    light.update(dawn);
+  function createGradeFixture() {
     let grade = new THREE.ShaderMaterial();
     const renderer = {
       extensions: { has: () => false },
@@ -153,13 +216,53 @@ describe('native lighting passes', () => {
     } as unknown as THREE.WebGLRenderer;
     const pipeline = new PixelPipeline(renderer, { width: 1280, height: 720 });
     const scene = new THREE.Scene();
+    return { pipeline, scene, getGrade: () => grade };
+  }
+
+  it('inks one object pixel against clear sky and excludes cutouts from sky and contact', () => {
+    const light = new LightingController();
+    const { pipeline, scene, getGrade } = createGradeFixture();
+    pipeline.render(scene, new CameraRig(), light);
+    const shader = getGrade().fragmentShader;
+    const center = shader.indexOf('idC > 0.5 && abs(colorDepth - depthC)');
+    const empty = shader.indexOf('if (idN < 0.5)');
+    const stop = shader.indexOf('break;', empty);
+    const contact = shader.indexOf('contact += contactShade');
+    expect(center).toBeGreaterThan(0);
+    expect(empty).toBeGreaterThan(center);
+    expect(stop).toBeGreaterThan(empty);
+    expect(contact).toBeGreaterThan(stop);
+    const edge = shader.slice(empty, stop);
+    expect(edge).toContain('radius == 1');
+    expect(edge).toContain('opaqueDepth == 1.0');
+    expect(edge).toContain('depthN == 1.0');
+    expect(edge).toContain('nidN.r == 0.0');
+    expect(edge).toContain('isSilhouetteEdge = true');
+    expect(edge).toContain('if (radius == 1 && clearSky) isSilhouetteEdge = true');
+    expect(shader).toContain('mix(outColor, uOutlineInkColor');
+    const normal = new NormalIdMaterial();
+    expect(normal.depthFunc).toBe(THREE.LessEqualDepth);
+    expect(normal.fragmentShader).toContain('gl_FragDepth = gl_FragCoord.z');
+    expect(normal.fragmentShader).toContain('gl_FragDepth = 1.0');
+    expect(normal.fragmentShader).toContain('gl_FragColor = vec4(1.0, 0.0, 0.0, 0.0)');
+    expect(normal.fragmentShader).toContain('samplePixelSharp(uMap, vUv, uTexSize).a < uAlphaTest');
+    expect(normal.fragmentShader.match(/markCutoutAtFarPlane\(\);\s*return;/g)).toHaveLength(2);
+    normal.dispose();
+    pipeline.dispose();
+    light.dispose();
+  });
+
+  it('reconstructs world height and rejects coplanar slopes at different zooms and angles', () => {
+    const light = new LightingController();
+    light.update(dawn);
+    const { pipeline, scene, getGrade } = createGradeFixture();
     for (const height of [8, 15, 28]) {
       const rig = new CameraRig({ worldHeight: height, distance: 30 + height, far: 120 + height });
       rig.snapToTarget(focusTarget.x, focusTarget.y, focusTarget.z);
       for (const angle of [45, 83, 135, 225, 315]) {
         rig.setAzimuthDeg(angle);
         pipeline.render(scene, rig, light);
-        const u = grade.uniforms;
+        const u = getGrade().uniforms;
         expect(u['uColorDepthTex']!.value).toBe(pipeline.targets.colorRT.depthTexture);
         expect(u['uOutlineDepthTex']!.value).toBe(pipeline.targets.normalIdRT.depthTexture);
         expect(u['uFocus']!.value).toEqual(focusTarget);
@@ -178,6 +281,7 @@ describe('native lighting passes', () => {
         }
       }
     }
+    const grade = getGrade();
     expect(grade.fragmentShader).toContain('dot(normC, delta)');
     expect(grade.fragmentShader).toContain('dot(normN, -delta)');
     expect(grade.fragmentShader).toContain('texture2D(uColorDepthTex, nUv)');

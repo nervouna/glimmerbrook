@@ -62,6 +62,11 @@ varying vec3 vViewNormal;
 varying vec2 vUv;
 varying float vObjectId;
 
+void markCutoutAtFarPlane() {
+  gl_FragDepth = 1.0;
+  gl_FragColor = vec4(1.0, 0.0, 0.0, 0.0);
+}
+
 void main() {
   if (uOcclusionCutout > 0.5 && uHasPlayerOcclusion > 0.5) {
     vec2 fragUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
@@ -71,19 +76,22 @@ void main() {
     if (gl_FragCoord.z < uPlayerDepth - 0.0005 && dist < uOcclusionRadius) {
       float mask = clamp(1.0 - smoothstep(uOcclusionInnerRadius, uOcclusionRadius, dist), 0.0, 1.0);
       if (mask > bayer4x4(gl_FragCoord.xy)) {
-        discard;
+        markCutoutAtFarPlane();
+        return;
       }
     }
   }
 
   if (uHasMap > 0.5 && uAlphaTest > 0.0) {
     if (samplePixelSharp(uMap, vUv, uTexSize).a < uAlphaTest) {
-      discard;
+      markCutoutAtFarPlane();
+      return;
     }
   }
 
   vec3 n = normalize(vViewNormal);
   float idByte = clamp(floor(vObjectId + 0.5), 1.0, 255.0);
+  gl_FragDepth = gl_FragCoord.z;
   gl_FragColor = vec4(n * 0.5 + 0.5, idByte / 255.0);
 }
 `;
