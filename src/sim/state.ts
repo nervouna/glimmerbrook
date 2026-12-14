@@ -1,5 +1,6 @@
 import type { Projects } from './projects';
 import type { GardenScore } from './gardenScore';
+import type { Appearance } from '../content/appearance';
 import type { GuestState } from './guests';
 import type { GardenPiece } from '../content/garden';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -346,6 +347,7 @@ export const WATERING_CAN_CAPACITY: Record<ToolTier, number> = {
 };
 
 export interface PlayerState {
+  appearance: Appearance;
   x: number;
   y: number;
   subX?: number;

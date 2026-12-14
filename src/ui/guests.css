@@ -278,3 +278,23 @@
   .guest-song { padding-inline: 10px; }
   .guest-song h2 { font-size: 1em; }
 }
+
+.garden-compact .guest-page {
+  padding: 4px 6px;
+  line-height: 1.3;
+}
+
+.garden-compact .guest-guide article {
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.garden-compact .guest-guide .guest-portrait {
+  width: 40px;
+  height: 40px;
+}
+
+.garden-compact .guest-guide h2,
+.garden-compact .guest-guide h3 {
+  font-size: 1.05em;
+}

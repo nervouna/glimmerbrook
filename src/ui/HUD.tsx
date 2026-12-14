@@ -356,8 +356,9 @@ export function HUD() {
   const wateringCanMax = useGameStore((s) => s.wateringCanMax);
   const objectiveStep = useGameStore((s) => s.objectiveStep);
   const objectiveDismissed = useGameStore((s) => s.objectiveDismissed);
-  const visits = useGameStore((s) => s.guestVisits);
-  const first = visits[0];
+  const visitCount = useGameStore((s) => s.guestVisits.length);
+  const reminder = useGameStore((s) => s.guestReminder);
+  const finishGuestReminder = useGameStore((s) => s.finishGuestReminder);
   const morningNoteKey = useGameStore((s) => s.morningNoteKey);
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
@@ -485,11 +486,16 @@ export function HUD() {
               </div>
             )}
 
-            {first && !toast && !modalOpen && (zone === 'farmhouse' || zone === 'homestead') && (
-              <div className="guest-arrival" key={zone + day} role="status">
+            {reminder && showField && !toast && (zone === 'farmhouse' || zone === 'homestead') && (
+              <div
+                className="guest-arrival"
+                key={reminder.key}
+                role="status"
+                onAnimationEnd={() => finishGuestReminder(reminder)}
+              >
                 <strong>♪ {translateKey(locale, 'guests.arrival', {
-                  name: t(locale, `guests.species.${first.id}.name`),
-                  perch: t(locale, `garden.designs.${GUESTS[first.id].perch}`),
+                  name: t(locale, `guests.species.${reminder.id}.name`),
+                  perch: t(locale, `garden.designs.${GUESTS[reminder.id].perch}`),
                 })}</strong>
                 <span>{t(locale, 'guests.locate')}</span>
               </div>
@@ -633,7 +639,7 @@ export function HUD() {
                     <GardenIcon design="trellis" tint="honey" />
                     <span className="hud-garden-name">{t(locale, 'garden.title')}</span>
                     {!touchControls && <kbd>B</kbd>}
-                    {first && <span>♪ {visits.length}</span>}
+                    {visitCount > 0 && <span>♪ {visitCount}</span>}
                   </button>
                 )}
               </div>

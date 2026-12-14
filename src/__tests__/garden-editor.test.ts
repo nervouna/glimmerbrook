@@ -5,13 +5,14 @@ import { GameApp } from '../game/GameApp';
 import type { ScoreCommand } from '../game/ScoreStudio';
 import { gameStore } from '../game/store';
 import { CameraRig } from '../render/CameraRig';
+import { frameGarden } from '../render/gardenFraming';
 import { getTile } from '../sim/grid';
 import { GardenEdits, gardenProgress } from '../sim/garden';
 import { deserializeSave } from '../sim/save';
 
 vi.mock('../render/SceneManager', () => ({
   SceneManager: class {
-    cameraRig = new CameraRig();
+    cameraRig = new CameraRig({ maxWorldHeight: 64 });
     domElement = new EventTarget();
     audioEngine = {
       unlock: vi.fn(),
@@ -95,6 +96,85 @@ describe('Garden editor input boundaries', () => {
     game.dispose();
     gameStore.setState(gameStore.getInitialState(), true);
     vi.unstubAllGlobals();
+  });
+
+  function compactGarden() {
+    const scene = game.sceneManager;
+    const rig = scene.cameraRig;
+    const bounds = { left: 0, top: 0, width: 700, height: 800 };
+    Object.assign(scene.domElement, { getBoundingClientRect: () => bounds });
+    Object.assign(scene, { resize: (w: number, h: number) => rig.setViewport(w, h) });
+    vi.mocked(scene.setGardenPreview).mockImplementation((world, view, reduced = false) => {
+      if (view) frameGarden(rig, world, view, bounds.width, bounds.height, reduced);
+    });
+    function resize(width: number, height: number) {
+      Object.assign(bounds, { width, height });
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+      window.dispatchEvent(new Event('resize'));
+    }
+    function pointer(type: string, clientX: number, clientY: number, pointerType = 'mouse') {
+      const event = Object.assign(new Event(type), { clientX, clientY, pointerType, button: 0 });
+      scene.domElement.dispatchEvent(event);
+    }
+    resize(bounds.width, bounds.height);
+    key('KeyB');
+    return { rig, pointer, resize };
+  }
+
+  it('places on the same edge tile with Space and an unmoved compact mouse click', () => {
+    const { pointer, rig } = compactGarden();
+    const zone = game.world.zones.homestead;
+    for (const input of ['keyboard', 'mouse']) {
+      pointer('pointermove', 53, 378);
+      rig.update(0.33);
+      expect(gameStore.getState().garden).toMatchObject({ x: 16, y: 14, issue: null });
+      if (input === 'keyboard') key('Space');
+      else pointer('pointerdown', 53, 378);
+      expect(getTile(zone, 16, 14)?.placeable?.garden?.design).toBe('birdbath');
+      expect(getTile(zone, 16, 15)?.placeable).toBeUndefined();
+      key('KeyZ');
+      key('Escape');
+      key('KeyB');
+    }
+  });
+
+  it('never turns an occupied preview into a placement on another tile', () => {
+    const { pointer, rig } = compactGarden();
+    pointer('pointermove', 32, 304);
+    rig.update(0.33);
+    const preview = gameStore.getState().garden!;
+    expect(preview.issue).toBe('occupied');
+    pointer('pointerdown', 32, 304);
+    expect(gameStore.getState().garden).toMatchObject({ x: preview.x, y: preview.y, issue: 'occupied' });
+    expect(gardenProgress(game.world).used).toBe(0);
+  });
+
+  it.each([0, 1, 2, 3] as const)('keeps the last touch framing through mouse hover, overview and resize at yaw %i', (yaw) => {
+    const { pointer, resize, rig } = compactGarden();
+    game.setCameraYaw(yaw);
+    const initial = rig.getFocusTarget();
+    pointer('pointermove', 53, 378);
+    expect(rig.getFocusTarget()).toEqual(initial);
+    pointer('pointerdown', 53, 378, 'touch');
+    expect(rig.getFocusTarget()).not.toEqual(initial);
+    expect(gardenProgress(game.world).used).toBe(0);
+    const moves = [[700, 800, 350, 216], [844, 390, 28, 307], [390, 844, 6, 238]] as const;
+    for (const [width, height, x, y] of moves) {
+      resize(width, height);
+      const focus = rig.getFocusTarget();
+      const zoom = rig.worldHeight;
+      pointer('pointermove', x, y);
+      rig.update(0.33);
+      expect(rig.getFocusTarget()).toEqual(focus);
+      expect(rig.worldHeight).toBe(zoom);
+      const preview = gameStore.getState().garden!;
+      const hit = game.inputController.computeHoveredTile(game.world.zones.homestead, 17.5, 7.5);
+      expect(hit).toMatchObject({ x: preview.x, y: preview.y });
+      pointer('pointerdown', x, y);
+      expect(gameStore.getState().garden).toMatchObject({ x: preview.x, y: preview.y });
+      if (width === 844) key('KeyV');
+    }
+    expect(gameStore.getState().garden?.overview).toBe(true);
   });
 
   it('walks the first keyboard sequence from the letter to a watered seed', () => {

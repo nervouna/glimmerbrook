@@ -60,9 +60,19 @@
 
 .atlas-valley button {
   position: absolute;
+  left: calc(var(--site-x) * 100% / 320);
+  top: calc(var(--site-y) * 100% / 240);
   transform: translate(-50%, -50%);
   width: 30%;
   height: 20%;
+}
+
+.atlas-site {
+  display: contents;
+}
+
+.atlas-valley .atlas-index {
+  display: none;
 }
 
 .atlas-valley .atlas-quarry {
@@ -356,7 +366,7 @@
 
 @media (max-width: 800px) {
   .atlas-spread {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -366,12 +376,7 @@
   }
 
   .atlas-spread > div {
-    overflow-x: auto;
     padding: 3px;
-  }
-
-  .atlas-valley {
-    min-width: 400px;
   }
 
   .atlas .glimmer-pause-header {
@@ -380,6 +385,106 @@
 
   .atlas-forecast {
     order: 1;
+  }
+}
+
+@media (max-width: 540px), (max-width: 1000px) and (max-height: 500px) {
+  .atlas .glimmer-pause-header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .atlas .glimmer-pause-header > div:first-child {
+    flex: 1 1 12em;
+  }
+
+  .atlas .glimmer-secondary-btn,
+  .atlas-location,
+  .atlas-directory button {
+    min-height: 44px;
+  }
+
+  .atlas-valley {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    aspect-ratio: auto;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .atlas-valley svg {
+    grid-column: 1 / -1;
+    outline: 3px solid var(--ink);
+    outline-offset: -2px;
+    box-shadow: 0 3px 0 var(--trim);
+    margin-bottom: 4px;
+  }
+
+  .atlas .atlas-valley button,
+  .atlas-valley .atlas-sign {
+    position: static;
+    transform: none;
+    width: 100%;
+    height: 100%;
+  }
+
+  .atlas-valley .atlas-sign {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px;
+    min-height: 44px;
+    border-radius: 5px;
+    font-size: 1em;
+    line-height: 1.2;
+  }
+
+  .atlas-valley .atlas-index {
+    display: inline-grid;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .atlas-site {
+    display: block;
+    position: absolute;
+    left: calc(var(--site-x) * 100cqw / 320);
+    top: calc(var(--site-y) * 100cqw / 320);
+    transform: translate(-50%, -50%);
+    width: 30%;
+    height: max(44px, 15cqw);
+  }
+
+  .atlas-pins {
+    bottom: 26%;
+  }
+
+  .atlas-site .atlas-index {
+    position: absolute;
+    top: 90%;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .atlas-valley button:is([aria-pressed=true], :focus-visible, :hover) .atlas-site .atlas-index {
+    background: #f2c144;
+    color: #1f2747;
+    outline: 2px solid #1f2747;
+  }
+
+  .atlas-directory {
+    max-height: none;
+    overflow: visible;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+    gap: 4px;
+  }
+
+  .atlas-backdrop .atlas :is(.atlas-directory button, .atlas-legend button, .atlas-location):focus-visible {
+    outline: 3px solid #215375;
+    outline-offset: -3px;
   }
 }
 

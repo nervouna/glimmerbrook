@@ -19,7 +19,7 @@ export type GardenCommand =
   | 'score' | 'guide' | { locate: GuestId } | { listen: GuestId }
   | 'toggle' | 'place' | 'remove' | 'undo' | 'rotate' | 'tint' | 'sample' | 'view'
   | 'ccw' | 'cw' | keyof typeof STEPS
-  | { design: GardenDesign } | { tint: GardenTint } | Tile;
+  | { design: GardenDesign } | { tint: GardenTint } | (Tile & { hover?: boolean });
 
 const KEYS: Record<string, GardenCommand> = {
   KeyL: 'score', KeyH: 'guide', Escape: 'toggle', KeyB: 'toggle', KeyR: 'rotate', KeyT: 'tint', KeyZ: 'undo',
@@ -42,7 +42,8 @@ export function gardenKey(code: string, repeat: boolean): GardenCommand | undefi
 export class GardenStudio {
   private readonly edits: GardenEdits;
   private piece: GardenPiece = { design: 'birdbath', tint: 'brook', rotation: 0 };
-  private target: Tile;
+  private selection: Tile;
+  private hover: Tile | null = null;
   private focus: Tile;
   private overview = false;
   guide = false;
@@ -56,17 +57,23 @@ export class GardenStudio {
     this.savedYaw = yaw;
     this.savedZoom = zoom;
     const { x, y } = world.player;
-    this.target = { x, y: Math.min(y + 2, world.zones.homestead.height - 1) };
-    this.focus = this.target;
+    this.selection = { x, y: Math.min(y + 2, world.zones.homestead.height - 1) };
+    this.focus = this.selection;
+  }
+
+  private focusOn(tile: Tile) {
+    this.hover = null;
+    this.selection = tile;
+    this.focus = tile;
   }
 
   snapshot(world: WorldState) {
-    const { x, y } = this.target;
+    const { x, y } = this.hover ?? this.selection;
     const existing = getTile(world.zones.homestead, x, y)?.placeable?.garden;
     return {
       score: this.score,
       guests: world.guests, forecast: guestForecast(world), guide: this.guide, day: world.calendar.totalDay,
-      x, y, existing, focus: this.focus, overview: this.overview, piece: this.piece,
+      x, y, existing, selection: this.selection, focus: this.focus, overview: this.overview, piece: this.piece,
       issue: gardenPlacementIssue(world, x, y),
       progress: gardenProgress(world),
       feedback: this.feedback,
@@ -76,7 +83,8 @@ export class GardenStudio {
 
   run(world: WorldState, command: GardenCommand, yaw: number): SimActionResult | undefined {
     this.feedback = null;
-    const { x, y } = this.target;
+    const target = this.hover ?? this.selection;
+    const { x, y } = target;
     const { tint, rotation } = this.piece;
     if (command === 'guide') {
       this.guide = !this.guide;
@@ -86,15 +94,19 @@ export class GardenStudio {
       if ('locate' in command) {
         const visit = world.guests.today.find((v) => v.id === command.locate);
         if (visit) {
-          this.target = { x: visit.x, y: visit.y };
-          this.focus = this.target;
+          this.focusOn({ x: visit.x, y: visit.y });
           this.overview = false;
         }
         return;
       }
       if ('listen' in command) return;
-      if ('x' in command) this.target = command;
-      else this.piece = { ...this.piece, ...command };
+      if ('x' in command) {
+        const tile = { x: command.x, y: command.y };
+        this.hover = command.hover ? tile : null;
+        if (!command.hover) this.selection = tile;
+        return;
+      }
+      this.piece = { ...this.piece, ...command };
       return;
     }
     switch (command) {
@@ -111,11 +123,11 @@ export class GardenStudio {
         break;
       case 'view':
         this.overview = !this.overview;
-        this.focus = this.target;
+        this.focusOn(target);
         break;
       case 'cw':
       case 'ccw':
-        this.focus = this.target;
+        this.focusOn(target);
         break;
       case 'up':
       case 'down':
@@ -125,11 +137,10 @@ export class GardenStudio {
         const directions = [[dx, dy], [dy, -dx], [-dx, -dy], [-dy, dx]] as const;
         const [sx, sy] = directions[yaw]!;
         const { width, height } = world.zones.homestead;
-        this.target = {
+        this.focusOn({
           x: Math.max(0, Math.min(width - 1, x + sx)),
           y: Math.max(0, Math.min(height - 1, y + sy)),
-        };
-        this.focus = this.target;
+        });
         break;
       }
       case 'place':
@@ -142,8 +153,7 @@ export class GardenStudio {
         const result = this.edits.undo(world);
         const event = result.events[0];
         if (event?.type === 'GARDEN_CHANGED') {
-          this.target = { x: event.x, y: event.y };
-          this.focus = this.target;
+          this.focusOn({ x: event.x, y: event.y });
           this.feedback = 'undone';
         }
         return result;

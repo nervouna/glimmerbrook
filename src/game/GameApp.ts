@@ -1,4 +1,6 @@
 import { GardenPlayer } from '../audio/GardenPlayer';
+import { DEFAULT_APPEARANCE } from '../content/appearance';
+import { applyAppearance, canWear, hasGuestBond } from '../sim/appearance';
 import { changePlan, contribute, finishEnsemble, nearbyProject, projectAvailable, projectStory } from '../sim/projects';
 import { setupBrookside } from './projectPreset';
 import { isGardenScore, saveFavorite } from '../sim/gardenScore';
@@ -229,7 +231,7 @@ import {
 } from '../sim/tools';
 import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
-import { type HoveredTileResult, InputController } from './InputController';
+import { type GardenPointerAction, type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
 import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import { QAHarness } from './QAHarness';
@@ -250,6 +252,7 @@ import {
   resolveWallpaperConfig,
   resolveWallpaperScene,
 } from './wallpaperConfig';
+import { stagePostcard } from '../render/postcardScene';
 import {
   type ActiveHeartEventState,
   type ChestModalTarget,
@@ -614,7 +617,7 @@ export class GameApp {
     return this.paused || this.garden !== null || this.hasBlockingOverlay();
   }
 
-  private hasBlockingOverlay(): boolean {
+  private hasBlockingOverlay(exceptJournal = false): boolean {
     return (
       this.guest !== null ||
       this.wallpaperConfig !== null ||
@@ -625,7 +628,7 @@ export class GameApp {
       this.worldMapOpen ||
       this.bulletinOpen ||
       this.shopModal !== null ||
-      this.journalOpen ||
+      (this.journalOpen && !exceptJournal) ||
       this.chestModal !== null ||
       this.restorationModalStage !== null ||
       this.cavernElevatorOpen ||
@@ -678,15 +681,22 @@ export class GameApp {
     this.closeGarden();
   }
 
-  private handleGardenPointer(action: 'aim' | 'place' | 'pin'): void {
-    if (!this.garden || this.garden.guide || this.garden.score || (action === 'aim' && this.gardenTargetPinned)) return;
+  private handleGardenPointer(action: GardenPointerAction): void {
+    if (!this.garden || this.garden.guide || this.garden.score) return;
+    if (action === 'hover' && this.gardenTargetPinned) return;
     const zone = this.world.zones.homestead;
     const hit = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
     const x = hit?.x ?? -1;
     const y = hit?.y ?? -1;
     const previous = gameStore.getState().garden;
     const moved = x !== previous?.x || y !== previous.y;
-    if (moved) this.handleGardenCommand({ x, y });
+    if (action === 'touch') {
+      this.gardenTargetPinned = false;
+      const selection = previous?.selection;
+      if (moved || x !== selection?.x || y !== selection.y) this.handleGardenCommand({ x, y });
+      return;
+    }
+    if (moved) this.handleGardenCommand({ x, y, hover: action === 'hover' });
     if (action === 'pin' && hit) {
       this.gardenTargetPinned = moved || !this.gardenTargetPinned;
       if (getTile(zone, x, y)?.placeable?.garden) this.handleGardenCommand('sample');
@@ -872,6 +882,13 @@ export class GameApp {
     }
   }
 
+  private reconcileWardrobeAfterTimeJump(): void {
+    const look = this.world.player.appearance;
+    if (look.hat !== 'songbird' || hasGuestBond(this.world)) return;
+    const change = applyAppearance(this.world, { ...look, hat: DEFAULT_APPEARANCE.hat });
+    this.sceneManager.handleSimEvents(change.events, this.world);
+  }
+
   setSeason(season: Season, day?: number): void {
     const targetDay =
       day !== undefined
@@ -887,6 +904,7 @@ export class GameApp {
       this.world.calendar.minuteOfDay,
     );
     this.syncGuestDate();
+    this.reconcileWardrobeAfterTimeJump();
     syncNpcsToScheduleImmediate(this.world);
     this.sceneManager.syncSeasonAndWeather(season, this.world.weather);
     this.syncGarden();
@@ -1129,6 +1147,7 @@ export class GameApp {
       preset.minuteOfDay,
     );
     this.syncGuestDate();
+    this.reconcileWardrobeAfterTimeJump();
     this.world.weather = preset.weather;
     if (preset.restorationStage !== undefined) {
       this.world.restorationStage = preset.restorationStage;
@@ -1600,6 +1619,18 @@ export class GameApp {
         gameStore.getState().setJournalModal(true, tab);
       },
       closeJournal: () => this.closeJournal(),
+      previewAppearance: (look) => {
+        if (!this.canUseWardrobe() || (look !== null && !canWear(this.world, look))) return;
+        this.sceneManager.foleySynth.playUiClick();
+        gameStore.setState({ wardrobeDraft: look && { ...look } });
+      },
+      applyAppearance: () => {
+        const { wardrobeDraft } = gameStore.getState();
+        if (!wardrobeDraft || !this.canUseWardrobe()) return;
+        this.sceneManager.foleySynth.playUiClick();
+        gameStore.setState({ wardrobeDraft: null });
+        this.applySimResult(applyAppearance(this.world, wardrobeDraft));
+      },
       swapInventorySlots: (fromIndex, toIndex) => this.swapInventorySlots(fromIndex, toIndex),
       sortInventory: () => this.sortInventory(),
       craftItem: (recipeId) => {
@@ -1957,6 +1988,7 @@ export class GameApp {
     this.world = createInitialWorldState(1024);
     this.world.calendar = createCalendarState(1, 'spring', 1, 570);
     this.world.weather = 'sunny';
+    stagePostcard(this.world);
     this.world.activeZone = 'homestead';
     this.playerX = this.world.player.x + 0.5;
     this.playerZ = this.world.player.y + 0.5;
@@ -3551,6 +3583,12 @@ export class GameApp {
     gameStore.getState().setShopModal(null);
     this.syncStore(null);
     this.syncQATelemetry(true);
+  }
+
+  private canUseWardrobe(): boolean {
+    return !this.disposed && this.journalOpen && this.journalTab === 'inventory' &&
+      !this.garden && !this.hasBlockingOverlay(true) &&
+      gameStore.getState().activeSaveSlot === this.activeSaveSlot;
   }
 
   openJournal(tab: JournalTabKind = 'inventory'): void {
@@ -6270,6 +6308,9 @@ export class GameApp {
   }
 
   private syncStore(hovered: HoveredTileResult | null): void {
+    if (gameStore.getState().wardrobeDraft && !this.canUseWardrobe()) {
+      gameStore.setState({ wardrobeDraft: null });
+    }
     const yaw = (((this.sceneManager.cameraRig.azimuthIndex % 4) + 4) % 4) as CameraYawIndex;
     const zone = getActiveZone(this.world);
     const prompt = this.garden || this.guest ? null : this.buildContextualPrompt(zone, hovered);

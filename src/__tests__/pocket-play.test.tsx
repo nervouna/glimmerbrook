@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameStore, gameStore, type GameUIState } from '../game/store';
 import { t, translateKey, type Locale } from '../i18n';
 import { plantSeedOnTile } from '../sim/farming';
-import { createInitialWorldState } from '../sim/grid';
+import { GardenEdits } from '../sim/garden';
+import { createInitialWorldState, getTile } from '../sim/grid';
+import { welcomeGuests } from '../sim/guests';
 import { rotateInventoryRows } from '../sim/inventory';
 import { createCalendarState } from '../sim/time';
 import { useToolOnFootprint } from '../sim/tools';
@@ -184,9 +186,16 @@ describe.each(['en', 'zh-CN'] as const)('pocket play in %s', (locale) => {
 
   it('keeps the food action usable alongside a late warning and guest feedback', () => {
     const { world, render } = morning(locale);
+    world.calendar = createCalendarState(1, 'spring', 2, 360);
+    const garden = new GardenEdits(world);
+    garden.apply(world, 17, 9, { design: 'berry_basket', tint: 'rose', rotation: 0 });
+    const soil = getTile(world.zones.homestead, 17, 8)!;
+    soil.tilled = true;
+    soil.watered = true;
+    soil.crop = { id: 'turnip', growthDays: 1, harvestable: false, regrowCountdown: 0 };
+    welcomeGuests(world);
     world.player.stamina = 7;
     world.player.inventory[8] = { itemId: 'turnip', count: 1, quality: 0 };
-    world.guests.today = [{ id: 'hare', x: 17, y: 9 }];
     const arrival = render();
     expect(arrival).toContain(t(locale, 'guests.species.hare.name'));
     expect(button(arrival, 'hud-garden-btn')).toContain('♪ 1');

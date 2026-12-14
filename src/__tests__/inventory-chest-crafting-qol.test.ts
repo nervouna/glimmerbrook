@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CRAFTING_RECIPES } from '../content/recipes';
 import { InputController } from '../game/InputController';
 import { createGameStore, gameStore } from '../game/store';
+import { DICTIONARIES } from '../i18n';
 import type { CameraRig } from '../render/CameraRig';
 import {
   CHEST_CAPACITY,
@@ -23,7 +24,7 @@ import {
 import type { ItemStack, Quality } from '../sim/state';
 import { ConnectedChestModal } from '../ui/ChestModal';
 import { HUD } from '../ui/HUD';
-import { JournalModal, filterCraftingRecipes } from '../ui/JournalModal';
+import { ConnectedJournalModal, JournalModal, filterCraftingRecipes } from '../ui/JournalModal';
 
 type ListenerEntry = {
   listener: EventListenerOrEventListenerObject;
@@ -439,6 +440,27 @@ describe('M14-C Inventory, Chest & Crafting QoL', () => {
   });
 
   describe('filterCraftingRecipes & UI SSR checks', () => {
+    it.each(['en', 'zh-CN'] as const)('keeps the satchel in order with nine numbered keys in %s', locale => {
+      const snapshot = { ...gameStore.getInitialState(), locale, journalOpen: true };
+      const spy = vi.spyOn(gameStore, 'getInitialState').mockReturnValue(snapshot);
+      try {
+        const html = renderToStaticMarkup(createElement(ConnectedJournalModal));
+        const copy = DICTIONARIES[locale];
+        for (const tab of Object.values(copy.journal.tabs)) expect(html).toContain(tab);
+        expect(html).toContain(copy.wardrobe.title);
+        expect(html).toContain(copy.journal.sortByTypeBtn);
+        const slots = html.match(/<button [^>]*data-testid="journal-slot-\d+"[^>]*>.*?<\/button>/gs) ?? [];
+        expect(slots).toHaveLength(36);
+        slots.forEach((slot, index) => {
+          expect(slot).toContain(`data-testid="journal-slot-${index}"`);
+          const key = slot.match(/class="glimmer-slot-key">(\d+)</)?.[1];
+          expect(key).toBe(index < 9 ? String(index + 1) : undefined);
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it('filters craftable recipes cleanly', () => {
       const emptyInv = createStarterInventory();
       expect(filterCraftingRecipes(CRAFTING_RECIPES, emptyInv, false)).toHaveLength(
