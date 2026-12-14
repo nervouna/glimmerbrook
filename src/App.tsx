@@ -1,3 +1,4 @@
+import { GuestSong } from './ui/GuestSong';
 import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
@@ -62,6 +63,8 @@ export function App() {
 
 function GameOverlays() {
   const editing = useGameStore((s) => s.garden !== null);
+  const singing = useGameStore((s) => s.guest !== null);
+  if (singing) return <GuestSong />;
   if (editing) return <GardenPalette />;
   return (
     <>

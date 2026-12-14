@@ -125,6 +125,7 @@ describe('QA query param and preset parsing', () => {
       'kitchen_preview',
       'cavern_strata',
       'ranch_barn_showcase',
+      'wildsong_garden',
       'winter_automation',
       'mastery_showcase',
     ];
