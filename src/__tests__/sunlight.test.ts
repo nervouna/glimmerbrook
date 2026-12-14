@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE, sampleLightingState } from '../content/palette';
 import { CameraRig } from '../render/CameraRig';
 import { LightingController, MAX_POINT_LIGHTS } from '../render/LightingController';
+import { MEADOW_SIZE } from '../render/MeadowPaint';
 import { NormalIdMaterial } from '../render/NormalIdMaterial';
 import { PixelPipeline } from '../render/PixelPipeline';
+import { getMeadowTexture, PixelTextures } from '../render/PixelTextures';
 import { PixelToonMaterial, SAMPLE_PIXEL_SHARP_GLSL } from '../render/PixelToonMaterial';
 import { TerrainSplatMaterial } from '../render/TerrainSplatMaterial';
 
@@ -178,7 +180,23 @@ describe('native lighting passes', () => {
     expect(normal.uniforms['uTexSize']!.value).toEqual(new THREE.Vector2(64, 96));
     expect(normal.fragmentShader).toContain(SAMPLE_PIXEL_SHARP_GLSL);
     expect(normal.fragmentShader).toContain('mask > bayer4x4(gl_FragCoord.xy)');
-    expect(terrain.fragmentShader).toContain('resolveSplattedGroundColor(terrainPx, terrainSnappedPx)');
+    expect(terrain.uniforms.uMeadow!.value).toBeNull();
+    expect(terrain.uniforms.uHasMeadow!.value).toBe(0);
+    const textures = new PixelTextures();
+    const { terrainAtlas } = textures.getSeasonBundle('spring');
+    terrain.setMap(terrainAtlas);
+    const meadow = getMeadowTexture(terrainAtlas);
+    expect(meadow).toBeInstanceOf(THREE.DataTexture);
+    expect(terrain.uniforms.uMeadow!.value).toBe(meadow);
+    expect(terrain.uniforms.uHasMeadow!.value).toBe(1);
+    expect(terrain.fragmentShader).toContain('uniform sampler2D uMeadow;');
+    expect(terrain.fragmentShader).toContain('uniform float uHasMeadow;');
+    expect(terrain.fragmentShader).toContain(
+      `vec4 meadow = texture2D(uMeadow, terrainSnappedPx / ${MEADOW_SIZE.toFixed(1)}) * uHasMeadow;`,
+    );
+    const splat = 'resolveSplattedGroundColor(terrainPx, terrainSnappedPx, meadow)';
+    expect(terrain.fragmentShader).toContain(`vec3 splatRgb = ${splat};`);
+    expect(terrain.fragmentShader).toContain(`mode2Rgb = ${splat};`);
     const shadow = light.directionalLight.shadow.camera;
     expect(sharedUniforms.uShadowTexelDepth.value).toBeCloseTo(40 / 1024 / (shadow.far - shadow.near), 8);
     for (const material of [terrain, toon]) {
@@ -195,6 +213,7 @@ describe('native lighting passes', () => {
     mesh.geometry.dispose();
     normal.dispose();
     terrain.dispose();
+    textures.dispose();
     toon.dispose();
     light.dispose();
   });
