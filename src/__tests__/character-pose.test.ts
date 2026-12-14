@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APPEARANCE_CHOICES, DEFAULT_APPEARANCE, type Appearance } from '../content/appearance';
+import { MASTER_PALETTE_32 } from '../content/palette';
 import { GameApp } from '../game/GameApp';
 import { gameStore } from '../game/store';
 import { PixelPipeline } from '../render/PixelPipeline';
@@ -124,6 +126,11 @@ describe('submitted farmer pose', () => {
   let game: GameApp;
 
   beforeEach(() => {
+    const slots = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => slots.get(key) ?? null,
+      setItem: (key: string, value: string) => slots.set(key, value),
+    });
     vi.stubGlobal('window', Object.assign(new EventTarget(), {
       location: { search: '?qa=1' }, setTimeout: vi.fn(), clearTimeout: vi.fn(),
     }));
@@ -147,6 +154,132 @@ describe('submitted farmer pose', () => {
     gameStore.setState(gameStore.getInitialState(), true);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('discards previews on cancellation, tab, overlay, zone and slot changes, applying only to the current farmer', async () => {
+    const actions = gameStore.getState().actions!;
+    const look: Appearance = { skin: 'amber', tint: 'ink', hair: 'bob', hat: 'knit', outfit: 'river' };
+    const head = meshes(game.sceneManager.characterRig.root)[1]!;
+    const original = head.geometry;
+    expect(await game.saveToSlot('slot-1')).toBe(true);
+    actions.previewAppearance(look);
+    expect(gameStore.getState().wardrobeDraft).toBeNull();
+    for (const cancel of [
+      () => actions.previewAppearance(null),
+      () => actions.setJournalTab('crafting'),
+      () => actions.closeJournal(),
+      () => game.setTime(540),
+      () => game.enterZone('farmhouse'),
+      () => actions.openPhotoModeFromJournal(),
+    ]) {
+      game.openJournal();
+      const time = game.world.calendar.totalMinutes;
+      actions.previewAppearance(look);
+      game.stepFrames(2);
+      expect(game.isGameplayPaused()).toBe(true);
+      expect(game.world.calendar.totalMinutes).toBe(time);
+      expect(gameStore.getState().wardrobeDraft).toEqual(look);
+      cancel();
+      expect(gameStore.getState().wardrobeDraft).toBeNull();
+      actions.applyAppearance();
+      expect(game.world.player.appearance).toEqual(DEFAULT_APPEARANCE);
+      expect(head.geometry).toBe(original);
+      if (game.sceneManager.isTransitioning()) {
+        actions.previewAppearance(look);
+        expect(gameStore.getState().wardrobeDraft).toBeNull();
+        game.stepFrames(15);
+        expect(game.sceneManager.isTransitioning()).toBe(false);
+      }
+    }
+    actions.exitPhotoMode();
+    game.openJournal();
+    actions.previewAppearance({ ...look, hat: 'songbird' });
+    expect(gameStore.getState().wardrobeDraft).toBeNull();
+    actions.previewAppearance(look);
+    actions.applyAppearance();
+    expect(gameStore.getState().wardrobeDraft).toBeNull();
+    expect(gameStore.getState().appearance).toEqual(look);
+    expect(head.geometry).not.toBe(original);
+    actions.openPhotoModeFromJournal();
+    checkPose(game);
+    actions.exitPhotoMode();
+    expect(await game.saveToSlot('slot-2')).toBe(true);
+    game.openJournal();
+    actions.previewAppearance(DEFAULT_APPEARANCE);
+    expect(await game.loadFromSlot('slot-1')).toBe(true);
+    expect(gameStore.getState().wardrobeDraft).toBeNull();
+    expect(game.world.player.appearance).toEqual(DEFAULT_APPEARANCE);
+    game.stepFrames(15);
+    game.openJournal();
+    actions.previewAppearance({ ...look, hat: 'bare' });
+    expect(gameStore.getState().wardrobeDraft?.hat).toBe('bare');
+    expect(await game.loadFromSlot('slot-2')).toBe(true);
+    actions.applyAppearance();
+    expect(game.world.player.appearance).toEqual(look);
+    expect(gameStore.getState().appearance).toEqual(look);
+    checkPose(game);
+  });
+
+  it('replaces only changed parts, keeps all silhouettes distinct and releases retired geometry', () => {
+    const rig = game.sceneManager.characterRig;
+    const parts = meshes(rig.root);
+    const original = parts.map(part => part.geometry);
+    const release = original.map(geometry => vi.spyOn(geometry, 'dispose'));
+    rig.setAppearance({ ...DEFAULT_APPEARANCE });
+    expect(parts.map(part => part.geometry)).toEqual(original);
+    const heads = new Set<string>();
+    for (const hat of APPEARANCE_CHOICES.hat) {
+      for (const hair of APPEARANCE_CHOICES.hair) {
+        const tints = new Set<string>();
+        for (const tint of APPEARANCE_CHOICES.tint) {
+          rig.setAppearance({ ...DEFAULT_APPEARANCE, hair, tint, hat });
+          const head = parts[1]!.geometry;
+          heads.add(head.getAttribute('position').array.join());
+          tints.add(head.getAttribute('color').array.join());
+        }
+        expect(tints.size).toBe(APPEARANCE_CHOICES.tint.length);
+      }
+    }
+    expect(heads.size).toBe(APPEARANCE_CHOICES.hat.length * APPEARANCE_CHOICES.hair.length);
+    expect(release.map(spy => spy.mock.calls.length)).toEqual([0, 1, 0, 0, 0, 0]);
+    for (const [key, part] of [['skin', 2], ['outfit', 0]] as const) {
+      const colors = new Set<string>();
+      for (const value of APPEARANCE_CHOICES[key]) {
+        rig.setAppearance({ ...DEFAULT_APPEARANCE, [key]: value });
+        const attribute = parts[part]!.geometry.getAttribute('color');
+        colors.add(attribute.array.join());
+        const palette = new Set<string>();
+        for (let i = 0; i < attribute.count; i++) {
+          palette.add('#' + new THREE.Color().fromBufferAttribute(attribute, i).getHexString());
+        }
+        for (const color of palette) expect(MASTER_PALETTE_32).toContain(color);
+      }
+      expect(colors.size).toBe(APPEARANCE_CHOICES[key].length);
+    }
+    expect(release.map(spy => spy.mock.calls.length)).toEqual([1, 1, 1, 1, 0, 0]);
+  });
+
+  it('keeps new clothes in the same submitted pose and the rod anchored during a change', () => {
+    const rig = game.sceneManager.characterRig;
+    const fishing = createFishingState();
+    fishing.phase = 'reeling';
+    const render = () => game.sceneManager.updateAndRender(game.world, 17, 10, 0, 0, false, null, 0, fishing);
+    render();
+    const tip = rig.getFishingRodTipWorldPos();
+    const rod = meshes(rig.root)[4]!;
+    for (const hat of APPEARANCE_CHOICES.hat) {
+      game.world.player.appearance = { ...DEFAULT_APPEARANCE, hair: 'braids', hat };
+      render();
+      checkPose(game, 7);
+      expect(meshes(rig.root)[4]).toBe(rod);
+      expect(rig.getFishingRodTipWorldPos()).toEqual(tip);
+    }
+    rig.setFishingPose('idle');
+    rig.triggerToolSwing('tool_hoe', 17, 11);
+    game.stepFrames(7);
+    checkPose(game, 7);
+    game.stepFrames(25);
+    checkPose(game);
   });
 
   it('keeps the mixed dusk farm below 120 submissions with or without a tool', () => {
