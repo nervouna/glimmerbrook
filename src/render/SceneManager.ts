@@ -1002,6 +1002,7 @@ export class SceneManager {
       concertScore ? concert : undefined);
     this.weatherFX.update({
       zone,
+      reducedMotion,
       season: world.calendar.season,
       weather: world.weather,
       nightFactor: this.lightingController.sharedUniforms.uNightFactor.value,
