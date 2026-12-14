@@ -1,0 +1,623 @@
+.hud-readings {
+  display: contents;
+}
+
+.hud-short-date,
+.hud-energy,
+.field-brief {
+  display: none;
+}
+
+.glimmer-stamina-track .glimmer-stamina-fill {
+  height: var(--energy);
+}
+
+.glimmer-ui-overlay button:focus-visible,
+.glimmer-touch-layer button:focus-visible {
+  outline: 3px solid #215375;
+  outline-offset: 1px;
+}
+
+@media (max-width: 960px), (max-height: 600px) {
+  .glimmer-viewport .glimmer-ui-overlay,
+  .glimmer-viewport .glimmer-touch-layer {
+    --slot-height: clamp(44px, 6vh, 52px);
+    --tool-rows: 1;
+    --tool-columns: 10;
+    --tool-height: calc(var(--tool-rows) * (var(--slot-height) + 6px) + 10px);
+    --tool-offset: calc(var(--tool-height) + 10px);
+    --pad: clamp(88px, min(24vw, 13vh), 112px);
+    --action: clamp(46px, min(12.8vw, 6.5vh), 56px);
+    --cluster: calc(3 * var(--action) + 12px);
+    --grip: calc(2 * var(--action) + 6px);
+    inset: max(8px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+
+  .glimmer-ui-overlay {
+    --meter: 80px;
+    --controls: auto;
+    display: grid;
+    grid-template:
+      "header header header" auto
+      "guide notice crop" auto
+      "guide notice prompt" auto
+      "world world world" minmax(0, 1fr)
+      "stick energy actions" auto
+      "stick held actions" auto
+      "tools tools tools" var(--tool-height)
+      / minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: start;
+  }
+
+  .glimmer-ui-overlay[data-touch='true'] {
+    --controls: calc(var(--grip) + 10px);
+  }
+
+  .glimmer-ui-overlay button {
+    touch-action: manipulation;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-right {
+    grid-area: header;
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 6px 5px;
+    pointer-events: none;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-pill,
+  .hud-readings .glimmer-hud-row,
+  .glimmer-ui-overlay .glimmer-hud-bottom-right,
+  .glimmer-ui-overlay .glimmer-hud-bottom-center,
+  .glimmer-touch-layer .glimmer-touch-cam-row,
+  .glimmer-touch-layer .glimmer-touch-cluster {
+    display: contents;
+  }
+
+  .glimmer-ui-overlay .hud-readings {
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 3px;
+    min-height: 36px;
+    margin-left: calc(var(--meter) + 5px);
+    padding: 3px 5px;
+    background: #efe4cf;
+    border: 2px solid #4f3222;
+    border-radius: 6px;
+    box-shadow: inset 0 2px #eef5fa, inset 0 -2px #dec28c, 0 3px #6e442c;
+  }
+
+  .hud-readings .glimmer-zone-badge,
+  .hud-readings .glimmer-season-chip > span:not(.hud-short-date),
+  .glimmer-ui-overlay .field-buttons kbd,
+  .glimmer-ui-overlay .glimmer-hotbar-balance-spacer {
+    display: none;
+  }
+
+  .hud-readings .hud-short-date {
+    display: inline;
+  }
+
+  .glimmer-ui-overlay .hud-readings .glimmer-season-chip {
+    gap: 3px;
+    border: 0;
+    padding: 0;
+    background: none;
+    white-space: nowrap;
+  }
+
+  .glimmer-ui-overlay .hud-readings .glimmer-clock-readout {
+    order: -1;
+    font-size: calc(14px * var(--glimmer-font-scale));
+    padding: 2px 5px;
+    letter-spacing: 0;
+  }
+
+  .hud-readings .glimmer-weather-chip svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .hud-readings .glimmer-weather-chip span,
+  .field-buttons .hud-garden-name,
+  .glimmer-ui-overlay .glimmer-stamina-label {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .glimmer-ui-overlay .hud-readings .glimmer-gold-pill {
+    gap: 3px;
+    padding: 2px 4px;
+    font-size: calc(12px * var(--glimmer-font-scale));
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .glimmer-ui-overlay .glimmer-stamina-frame {
+    grid-area: header;
+    justify-self: start;
+    margin-top: 4px;
+    width: var(--meter);
+    height: 36px;
+    flex-direction: row;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 6px;
+  }
+
+  .glimmer-stamina-frame .hud-energy {
+    display: block;
+    flex: none;
+  }
+
+  .glimmer-stamina-frame .glimmer-stamina-track {
+    height: 10px;
+    flex: 1;
+    border-width: 1px;
+  }
+
+  .glimmer-ui-overlay .glimmer-stamina-fill {
+    width: var(--energy);
+    height: 100%;
+    transition-property: width, background-color;
+  }
+
+  .glimmer-stamina-frame .glimmer-stamina-val {
+    font-size: calc(12px * var(--glimmer-font-scale));
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-actions-row,
+  .glimmer-ui-overlay .field-buttons {
+    padding: 0;
+    border: 0;
+    gap: 5px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-actions-row .glimmer-hud-icon-btn,
+  .glimmer-ui-overlay .field-buttons button,
+  .glimmer-ui-overlay .glimmer-icon-close-btn {
+    pointer-events: auto;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid #4f3222;
+    border-radius: 7px;
+    box-shadow: inset 0 2px #eef5fa, 0 3px #6e442c;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-icon-btn:not(.is-muted),
+  .glimmer-ui-overlay .glimmer-icon-close-btn {
+    background: #efe4cf;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-icon-btn .glimmer-hud-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-actions-row .glimmer-hud-pause-btn {
+    font-size: calc(11px * var(--glimmer-font-scale));
+  }
+
+  .glimmer-ui-overlay .glimmer-paused-tag {
+    position: absolute;
+    top: 48%;
+    left: 0;
+  }
+
+  .glimmer-ui-overlay .glimmer-icon-close-btn {
+    font-size: 20px;
+    flex: none;
+  }
+
+  .glimmer-ui-overlay .field-buttons .garden-toggle {
+    flex-direction: column;
+    gap: 0;
+    font-size: calc(11px * var(--glimmer-font-scale));
+    line-height: 1;
+    box-shadow: inset 0 2px #629c44, 0 3px #264c30;
+  }
+
+  .glimmer-ui-overlay button:active,
+  .glimmer-touch-layer button:active,
+  .glimmer-touch-layer button.is-pressed {
+    transform: translateY(2px);
+    box-shadow: inset 0 2px #6e442c;
+  }
+
+  .glimmer-ui-overlay .glimmer-festival-pill,
+  .glimmer-ui-overlay .glimmer-cavern-pill,
+  .glimmer-ui-overlay .glimmer-hud-buffs {
+    grid-column: 1 / -1;
+    justify-self: end;
+    max-width: 100%;
+  }
+
+  .glimmer-ui-overlay .glimmer-festival-pill {
+    pointer-events: auto;
+    min-height: 44px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-left {
+    grid-area: guide;
+    position: static;
+    max-width: 100%;
+    margin-bottom: 8px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-center {
+    grid-area: notice;
+    position: static;
+    transform: none;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-center:not(:empty) {
+    margin-bottom: 8px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-center .glimmer-toast-pill,
+  .glimmer-ui-overlay .glimmer-hud-top-center .glimmer-morning-note {
+    padding: 5px 8px;
+  }
+
+  .glimmer-ui-overlay .glimmer-objective-pill {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 5px 6px 6px 9px;
+    gap: 3px 6px;
+    min-height: 60px;
+  }
+
+  .glimmer-objective-pill .glimmer-objective-header,
+  .glimmer-objective-header .glimmer-objective-meta {
+    display: contents;
+  }
+
+  .glimmer-objective-meta .glimmer-icon-close-btn {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  .glimmer-objective-meta .glimmer-objective-step-badge {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+
+  .glimmer-objective-header .glimmer-objective-title {
+    grid-area: 1 / 1;
+    margin-left: 38px;
+  }
+
+  .glimmer-objective-pill .glimmer-objective-desc {
+    grid-area: 2 / 1;
+    line-height: 1.25;
+  }
+
+  .glimmer-objective-desc > strong,
+  .glimmer-objective-desc > .field-idea,
+  .glimmer-objective-desc > .field-bed {
+    display: none;
+  }
+
+  .glimmer-objective-desc .field-brief {
+    display: block;
+  }
+
+  .field-brief .field-bed {
+    margin-top: 3px;
+  }
+
+  .glimmer-objective-desc .field-action {
+    gap: 4px;
+  }
+
+  .field-steps {
+    white-space: nowrap;
+  }
+
+  .glimmer-ui-overlay .field-cue {
+    grid-area: crop;
+    justify-self: end;
+    max-width: 100%;
+    gap: 6px;
+    padding: 5px 8px;
+    margin-bottom: 9px;
+    line-height: 1.25;
+  }
+
+  .glimmer-ui-overlay .glimmer-context-prompt {
+    grid-area: prompt;
+    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 4px 7px;
+    white-space: normal;
+    max-width: 100%;
+  }
+
+  .glimmer-context-prompt .glimmer-kbd {
+    font-size: 0.95em;
+    white-space: nowrap;
+  }
+
+  .glimmer-ui-overlay .glimmer-stamina-warning-chip {
+    grid-area: energy;
+    pointer-events: auto;
+    place-self: end center;
+    flex-direction: row;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 6px;
+    max-width: 100%;
+    padding: 3px 6px;
+  }
+
+  .glimmer-stamina-warning-chip :is(button, div) {
+    font-size: calc(12px * var(--glimmer-font-scale));
+    white-space: normal;
+  }
+
+  .glimmer-stamina-warning-chip .glimmer-stamina-eat-btn {
+    min-height: 44px;
+    padding: 2px 4px;
+  }
+
+  .glimmer-ui-overlay .glimmer-item-tooltip {
+    grid-area: held;
+    place-self: end center;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 5px;
+    margin-bottom: 10px;
+    padding: 4px 7px;
+    white-space: normal;
+  }
+
+  .glimmer-item-tooltip .glimmer-tooltip-meta {
+    font-size: 0.94em;
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-bottom-left {
+    position: static;
+    grid-area: world;
+    place-self: end start;
+    grid-column: 1 / -1;
+    margin-bottom: 10px;
+  }
+
+  .glimmer-ui-overlay .glimmer-controls-pill {
+    max-width: calc(100vw - 16px);
+  }
+
+  .glimmer-ui-overlay .glimmer-control-item {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .glimmer-ui-overlay .glimmer-controls-toggle-btn.is-collapsed {
+    width: 36px;
+    height: 36px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar-wrap {
+    grid-area: tools;
+    justify-self: center;
+    display: grid;
+    width: min(100%, 580px);
+    height: var(--tool-height);
+    grid-template-columns: repeat(var(--tool-columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--tool-rows), var(--slot-height));
+    gap: 6px 4px;
+    padding: 6px;
+    border-radius: 8px;
+    border: 2px solid #4f3222;
+    background: repeating-linear-gradient(#a86a3d 0 5px, #8c5d3c 5px 7px, #a86a3d 7px 13px);
+    box-shadow: inset 0 2px #dec28c, inset 0 -2px #6e442c, 0 4px #4f3222;
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar {
+    grid-area: 1 / 1 / -1 / -1;
+    display: grid;
+    grid-template: inherit;
+    gap: inherit;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar-slot,
+  .glimmer-ui-overlay .glimmer-hotbar-cycle-btn {
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+    border-radius: 5px;
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar-slot.is-selected {
+    transform: none;
+    background-color: #eef5fa;
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar-slot.is-selected::after {
+    top: -6px;
+    height: 5px;
+    border-width: 1px;
+  }
+
+  .glimmer-ui-overlay .glimmer-slot-count {
+    right: 1px;
+    bottom: 1px;
+    background: #4f3222;
+    font-size: calc(11px * var(--glimmer-font-scale));
+  }
+
+  .glimmer-ui-overlay .glimmer-hotbar-cycle-btn {
+    grid-area: -2 / -2 / -1 / -1;
+    background: #dec28c;
+    box-shadow: inset 0 2px #efe4cf;
+    gap: 0;
+  }
+
+  .glimmer-hotbar-cycle-btn .glimmer-hud-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .glimmer-hotbar-cycle-btn .glimmer-hotbar-cycle-key {
+    color: #4f3222;
+    font: 800 calc(11px * var(--glimmer-font-scale))/1 system-ui, sans-serif;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-pad-wrap,
+  .glimmer-touch-layer .glimmer-touch-actions-wrap {
+    bottom: var(--tool-offset);
+  }
+
+  .glimmer-touch-layer .glimmer-touch-pad-wrap {
+    left: 0;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-pad {
+    width: var(--pad);
+    height: var(--pad);
+    border-color: #4f3222;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-actions-wrap {
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(3, var(--action));
+    grid-auto-rows: var(--action);
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-actions-wrap button {
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+    pointer-events: auto;
+    border-width: 2px;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-btn.is-primary {
+    grid-column: span 2;
+    flex-direction: row;
+    gap: 6px;
+    border-color: #4f3222;
+  }
+
+  .glimmer-touch-layer .glimmer-touch-btn-label {
+    font-size: calc(12px * var(--glimmer-font-scale));
+  }
+
+  .glimmer-touch-layer .is-primary .glimmer-touch-btn-label {
+    font-size: calc(15px * var(--glimmer-font-scale));
+  }
+
+  [data-high-contrast='true'] .hud-readings,
+  [data-high-contrast='true'] .glimmer-ui-overlay button,
+  [data-high-contrast='true'] .glimmer-touch-layer button,
+  [data-high-contrast='true'] .glimmer-touch-pad {
+    border-color: #1f2747;
+    box-shadow: 0 3px #1f2747;
+  }
+}
+
+@media (min-width: 800px) and (max-height: 600px) {
+  .glimmer-viewport .glimmer-touch-layer {
+    --tool-offset: 0px;
+  }
+
+  .glimmer-ui-overlay[data-touch='true'] .glimmer-hotbar-wrap {
+    width: min(580px, 100% - var(--pad) - var(--cluster) - 20px);
+    margin-right: calc(var(--cluster) - var(--pad));
+  }
+}
+
+@media (max-width: 739px) {
+  .glimmer-ui-overlay .glimmer-hud-top-right {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .glimmer-ui-overlay .hud-readings {
+    flex: 1 0 calc(100% - var(--meter) - 5px);
+  }
+
+  .glimmer-ui-overlay .glimmer-stamina-frame {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 519px) {
+  .glimmer-viewport .glimmer-ui-overlay,
+  .glimmer-viewport .glimmer-touch-layer {
+    --tool-columns: 5;
+    --tool-rows: 2;
+  }
+}
+
+@media (max-width: 619px) and (min-height: 520px), (max-width: 519px) {
+  .glimmer-ui-overlay {
+    grid-template:
+      "header header" auto
+      "guide guide" auto
+      "notice notice" auto
+      "crop crop" auto
+      "world world" minmax(0, 1fr)
+      "held prompt" auto
+      "energy energy" var(--controls)
+      "tools tools" var(--tool-height)
+      / repeat(2, minmax(0, 1fr));
+  }
+
+  .glimmer-ui-overlay .field-cue {
+    justify-self: center;
+  }
+
+  .glimmer-ui-overlay .glimmer-context-prompt {
+    margin-bottom: 10px;
+    align-self: end;
+  }
+
+  .glimmer-ui-overlay:not(:has(.glimmer-context-prompt)) .glimmer-item-tooltip,
+  .glimmer-ui-overlay:not(:has(.glimmer-item-tooltip)) .glimmer-context-prompt {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .glimmer-ui-overlay[data-touch='true'] .glimmer-stamina-warning-chip {
+    justify-self: stretch;
+    align-self: center;
+    flex-direction: column;
+    margin: 0 calc(var(--cluster) + 6px) 10px calc(var(--pad) + 6px);
+    overflow-wrap: anywhere;
+    padding: 4px 2px;
+  }
+
+}
+
+@media (max-width: 379px), (min-width: 740px) and (max-width: 799px) {
+  .hud-readings .glimmer-season-chip svg {
+    display: none;
+  }
+}

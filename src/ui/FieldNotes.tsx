@@ -13,7 +13,7 @@ import './fieldNotes.css';
 type Input = 'touch' | 'gamepad' | 'pointer' | 'keyboard';
 
 function primaryKey(locale: Locale, input: Input) {
-  if (input === 'touch') return '●';
+  if (input === 'touch') return `● ${t(locale, 'touch.primary')}`;
   if (input === 'gamepad') return 'A';
   if (input === 'pointer') return t(locale, 'field.click');
   return 'Space';
@@ -43,6 +43,7 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
   let title = t(locale, 'field.after');
   if (basket) title = t(locale, 'field.invited');
   if (late) title = t(locale, 'field.late');
+  const brief = evening ? t(locale, 'field.fishing') : t(locale, 'field.invite');
   return (
     <>
       <strong>{title}</strong>
@@ -53,6 +54,10 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
         <span>{idea}</span>
       </div>}
       <span className="field-bed">{translateKey(locale, 'field.bed', { key })}</span>
+      <div className="field-brief">
+        {late || basket ? title : brief}
+        <div className="field-bed">{translateKey(locale, 'field.rest', { key })}</div>
+      </div>
     </>
   );
 }
@@ -80,7 +85,8 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
   }
   const item = translateKey(locale, getItemDef(stack.itemId)!.nameKey);
   if (slot >= HOTBAR_SIZE) {
-    return <><kbd>R</kbd> {translateKey(locale, 'field.row', { item })}</>;
+    const row = input === 'touch' ? t(locale, 'field.rows') : 'R';
+    return <><kbd>{row}</kbd> {translateKey(locale, 'field.row', { item })}</>;
   }
 
   if (hint && !hint.inRange) return <>{t(locale, 'field.closer')}</>;
@@ -101,8 +107,10 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
     <div className="field-action">
       <ItemIcon itemId={stack.itemId} size={28} />
       <span>{action}</span>
-      {slot !== selected && <><kbd>{select}</kbd> →</>}
-      <kbd>{primaryKey(locale, input)}</kbd>
+      <span className="field-steps">
+        {slot !== selected && <><kbd>{select}</kbd> → </>}
+        <kbd>{primaryKey(locale, input)}</kbd>
+      </span>
     </div>
   );
 }
