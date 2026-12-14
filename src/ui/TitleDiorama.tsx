@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { latestByWriteTime, type SaveSlotId, type SaveSlotSummary } from '../game/Persistence';
 import { useGameStore } from '../game/store';
 import { type Locale, t, translateKey } from '../i18n';
+import { postcardText } from '../i18n/postcard';
 import { formatClock } from '../sim/time';
+import { PostcardStamp } from './PostcardStamp';
 import { TitleActionArt, WoodlandWordmark } from './WoodlandArt';
 import { isTitleLoadButtonDisabled } from './uiHelpers';
 import './TitleDiorama.css';
@@ -40,7 +42,12 @@ function formatSlotSummaryLine(
   return `${dayLine} · ${formatClock(meta.minuteOfDay)} · ${meta.gold} g`;
 }
 
-export function ConnectedTitleDiorama() {
+interface TitleProps {
+  onExample?: () => void;
+  returning?: boolean;
+}
+
+export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
   const open = useGameStore((s) => s.titleScreenOpen);
   const locale = useGameStore((s) => s.locale);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
@@ -52,6 +59,7 @@ export function ConnectedTitleDiorama() {
 
   const [slotsOpen, setSlotsOpen] = useState(false);
   const [newValleySlotMode, setNewValleySlotMode] = useState(false);
+  const [focusExample, setFocusExample] = useState(returning);
 
   if (!open) {
     return null;
@@ -174,6 +182,13 @@ export function ConnectedTitleDiorama() {
             <TitleActionArt action="slots" />
             <span>{t(locale, slotsOpen ? 'title.hideSlotsBtn' : 'title.loadSlotBtn')}</span>
           </button>
+          {!slotsOpen && (
+            <button type="button" className="title-postcard" data-testid="title-postcard"
+              autoFocus={focusExample} onFocus={() => setFocusExample(false)} onClick={onExample}>
+              <PostcardStamp season="spring" />
+              {postcardText[locale].example}
+            </button>
+          )}
         </div>
 
         {slotsOpen && (

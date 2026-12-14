@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_BPM, MIN_BPM, PITCHES, STEPS } from '../content/gardenScore';
 import { NPCS, NPC_IDS } from '../content/npcs';
 import type { GuestNote } from '../content/guests';
 import type { ScoreCommand, ScoreView } from '../game/ScoreStudio';
 import { useGameStore } from '../game/store';
 import { DICTIONARIES, translateKey } from '../i18n';
+import { postcardText } from '../i18n/postcard';
 import { guestAnswer } from '../sim/gardenScore';
 import { GardenIcon } from './GardenIcon';
 import { GuestPortrait } from './GuestPortrait';
+import { ComposePostcard, PostcardViewer, type PostcardPreview } from './PostcardViewer';
 import './score.css';
 
 const ROWS = [...PITCHES].reverse();
@@ -93,6 +95,8 @@ function ScoreGrid({ view, send }: GridProps) {
 }
 
 export function ScoreBox({ view }: { view: ScoreView }) {
+  const compose = useContext(ComposePostcard);
+  const [preview, setPreview] = useState<PostcardPreview | null>(null);
   const locale = useGameStore((s) => s.locale);
   const muted = useGameStore((s) => s.audioMuted);
   const slot = useGameStore((s) => s.activeSaveSlot);
@@ -102,6 +106,7 @@ export function ScoreBox({ view }: { view: ScoreView }) {
   const send = (command: ScoreCommand) => void actions.scoreCommand(view, command);
   const { bpm, voice } = view.draft;
   const empty = view.sites.length === 0;
+  const silent = !voice && !view.parts.length && !view.draft.notes.some(Boolean);
   const mute = (
     <button type="button" onClick={actions.toggleMute} aria-pressed={muted}>
       {muted ? guests.unmute : guests.mute} <kbd>N</kbd>
@@ -132,7 +137,7 @@ export function ScoreBox({ view }: { view: ScoreView }) {
   if (view.saving) status = copy.saving;
   if (view.failed) status = copy.failed;
 
-  return (
+  const editor = (
     <section className="score-box glimmer-wood-frame" role="dialog" aria-label={copy.title} data-testid="score-box">
       <header>
         <GardenIcon design="reed_harp" tint="honey" />
@@ -191,12 +196,26 @@ export function ScoreBox({ view }: { view: ScoreView }) {
             <button type="button" disabled={view.saving || view.source === 'favorite'} onClick={() => send('save')}>
               {view.hasFavorite ? copy.replace : copy.save} {slot.slice(-1)}
             </button>
+            {compose && !empty && (
+              <button type="button" className="score-postcard" data-testid="score-postcard"
+                disabled={view.saving || silent} onClick={() => setPreview(compose())}>
+                {postcardText[locale].compose}
+              </button>
+            )}
             <button type="button" className="score-primary" disabled={empty} onClick={() => send('concert')}>
               ♫ {quartet ? projects.finale : copy.concert}
             </button>
           </footer>
+          {!empty && silent && <p>{postcardText[locale].silent}</p>}
         </>
       )}
     </section>
+  );
+
+  return (
+    <>
+      {editor}
+      {preview && <PostcardViewer card={preview.card} sourceAudio={preview.audio} onLeave={() => setPreview(null)} />}
+    </>
   );
 }
