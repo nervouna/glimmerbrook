@@ -2,10 +2,10 @@ import { ScoreBox } from './ScoreBox';
 import { GuestGuide } from './GuestSong';
 import { GUEST_LIMIT } from '../sim/guests';
 import { GARDEN_COLORS, GARDEN_DESIGNS, GARDEN_TINTS } from '../content/garden';
+import { gardenLayout } from '../game/gardenLayout';
 import { useGameStore } from '../game/store';
 import { DICTIONARIES, translateKey } from '../i18n';
 import { gardenTouch } from '../i18n/gardenTouch';
-import { gardenLayout } from '../render/gardenFraming';
 import { GardenIcon } from './GardenIcon';
 import './garden.css';
 

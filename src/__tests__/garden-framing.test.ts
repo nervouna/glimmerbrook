@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { GardenStudio } from '../game/GardenStudio';
+import { gardenLayout } from '../game/gardenLayout';
 import { setupGuestGarden } from '../game/guestPreset';
 import { gardenTouch } from '../i18n/gardenTouch';
 import { CameraRig } from '../render/CameraRig';
-import { frameGarden, gardenLayout } from '../render/gardenFraming';
+import { frameGarden } from '../render/gardenFraming';
 import { createInitialWorldState, getTile } from '../sim/grid';
 
 const portrait = { width: 390, height: 844 };

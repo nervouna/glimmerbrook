@@ -1,5 +1,5 @@
 import { BrooksideProjects } from './BrooksideProjects';
-import { frameGarden, gardenLayout } from './gardenFraming';
+import { frameGarden } from './gardenFraming';
 import { frameScore } from './ConcertRenderer';
 import type { ScorePulse } from '../sim/gardenScore';
 import { GuestRenderer } from './GuestRenderer';
@@ -10,6 +10,7 @@ import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { PALETTE } from '../content/palette';
 import type { GardenSnapshot } from '../game/GardenStudio';
+import { gardenLayout } from '../game/gardenLayout';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { WorldCritterInstance } from '../sim/critters';
 import type { SimEvent } from '../sim/events';
