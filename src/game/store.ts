@@ -1,3 +1,5 @@
+import type { GuestCommand, GuestView } from './GuestCall';
+import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
@@ -147,6 +149,7 @@ export interface ChestModalTarget {
 }
 
 export interface GameUIActions {
+  guestCommand: (view: GuestView, command: GuestCommand) => void;
   gardenCommand: (command: GardenCommand) => void;
   selectHotbarSlot: (slotIndex: number) => void;
   cycleHotbarRow: (direction?: 1 | -1) => void;
@@ -256,6 +259,8 @@ export interface GameUIActions {
 }
 
 export interface GameUIState {
+  guest: GuestView | null;
+  guestVisits: readonly GuestVisit[];
   garden: GardenSnapshot | null;
   locale: Locale;
   hudVisible: boolean;
@@ -704,6 +709,8 @@ function areFishingSnapshotsEqual(
 export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
+    guest: null,
+    guestVisits: [],
     garden: null,
     hudVisible: true,
     paused: false,
@@ -1103,6 +1110,7 @@ export function createGameStore() {
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
+          state.guestVisits === world.guests.today &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -1156,6 +1164,7 @@ export function createGameStore() {
           weather: world.weather,
           tomorrowWeather: world.tomorrowWeather,
           restorationStage: world.restorationStage,
+          guestVisits: world.guests.today,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,

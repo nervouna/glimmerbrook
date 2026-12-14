@@ -3,11 +3,13 @@ import { PALETTE } from '../content/palette';
 import { ZONE_STAIR_RUNS } from '../game/collision';
 import type { TileGround, ZoneLayoutPropKind, ZoneState } from '../sim/state';
 import type { SharedLightingUniforms } from './LightingController';
+import { MEADOW_SIZE } from './MeadowPaint';
 import {
   SLOT_GUTTER_PX,
   SLOT_INNER_SIZE,
   SLOT_STRIDE_PX,
   TERRAIN_ATLAS_SPEC,
+  getMeadowTexture,
 } from './PixelTextures';
 import {
   PixelToonMaterial,
@@ -70,10 +72,8 @@ export function buildTerrainGridTexture(options: BuildTerrainGridTextureOptions)
 
   const crispPlayable = new Uint8Array(zone.width * zone.height);
 
-  for (const prop of zone.props) {
-    if (prop.walkable || NON_BUILDING_PROP_KINDS.has(prop.kind)) {
-      continue;
-    }
+  const buildings = zone.props.filter(prop => !prop.walkable && !NON_BUILDING_PROP_KINDS.has(prop.kind));
+  for (const prop of [...buildings, ...zone.portals]) {
     const xEnd = Math.min(zone.width, prop.x + prop.width);
     const yEnd = Math.min(zone.height, prop.y + prop.height);
     for (let py = Math.max(0, prop.y); py < yEnd; py += 1) {
@@ -238,6 +238,7 @@ export function evaluateTerrainSplatWeights(
       const nx = baseTx + dx;
       const nz = baseTz + dz;
       const nCell = getCell(nx, nz);
+      if ((baseCell.crisp || nCell?.crisp) && (dx !== 0 || dz !== 0)) continue;
       if (!nCell || nCell.elevation !== baseCell.elevation || nCell.materialId > 2) {
         continue;
       }
@@ -308,18 +309,16 @@ vec4 sampleTerrainSlot(vec2 slot, vec2 snappedPx) {
   return texture2D(uMap, atlasUv);
 }
 
-vec4 evalTerrainWeights(vec2 sampleXZ, out float outBaseMat, out float outBaseElev) {
+vec4 evalTerrainWeights(vec2 sampleXZ, out vec4 baseInfo) {
   vec2 baseCoord = floor(sampleXZ);
-  vec4 baseInfo = decodeGridCell(baseCoord);
-  outBaseMat = baseInfo.x;
-  outBaseElev = baseInfo.y;
-
-  float hasCrisp = baseInfo.z;
+  baseInfo = decodeGridCell(baseCoord);
+  if (baseInfo.z > 0.5) return vec4(0.0);
+  float hasCrisp = 0.0;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
       if (dx == 0 && dy == 0) continue;
       vec4 nInfo = decodeGridCell(baseCoord + vec2(float(dx), float(dy)));
-      if (abs(nInfo.y - outBaseElev) < 0.5 && nInfo.z > 0.5) {
+      if (abs(nInfo.y - baseInfo.y) < 0.5 && nInfo.z > 0.5) {
         hasCrisp = 1.0;
       }
     }
@@ -330,20 +329,15 @@ vec4 evalTerrainWeights(vec2 sampleXZ, out float outBaseMat, out float outBaseEl
   float wDirt = 0.0;
   float wStone = 0.0;
   float wTotal = 0.0;
-  float crispAccum = 0.0;
-  float crispWeightSum = 0.0;
 
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
       vec2 nCoord = baseCoord + vec2(float(dx), float(dy));
       vec4 nInfo = decodeGridCell(nCoord);
-      if (abs(nInfo.y - outBaseElev) > 0.5) continue;
+      if (nInfo.z > 0.5 || nInfo.x > 2.5 || abs(nInfo.y - baseInfo.y) > 0.5) continue;
       float dist = length(sampleXZ - (nCoord + 0.5));
       float t = max(0.0, 1.0 - dist / kernelR);
       float w = t * t;
-      crispAccum += w * nInfo.z;
-      crispWeightSum += w;
-      if (nInfo.x > 2.5) continue;
       wTotal += w;
       if (nInfo.x < 0.5) {
         wGrass += w;
@@ -359,113 +353,82 @@ vec4 evalTerrainWeights(vec2 sampleXZ, out float outBaseMat, out float outBaseEl
     wGrass /= wTotal;
     wDirt /= wTotal;
     wStone /= wTotal;
-  } else if (outBaseMat > 0.5 && outBaseMat < 1.5) {
+  } else if (baseInfo.x > 0.5 && baseInfo.x < 1.5) {
     wDirt = 1.0;
-  } else if (outBaseMat > 1.5 && outBaseMat < 2.5) {
+  } else if (baseInfo.x > 1.5 && baseInfo.x < 2.5) {
     wStone = 1.0;
   } else {
     wGrass = 1.0;
   }
 
-  float crispBlend = clamp((crispAccum / max(crispWeightSum, 1e-4)) * 1.5, 0.0, 1.0);
-  return vec4(wGrass, wDirt, wStone, crispBlend);
+  return vec4(wGrass, wDirt, wStone, hasCrisp * 0.5);
 }
 
-float computeMeanderWeightShift(vec2 sampleXZ, float orgScale) {
-  float raw =
-    sin(sampleXZ.x * 3.02 + sin(sampleXZ.y * 1.95) * 0.85) * 0.62 +
-    cos(sampleXZ.y * 2.98 - sin(sampleXZ.x * 2.15) * 0.75) * 0.38;
-  return raw * 0.11 * orgScale;
+vec3 meander(vec4 weights, vec2 pos, float fleck) {
+  float road = weights.y + weights.z;
+  if (weights.x < 0.001 || road < 0.001) return weights.xyz;
+  float bend = sin(pos.x * 1.48 + pos.y * 0.83) + cos(pos.y * 2.41 - pos.x * 0.95);
+  float notch = sin(pos.x * 7.7 + pos.y * 5.9);
+  float shift = (bend * 0.068 + notch * 0.048 - fleck * 0.18) * (1.0 - weights.w);
+  float grass = clamp(weights.x - shift, 0.0, 1.0);
+  return vec3(grass, weights.yz * ((1.0 - grass) / road));
 }
 
-vec3 resolveSplattedGroundColor(vec2 px, vec2 snappedPx) {
+vec3 resolveSplattedGroundColor(vec2 px, vec2 snappedPx, vec4 meadow) {
   vec2 sampleXZ = (px + 0.5) / 16.0;
-  float baseMat = 0.0;
-  float baseElev = 0.0;
-  vec4 w = evalTerrainWeights(sampleXZ, baseMat, baseElev);
-  float wG = w.x;
-  float wD = w.y;
-  float wS = w.z;
-  float orgScale = mix(1.0, 0.22, w.w);
-  float meanderShift = computeMeanderWeightShift(sampleXZ, orgScale);
-
-  float wNonGrass = wD + wS;
-  if (wG > 0.001 && wNonGrass > 0.001) {
-    float gAdj = clamp(wG - meanderShift, 0.0, 1.0);
-    float scaleNon = (1.0 - gAdj) / max(wNonGrass, 1e-5);
-    wG = gAdj;
-    wD *= scaleNon;
-    wS *= scaleNon;
+  vec4 baseInfo;
+  vec4 w = evalTerrainWeights(sampleXZ, baseInfo);
+  if (baseInfo.z > 0.5) {
+    vec2 slot = baseInfo.x > 3.5 ? vec2(1.0, 1.0) : vec2(baseInfo.x, 0.0);
+    return sampleTerrainSlot(slot, snappedPx).rgb;
   }
 
-  float row = floor(px.y / 3.0);
-  float stagger = mod(row, 2.0) * 2.0;
-  float col = floor((px.x + stagger) / 4.0);
-  vec2 paverCenterPx = vec2(col * 4.0 - stagger + 2.0, row * 3.0 + 1.5);
-  vec2 paverCenterXZ = paverCenterPx / 16.0;
-  float paverRand = hash21(vec2(col, row)) * 2.0 - 1.0;
-
-  float pwG = wG;
-  float pwD = wD;
-  float pwS = wS;
-  float pOrgScale = orgScale;
-  if (wS > 0.001 && wS < 0.999) {
-    float pMat = 0.0;
-    float pElev = 0.0;
-    vec4 pw = evalTerrainWeights(paverCenterXZ, pMat, pElev);
-    if (abs(pElev - baseElev) < 0.5 && pMat <= 2.5) {
-      pOrgScale = mix(1.0, 0.22, pw.w);
-      float pMeander = computeMeanderWeightShift(paverCenterXZ, pOrgScale);
-      pwG = pw.x;
-      pwD = pw.y;
-      pwS = pw.z;
-      float pNonGrass = pwD + pwS;
-      if (pwG > 0.001 && pNonGrass > 0.001) {
-        float pgAdj = clamp(pwG - pMeander, 0.0, 1.0);
-        float pScale = (1.0 - pgAdj) / max(pNonGrass, 1e-5);
-        pwG = pgAdj;
-        pwD *= pScale;
-        pwS *= pScale;
+  float fleck = smoothstep(0.3, 0.95, meadow.a);
+  vec3 cover = meander(w, sampleXZ, fleck);
+  if (cover.z > 0.001) {
+    float row = floor(px.y / 8.0);
+    float offset = floor(hash21(vec2(row, 19.0)) * 8.0);
+    float stagger = mod(row, 2.0) * 4.0 + offset;
+    float col = floor((px.x + stagger) / 8.0);
+    float stone = hash21(vec2(col, row));
+    vec3 paver = cover;
+    if (cover.z < 0.999) {
+      vec2 center = (vec2(col, row) * 8.0 + 4.0 - vec2(stagger, 0.0)) / 16.0;
+      vec4 centerInfo;
+      vec4 pw = evalTerrainWeights(center, centerInfo);
+      if (centerInfo.z < 0.5 && abs(centerInfo.y - baseInfo.y) < 0.5 && centerInfo.x <= 2.5) {
+        paver = mix(cover, meander(pw, center, 0.0), 0.70);
       }
+    }
+    float score = paver.z + (stone - 0.5) * 0.28 * (1.0 - w.w);
+    if (score >= max(paver.x, paver.y)) {
+      vec3 tile = sampleTerrainSlot(vec2(2.0, 0.0), snappedPx + vec2(offset, 0.0)).rgb;
+      vec2 local = mod(px + vec2(stagger, 0.0), 8.0);
+      float joint = 1.0 - step(1.0, min(local.x, local.y));
+      float moss = joint * (0.26 * step(0.89, stone) + 0.48 * step(0.06, paver.x));
+      tile = mix(tile, uMossColor, moss);
+      tile *= 0.94 + 0.12 * stone;
+      if (stone < 0.07) tile = mix(tile, uSandColor, 0.14 + 0.12 * fleck);
+      return tile;
     }
   }
 
-  float stoneScore = pwS + paverRand * 0.17 * pOrgScale * step(0.02, pwS) * step(pwS, 0.98);
-  bool pickStone = (wS > 0.001) && (stoneScore >= max(pwG, pwD));
-
-  if (pickStone) {
-    vec3 rgb = sampleTerrainSlot(vec2(2.0, 0.0), snappedPx).rgb;
-    float edgeNear = clamp((1.0 - pwS) * 1.6, 0.0, 1.0);
-    if (edgeNear > 0.05) {
-      vec2 localPx = vec2(mod(px.x + stagger, 4.0), mod(px.y, 3.0));
-      bool isCrevice = localPx.x < 1.0 || localPx.y < 1.0;
-      if (isCrevice && pwG > 0.08) {
-        rgb *= mix(vec3(1.0), vec3(0.82, 0.89, 0.78), edgeNear);
-      } else {
-        rgb *= 1.0 + paverRand * 0.045 * edgeNear;
-      }
-    }
-    return rgb;
+  if (cover.y >= cover.x && cover.y > 0.001) {
+    vec3 dirt = sampleTerrainSlot(vec2(1.0, 0.0), snappedPx).rgb;
+    float tread = step(0.78, w.y) * 0.09 + step(0.96, w.y) * 0.08;
+    float shoulder = step(0.12, cover.x);
+    dirt = mix(dirt, uSandColor, tread + min(meadow.a, 0.28) * 0.2);
+    dirt *= 1.0 - 0.08 * shoulder;
+    return mix(dirt, uSandColor, fleck * (0.26 + 0.22 * shoulder));
   }
 
-  float texelNoise = hash21(px) - 0.5;
-  float seamZone = smoothstep(0.03, 0.18, min(wD, wG));
-  float dScore = wD + texelNoise * 0.16 * orgScale * seamZone;
-  bool pickDirt = dScore >= wG && wD > 0.001;
-
-  if (pickDirt) {
-    vec3 rgb = sampleTerrainSlot(vec2(1.0, 0.0), snappedPx).rgb;
-    float outerRim = smoothstep(0.05, 0.25, wG);
-    rgb = mix(rgb, rgb * vec3(1.07, 1.02, 0.92), 0.45 * outerRim);
-    float treadCenter = smoothstep(0.80, 0.96, w.y);
-    rgb *= mix(vec3(1.0), vec3(1.045, 1.03, 0.98), treadCenter);
-    return rgb;
-  }
-
-  vec3 rgb = sampleTerrainSlot(vec2(0.0, 0.0), snappedPx).rgb;
-  float wornGrassRim = smoothstep(0.06, 0.26, wD);
-  rgb = mix(rgb, rgb * vec3(1.05, 0.99, 0.85), 0.42 * wornGrassRim);
-  return rgb;
+  vec3 turf = sampleTerrainSlot(vec2(0.0, 0.0), snappedPx).rgb;
+  vec2 field = abs(sampleXZ - vec2(17.0, 16.5)) - vec2(6.0, 6.5);
+  float quiet = uFarm * clamp(1.0 - max(field.x, field.y) * 0.5, 0.0, 1.0);
+  vec3 grass = mix(turf, meadow.rgb, uHasMeadow * (0.84 - quiet * 0.66));
+  float verge = step(0.045, w.y) * (1.0 - step(0.34, w.y));
+  grass = mix(grass, uPetalColor, verge * fleck * 0.85);
+  return mix(grass, turf, step(0.34, w.y) * 0.45);
 }
 `;
 
@@ -475,6 +438,11 @@ uniform sampler2D uTerrainGrid;
 uniform vec2 uGridOrigin;
 uniform vec2 uGridSize;
 uniform vec3 uSandColor;
+uniform vec3 uMossColor;
+uniform vec3 uPetalColor;
+uniform sampler2D uMeadow;
+uniform float uHasMeadow;
+uniform float uFarm;
 
 varying float vTerrainMode;
 `,
@@ -486,6 +454,7 @@ varying float vTerrainMode;
   vec2 terrainDudv = clamp((terrainP - terrainSeam) / terrainFw, -0.5, 0.5);
   vec2 terrainSnappedPx = terrainSeam + terrainDudv;
   vec2 terrainPx = floor(terrainP);
+  vec4 meadow = texture2D(uMeadow, terrainSnappedPx / ${MEADOW_SIZE.toFixed(1)}) * uHasMeadow;
   vec4 fallbackSharpTex = samplePixelSharp(uMap, vUv, uTexSize);
 
   vec4 albedo;
@@ -493,28 +462,25 @@ varying float vTerrainMode;
     vec4 texel = mix(vec4(1.0), fallbackSharpTex, step(0.5, uHasMap));
     albedo = vec4(uBaseColor, 1.0) * texel * vColor;
   } else if (vTerrainMode < 1.5) {
-    vec3 splatRgb = resolveSplattedGroundColor(terrainPx, terrainSnappedPx);
+    vec3 splatRgb = resolveSplattedGroundColor(terrainPx, terrainSnappedPx, meadow);
     albedo = vec4(uBaseColor * splatRgb, 1.0) * vColor;
   } else {
     vec2 sampleXZ = (terrainPx + 0.5) / 16.0;
-    float pixelOrganicNoise =
-      (hash21(terrainPx) * 2.0 - 1.0) * 0.65 +
-      sin(sampleXZ.x * 4.2 + sampleXZ.y * 3.7) * 0.35;
-    float h = vWorldPos.y + pixelOrganicNoise * 0.024;
+    float bankRidge = sin(sampleXZ.x * 4.2 + sampleXZ.y * 3.7);
+    float h = vWorldPos.y + bankRidge * 0.013 + (meadow.a - 0.12) * 0.024;
     vec3 mode2Rgb;
     if (h >= -0.02) {
-      mode2Rgb = resolveSplattedGroundColor(terrainPx, terrainSnappedPx);
+      mode2Rgb = resolveSplattedGroundColor(terrainPx, terrainSnappedPx, meadow);
     } else if (h >= -0.135) {
       float bankT = clamp((-0.02 - h) / 0.115, 0.0, 1.0);
       vec3 dirtRgb = sampleTerrainSlot(vec2(1.0, 0.0), terrainSnappedPx).rgb;
       vec3 basinRgb = sampleTerrainSlot(vec2(1.0, 1.0), terrainSnappedPx).rgb;
-      float pebbleRoll = hash21(terrainPx + vec2(17.0, 31.0));
-      float pebbleMask = step(0.64, pebbleRoll);
-      vec3 sandAndDirt = mix(uSandColor, dirtRgb, 0.28 * (1.0 - bankT));
-      vec3 bankBase = mix(sandAndDirt, basinRgb, smoothstep(0.45, 0.95, bankT) * 0.55);
-      vec3 pebbled = mix(bankBase, basinRgb, pebbleMask * (0.38 + 0.42 * bankT));
-      float wetT = smoothstep(-0.04, -0.125, h);
-      mode2Rgb = pebbled * mix(1.0, 0.62, wetT);
+      float pebbleMask = smoothstep(0.32, 0.9, meadow.a);
+      vec3 bank = mix(uSandColor, dirtRgb, 0.32 + step(0.28, bankT) * 0.18);
+      bank = mix(bank, basinRgb, step(0.64, bankT) * 0.55);
+      bank = mix(bank, basinRgb, pebbleMask * 0.62);
+      float wetT = 1.0 - smoothstep(-0.125, -0.04, h);
+      mode2Rgb = bank * mix(1.0, 0.62, wetT);
     } else {
       mode2Rgb = sampleTerrainSlot(vec2(1.0, 1.0), terrainSnappedPx).rgb;
     }
@@ -549,8 +515,25 @@ export class TerrainSplatMaterial extends PixelToonMaterial {
       value: new THREE.Vector2(options.gridSize[0], options.gridSize[1]),
     };
     this.uniforms['uSandColor'] = { value: new THREE.Color(PALETTE.sand) };
+    this.uniforms.uMossColor = { value: new THREE.Color(PALETTE.springLeafDark) };
+    this.uniforms.uPetalColor = { value: new THREE.Color(PALETTE.creamPlaster) };
+    this.uniforms.uFarm = { value: 0 };
+    this.uniforms.uMeadow = { value: null };
+    this.uniforms.uHasMeadow = { value: 0 };
+    this.setMeadow(options.map);
 
     (this.defaultAttributeValues as unknown as Record<string, unknown>)['aTerrainMode'] = [0];
+  }
+
+  private setMeadow(map?: THREE.Texture | null) {
+    const meadow = getMeadowTexture(map);
+    this.uniforms.uMeadow!.value = meadow ?? null;
+    this.uniforms.uHasMeadow!.value = meadow ? 1 : 0;
+  }
+
+  override setMap(map: THREE.Texture | null, texSize?: THREE.Vector2 | readonly [number, number]) {
+    super.setMap(map, texSize);
+    this.setMeadow(map);
   }
 
   override dispose(): void {
@@ -583,7 +566,7 @@ export function createZoneTerrainSplatMaterial(
     maxGridY,
   });
 
-  return new TerrainSplatMaterial({
+  const material = new TerrainSplatMaterial({
     sharedUniforms: options.sharedUniforms,
     map: options.terrainAtlas,
     texSize: [TERRAIN_ATLAS_SPEC.width, TERRAIN_ATLAS_SPEC.height],
@@ -594,4 +577,6 @@ export function createZoneTerrainSplatMaterial(
     gridOrigin: [minGridX, minGridY],
     gridSize: [maxGridX - minGridX, maxGridY - minGridY],
   });
+  material.uniforms.uFarm!.value = options.zone.id === 'homestead' ? 1 : 0;
+  return material;
 }
