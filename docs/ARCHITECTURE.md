@@ -1,214 +1,86 @@
-# Glimmerbrook — Technical Architecture & Implementation Plan
+# Glimmerbrook 3.0.0 technical architecture
 
-## 1. Technology Stack
+## 1. Runtime and distribution
 
-- **Language**: TypeScript 5 (strict mode, `noUncheckedIndexedAccess`)
-- **Build & Dev Server**: Vite (pure static SPA bundle, zero backend runtime)
-- **3D Engine**: Three.js (WebGL2) with dedicated custom GLSL shaders and multi-pass offscreen render targets
-- **UI Layer**: React 19 + Zustand (thin reactive bindings over simulation snapshots, crisp high-DPI pixel-styled CSS)
-- **Persistence**: IndexedDB primary store (`idb` or lightweight typed wrapper) with automatic `localStorage` fallback + JSON backup export/import
-- **Testing & Guardrails**: Vitest (simulation kernel, economy balance invariants, save migrations, i18n key parity) + ESLint (`no-restricted-imports` enforcing pure `src/sim/` boundaries)
-- **Asset Pipeline**: Procedural 16x16 pixel atlas generator for 3D world tiles/props + build-time generated, master-palette-quantized static PNG character portraits in `public/assets/portraits/`
-- **Visual QA**: Live Chromium verification (deterministic QA state harness, screenshots across seasons/times/weathers, interactive gameplay checks, draw-call/JS-budget/console audit) at every milestone gate
+Vite builds a static React 19 application with strict TypeScript 6, Three.js WebGL2, Zustand and Web Audio. The [build configuration](../vite.config.ts) uses a relative base. The Node 24 CI job installs from the lockfile, lints, runs Vitest and builds with `tsc --noEmit` followed by Vite. Pages deploys `dist/` from main. The same directory can be served from a static HTTP(S) host under a subpath.
 
-Local runtime baseline verified: `Node v24.22.3`, `npm 11.19.1`, `Python 3.14.10`.
+The game generates world textures, geometry and sounds locally. The twelve 64 × 64 villager expression PNGs ship under `public/assets/portraits/`. React uses system fonts, CSS, inline artwork and palette-based portraits. The social card ships from `public/`. The banner and eight tour images stay in `docs/media/` outside the game bundle.
 
----
+## 2. Boundaries and frame loop
 
-## 2. Architectural Principles & Module Boundaries
+| Owner | Responsibility |
+| :--- | :--- |
+| [content](../src/content/) | Typed tables for items, schedules, crops, habitats, calls, projects, palette, artwork and six zone layouts. |
+| [sim](../src/sim/) | Pure TypeScript rules, seeded randomness, world state, action results, events and save validation. ESLint restricts imports from browser-facing layers and access to browser globals. |
+| [game](../src/game/) | `GameApp` owns the live world and coordinates input, clock, actions, scene, sound, storage, QA and the Zustand view state. |
+| [render](../src/render/) | `SceneManager` synchronizes geometry, camera, lighting, effects and the pixel pipeline with world state and events. |
+| [audio](../src/audio/) | `AudioEngine` unlocks on a gesture, mixes synthesized sources and generates stereo reverb. `MusicSequencer` adapts to the scene. `FoleySynth` responds to actions. |
+| [ui](../src/ui/) and [i18n](../src/i18n/) | React overlays select state and dispatch actions. Typed zh-CN and en dictionaries supply controls, status, field guidance and stories. |
 
-Strict one-way dependency flow: `content/` -> `sim/` -> `game/` -> (`render/`, `audio/`, `ui/`).
+[App.tsx](../src/App.tsx) routes postcard visits or mounts the valley. In the valley, `InputController` maps screen-relative movement and unprojects pointer positions using the same overscan and texel remainder as presentation. `GamepadController` polls field controls. Virtual controls dispatch movement and actions through the store. Garden and guest modes take over input and suppress field gamepad actions until neutral.
 
-```text
-public/
-  assets/
-    portraits/   # Palette-locked crisp pixel portraits (4 villagers x 3 expressions)
-src/
-  sim/           # PURE TypeScript kernel — ZERO Three.js, React, DOM, or Web Audio imports
-    state.ts     # Canonical WorldState, SaveData, schema version & migrations
-    rng.ts       # Seeded deterministic PRNG for reproducible weather, quality & fishing
-    grid.ts      # Tile layers, collision, auto-tiling bitmasks, zone portals & registry
-    time.ts      # Clock, 14-day 4-season calendar, total-minute counter, weather forecast
-    farming.ts   # Hoe, water, plant, daily growth tick, Star quality, sprinklers, windmill mill
-    tools.ts     # Tool tiers, charged AOE footprints, stamina, resource nodes & drops
-    fishing.ts   # Cast power, bite window, tension physics, 8 seasonal fish loot table
-    npc.ts       # 14-day & weather-aware schedules, waypoint pathing, dialogue, gifting
-    animals.ts   # Coop chickens, sunny grazing vs hay trough, petting, porch egg nest box
-    crafting.ts  # 12 recipes, placeable machines (Furnace, Preserve Jar, Mayo Maker), timers
-    economy.ts   # General Store, Blacksmith upgrades, shipping bin ledger, Star multipliers
-    quests.ts    # Bulletin board daily requests, 4-stage Restoration tracker, Day 14 festivals
-    save.ts      # Full mid-day + sleep serialization, migrations, integrity validation
-  content/       # Declarative game data tables
-    palette.ts   # Master 32-color albedo palette + seasonal/time-of-day lighting curves
-    crops.ts     # 14 crops (days, regrow, carryover, seed/sell values, growth stages)
-    fish.ts      # 8 fish species (season, time, weather, difficulty curves)
-    items.ts     # Unified item registry (crops, seeds, ores, bars, artisan goods, gifts)
-    npcs.ts      # Mina, Bram, Sora, Elder Oren metadata, schedules, gift preferences
-    recipes.ts   # All 12 craftables + Windmill & Furnace processing recipes
-    zones/       # Hand-crafted zone layouts (homestead, farmhouse, square, riverbank, quarry)
-  render/        # Three.js WebGL2 3D pixel-art engine
-    PixelPipeline.ts     # 320p + overscan multi-pass pipeline (color/depth, normal+ID, edge, water, glow)
-    PixelToonMaterial.ts # Unified custom GLSL material (stepped toon, fwidth pixel filter, wind, dither cutout)
-    CameraRig.ts         # Orthographic 45° rig, Q/E 90° smooth tween, texel snapping, micro-shake
-    PixelTextures.ts     # Procedural 16x16 / 32x32 CanvasTexture atlas generator
-    MeshFactory.ts       # Pixel-aligned 3D buildings, trees, 14x4-5 crop meshes, props, fences
-    CharacterRig.ts      # Segmented 3D player/NPC/chicken rigs + procedural locomotion & tool anims
-    WaterRenderer.ts     # Depth-aware animated pixel water, shoreline foam, sparkles, ripples
-    WeatherFX.ts         # Pooled GPU-friendly particles (petals, rain, splashes, leaves, snow, fireflies)
-    LightingController.ts# Sun arc, texel-snapped shadow map, top-8 pooled night point lights
-    SceneManager.ts      # Syncs sim snapshots & SimEvent[] into scene graph + InstancedMeshes
-  audio/         # Procedural Web Audio API DSP engine
-    AudioEngine.ts       # Master bus, stereo convolution reverb IR, limiter, lazy gesture unlock
-    FoleySynth.ts        # Surface footsteps + farming/chopping/mining/fishing/UI Foley (Phase 2+)
-    MusicSequencer.ts    # Multi-stem adaptive seasonal/time/weather synth soundtrack
-  ui/            # Crisp high-DPI React overlay
-    HUD.tsx              # Clock/day/season/weather/gold dial, stamina, hotbar, objective pill
-    TitleDiorama.tsx     # Minimalist title menu over live animated 3D homestead
-    DialogueBox.tsx      # Studio pixel portrait, typewriter text, heart meter, gift feedback
-    ShopModal.tsx        # General Store & Blacksmith upgrade/commission UI
-    JournalModal.tsx     # Tabbed Inventory, Crafting, Almanac, Restoration Tracker
-    WorldMapModal.tsx    # Interactive valley map with live player & villager pins
-    FishingOverlay.tsx   # Cast bar, bite alert, vertical tension catch UI
-    DayEndLedger.tsx     # Animated wooden earnings tally scroll
-    PhotoModeOverlay.tsx # Framing hints, zoom/angle controls, PNG capture button
-    PauseSaveModal.tsx   # Mid-day Save, 3-slot Load, Audio Mixer, Language, JSON Backup
-  i18n/          # Strongly typed bilingual dictionary (zh-CN default, en toggle)
-    index.ts
-    zh.ts
-    en.ts
-  game/          # Top-level loop, input controller, persistence adapter, QA harness
-    GameApp.ts
-    InputController.ts
-    Persistence.ts       # IndexedDB + localStorage fallback storage driver
-    QAHarness.ts         # Deterministic ?qa=1 / window.__GLIMMER_QA__ inspection bridge
-    store.ts             # Zustand UI state bridge
-```
+The frame loop separates simulation time from visual updates. Menus, guest calls and the garden pause play while the scene and score can still advance. [Simulation actions](../src/sim/events.ts) emit typed events such as `GARDEN_CHANGED`, `GUEST_ECHOED`, `PROJECT_BUILT` and `APPEARANCE_CHANGED`. The store exposes UI snapshots and commands. Camera state, playback pulses, fitting previews and pending confirmations stay outside the saved world.
 
-### Automated Architectural Enforcement
+## 3. Rendering
 
-Configured in Phase 1 so engineering constraints are verified mechanically rather than relying on prose alone:
-- **ESLint `no-restricted-imports`** on `src/sim/**`: bans `three`, `react`, `zustand`, `src/render/**`, `src/audio/**`, `src/ui/**`, and browser globals (`window`, `document`, `AudioContext`).
-- **Vitest Invariant Tests**:
-  - `i18n-parity.test.ts`: asserts `zh.ts` and `en.ts` have identical nested key structures and zero empty strings.
-  - `economy-integrity.test.ts`: asserts every NPC loved gift, crafting ingredient, restoration requirement, and festival item is obtainable via gameplay; asserts every crop matures and yields positive profit when planted in its valid seasonal window.
-  - `save-roundtrip.test.ts`: asserts mid-day and end-of-day saves serialize, migrate, and restore identically.
+### Orthographic camera
+
+[CameraRig](../src/render/CameraRig.ts) defaults to a 38° elevation and a 15-unit view height. **Q/E** turn through 45°, 135°, 225° and 315° azimuths in 0.35 seconds per quarter turn. Normal play uses a logical height of 320 and width `round(320 × aspect)`. Two pixels of overscan on every side add four to each buffer dimension.
+
+The rig projects the smoothed focus onto right and up axes and snaps in units of world height divided by logical height. The present shader receives the fractional remainder. Rotation and shake use the unsnapped pose. [Garden framing](../src/render/gardenFraming.ts) accounts for the editor panel and the bounds of the performance.
+
+### Five stages in PixelPipeline
+
+1. Render opaque color and depth with the shared lighting uniforms. The directional shadow projection snaps to texels. Up to eight local lights contribute to the scene.
+2. Draw the outline layer with `NormalIdMaterial` to encode normals and object groups. Fine vegetation, water and effects stay outside this layer.
+3. Combine depth, normals and IDs for selective edges. Apply atmospheric and time-of-day grading.
+4. Copy opaque depth and graded color into the composite. Water reads the original depth and scene color for shallows, foam, shore reflections and sun glints. Draw effects, then blur and composite tagged emissive surfaces at half resolution when glow is active.
+5. Present the overscanned image using nearest sampling and the camera remainder. React renders at viewport resolution separately.
+
+[PixelToonMaterial](../src/render/PixelToonMaterial.ts) handles stepped lighting, wind, dithered occlusion and `fwidth`-clamped sampling. [TerrainSplatMaterial](../src/render/TerrainSplatMaterial.ts) layers the terrain grid, meadow detail and weather over the 16-texel tile scale. Natural terrain, riparian geometry, tilled soil and seasonal trees meet the distant `ValleyHorizon` beyond the playable grid. Tree and scattered instance batches reduce repeated draws. `CharacterPoseBatch` collects posed rig geometry. The farmer’s palette and wardrobe choices feed both the pixel preview and the 3D model.
+
+## 4. World state and persistence
+
+### Time and overnight order
+
+[WorldState](../src/sim/state.ts) holds the player, zones, calendar and progression. [time.ts](../src/sim/time.ts) uses 14 days per season and four seasons per year. `totalMinutes = (totalDay - 1) × 1440 + minuteOfDay`. A normal day runs from minute 360 to 1440 at 4.5 real seconds per ten game minutes. Bench rest advances the clock, schedules, buff expiry and timed discoveries up to 23:30.
+
+[sleepAndAdvanceDay](../src/sim/economy.ts) settles shipping, advances the calendar and rolls the forecast. It evaluates guest habitats **before** growth clears yesterday’s watering and before sprinklers run. Animals, collectors, milling, upgrades, resources, requests, sketch prompts and completed projects update for the new day. In normal play, leaving the ledger triggers the morning checkpoint. QA skips this automatic write.
+
+### Wildsong data flow
+
+- [GardenEdits](../src/sim/garden.ts) changes homestead tile placeables. The simulation checks protected footprints, occupancy, crop layers and capacity on placement. Undo applies to the current editing session. [Guest selection](../src/sim/guests.ts) ranks eligible species by visit history, keeps at most three and tracks greetings by species and total day.
+- [composeGarden](../src/sim/gardenScore.ts) reads pieces in tile order. Design, tint, coordinates, orientation and nearby living crops tune a 16-step phrase. [ScoreStudio](../src/game/ScoreStudio.ts) opens a copy of the slot favorite or the generated score. The favorite holds notes or rests, BPM and an optional learned voice. Part selection, loop state and draft edits live in the editor.
+- [ScoreBox](../src/ui/ScoreBox.tsx) switches at widths up to 959 px or heights up to 680 px. [ScoreRoll](../src/ui/ScoreRoll.tsx) maps each four-step bar to absolute columns. Page Up and Page Down retain pitch and column. The cursor selects the visible bar independently of the playhead. The placement palette uses its own [layout](../src/game/gardenLayout.ts).
+- [Household projects](../src/sim/projects.ts) validate the chosen plan, stack, quality and amount at handover. Completed plans unlock concert parts overnight. [GardenPlayer](../src/audio/GardenPlayer.ts) synthesizes the phrase, guest replies and selected fills. Its pulse drives `ConcertRenderer`. Completing all four parts records the ensemble once. Early stop and tab hiding interrupt playback.
+- [Postcards](../src/game/postcard.ts) encode a bounded `#wildsong=1.` fragment with season, minute, pieces, guests, score and parts. The decoder validates lengths, values, sites and perch matches. [PostcardSession](../src/game/PostcardSession.ts) stages a fresh sunny scene with seasonal display crops, its own renderer and audio. It has no save driver. Composer preview restores the source audio on disposal. The title example uses the same viewer. QA and wallpaper queries take precedence over postcard fragments.
+
+### Saves and imports
+
+[save.ts](../src/sim/save.ts) retains save schema **1** across the package release. It fills compatible missing fields from older worlds and validates garden layouts, visits, learned voices, projects and earned appearance choices. A JSON export serializes the live world, including the album thumbnails. It excludes editor drafts.
+
+[PersistenceDriver](../src/game/Persistence.ts) snapshots writes and orders operations per slot. Reads reconcile valid IndexedDB and localStorage records by write order, including fallback writes made while the primary was unavailable. Continue compares the latest valid writes across three slots. Importing an old backup is a new write. Reading a slot does not repair it. Accessibility settings use separate local storage.
+
+The [confirmation flow](../src/ui/saveSafety.ts) validates pasted text or a chosen file and binds review to the active slot and input. Changed input or destination invalidates that review. A confirmed import writes the slot before replacing the running world. Saving a favorite likewise checkpoints a mid-day world snapshot first. `GameApp` commits the favorite only on success for the same world and slot. Storage failures surface in the UI.
+
+## 5. Verification and display modes
+
+The [test suites](../src/__tests__/) exercise simulation rules, obtainability, dictionary parity, rendering math, save continuity, score editing, postcard lifecycle and release assets. Browser checks cover the rendered result, input, audio and reloading a real checkpoint. The [player guide](../README.md) lists commands and query options.
+
+- **QA** exposes `window.__GLIMMER_QA__` under `?qa=1`. [Presets](../src/game/qaConfig.ts) include `wildsong_garden` for visitors, `wildsong_score` for a saved duet and `brookside_projects` for deliveries. Query overrides apply after the preset. [QAHarness](../src/game/QAHarness.ts) can step frames, change zones, inspect telemetry and explicitly operate on slots.
+- **Wallpaper** uses `?wallpaper=1` to stage a separate homestead. [wallpaperConfig](../src/game/wallpaperConfig.ts) follows the local clock or a fixed time and scales logical resolution with the view height to preserve texel density. It supports season, weather, drift, zoom and frame-rate options.
 
 ---
 
-## 3. 3D Pixel Rendering Pipeline Specification
+## 6. Original seven-phase roadmap
 
-This pipeline is the visual signature of Glimmerbrook and is perfected in Phase 1 before layering gameplay systems.
-
-### 3.1 Orthographic Camera, Overscan & Texel Snapping
-
-- **Logical Pixel Resolution**: `H_low = 320`, `W_low = Math.round(H_low * aspect)`. Offscreen targets allocate `+2px` overscan padding on all sides (`W_buf = W_low + 4`, `H_buf = H_low + 4`).
-- **Orientation**: Discrete azimuth targets `45°`, `135°`, `225°`, `315°` via `Q` / `E` (`~0.35s` cubic ease); fixed elevation tuned around `38°`.
-- **Steady-State Texel Snapping**:
-  1. Compute smooth damped target position `(x, y, z)` following the player.
-  2. When camera azimuth is settled (not mid-rotation), project camera position onto camera-aligned `(right, up)` axes and snap to integer multiples of `texelWorldSize = V_world / H_low`.
-  3. Pass the fractional sub-texel remainder `(remX, remY)` to the final full-screen present shader as a UV shift within the 2px overscan margin so scrolling stays silky at 60 FPS with zero geometry edge crawl.
-  4. During the short `Q` / `E` rotation tween or micro-shake impulse, suspend texel snapping cleanly and re-lock on settle.
-
-### 3.2 Clean Multi-Pass WebGL2 Pipeline (No Fragile `onBeforeCompile` MRT Hacks)
-
-Instead of monkey-patching Three.js `MeshStandardMaterial` internals for MRT, all opaque world surfaces share our dedicated `PixelToonMaterial` (supporting `InstancedMesh`, skinless segmented transforms, vertex wind, shadows, and dither cutout) paired with a clean 5-pass graph:
-
-1. **Pass 1 — Opaque Scene Color + Depth**: Render opaque world geometry into `colorRT (W_buf, H_buf, NearestFilter)` with attached `DepthTexture`.
-2. **Pass 2 — Selective Normal + Object-ID Pass**: Render *outline-eligible* meshes (terrain, buildings, fences, stone, tree trunks, props, characters, animals — explicitly excluding grass blades, tiny flowers, particles, and water via layer bitmask) using a lightweight `NormalIdMaterial` into `normalIdRT (W_buf, H_buf)`. RGB stores view-space normal; Alpha stores a quantized object-group ID so adjacent distinct objects get clean crisp separations. At `< 120` draw calls and `~572x324`, this pass takes `< 0.3ms` and stays rock-solid across Three.js versions.
-3. **Pass 3 — Edge Detection & Color Grade**: Fullscreen shader samples `colorRT`, `depthTex`, and `normalIdRT`:
-   - Depth discontinuities and object-ID boundaries tint edges toward the scene's warm-dark shadow ink (never harsh `#000000`).
-   - Convex normal creases add subtle sunlit highlights on roof ridges, crates, and masonry edges.
-   - Applies smooth time-of-day and seasonal atmospheric color grading.
-4. **Pass 4 — Depth-Aware Water, Transparent FX & Night Emissive Glow**:
-   - Copy opaque depth/color as needed; render `WaterRenderer` so shoreline foam and shallow-to-deep color interpolation sample true underwater depth cleanly without triggering depth-outline artifacts.
-   - Render weather particles, floating hearts, fishing line/bobber, and popups.
-   - Extract strictly tagged emissive light sources (lantern glass, lit farmhouse windows, fireflies, shrine flame) into a half-res separable blur buffer and additively composite for warm nighttime atmosphere without softening daytime pixel art.
-5. **Pass 5 — Overscan-Compensated Present**: Blit the final low-res buffer onto the full viewport canvas with nearest-neighbor sampling and sub-pixel UV remainder compensation.
-
-### 3.3 `PixelToonMaterial` Surface Features
-
-- **45°-Safe Sharp Pixel Filtering**: Custom fragment texture fetch using `fwidth(vUv * texSize)` clamps bilinear interpolation to a 1-screen-pixel transition zone across texel borders, eliminating Moire shimmer on 45-degree rotated ground tiles while keeping texels crisp.
-- **Stepped Cel Lighting + 4x4 Bayer Dithering**: Quantizes sunlight into 4 tonal bands with subtle ordered dither across band edges and cool shadow-ambient fill.
-- **Texel-Snapped Directional Shadows**: Orthographic shadow frustum snaps to shadow-map texel steps (`1024x1024` or `2048x2048`) to prevent shadow-edge swimming.
-- **Dynamic Night Point Lights**: Shader accepts up to `8` nearest active warm point lights (lantern posts, windows, campfire, shrine) pooled per frame.
-- **Vertex Wind Sway**: Weighted by vertex attribute / height for grass tufts, crops, and foliage canopies.
-- **Player Occlusion Dither Cutout**: Tagged occluders (roofs, tall trees, cliff overhangs) test fragment distance to `uPlayerScreenPos` and compare against `uPlayerDepth`, discarding pixels smoothly through a 4x4 Bayer mask when blocking the player.
-
-### 3.4 Performance & Batching Targets
-
-- Static zone terrain merged per material; repeated props (grass tufts, flowers, tilled tiles, crop meshes per stage, fences, paths, particles) batched with `InstancedMesh`.
-- Target `< 120` draw calls per frame, `< 6ms` JS update+render submission time, locked `60 FPS` on Apple Silicon integrated GPUs.
-
----
-
-## 4. Key Data Models
-
-```ts
-export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
-export type Weather = 'sunny' | 'breezy' | 'rainy';
-export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarry';
-export type ToolTier = 0 | 1 | 2; // 0: Basic, 1: Copper, 2: Gold
-export type Quality = 0 | 1; // 0: Normal, 1: Star (1.5x sell price)
-
-export interface ItemStack {
-  itemId: string;
-  count: number;
-  quality: Quality;
-}
-
-export interface TileState {
-  ground: 'grass' | 'dirt' | 'stone' | 'water' | 'wood' | 'bridge';
-  tilled: boolean;
-  watered: boolean;
-  crop?: {
-    id: string;
-    growthDays: number;
-    harvestable: boolean;
-    regrowCountdown: number;
-  };
-  obstacle?: {
-    kind: 'weed' | 'twig' | 'stone' | 'coal_rock' | 'tree' | 'hardwood' | 'copper_ore' | 'gold_ore';
-    hp: number;
-  };
-  placeable?: {
-    id: string; // furnace, sprinkler_basic, sprinkler_quality, preserve_jar, mayo_maker, lantern, fence, path_stone, path_wood, chest, planter, scarecrow
-    colorTag?: string;
-    processing?: {
-      inputItemId: string;
-      inputQuality: Quality;
-      outputItemId: string;
-      outputCount: number;
-      readyAtTotalMinutes: number; // Monotonic minute clock across days/seasons/years
-    };
-    inventory?: ItemStack[];
-  };
-}
-```
-
-- **Monotonic Time Counter**: `totalMinutes = (((year - 1) * 4 + seasonIndex) * 14 + (day - 1)) * 1440 + minuteOfDay`. Every machine timer, windmill milling job, tool upgrade completion, and save timestamp uses `totalMinutes` or `totalDay` so nothing ever wraps or glitches across midnight or season boundaries.
-- **Event-Driven Presentation**: Every simulation mutation returns structured `SimEvent[]` (`TILE_TILLED`, `CROP_WATERED`, `CROP_HARVESTED`, `TREE_HIT`, `TREE_FELL`, `ROCK_MINED`, `ITEM_DROPPED`, `FISH_HOOKED`, `FISH_CAUGHT`, `MACHINE_DONE`, `CHICKEN_PETTED`, `NPC_GIFTED`, `RESTORATION_STAGE_COMPLETE`, `FESTIVAL_STARTED`, `DAY_ENDED`). `SceneManager` and `FoleySynth` subscribe cleanly to `SimEvent[]`.
-
----
-
-## 5. Deterministic QA & Visual Verification Harness
-
-Because automated browser environments may use software WebGL (SwiftShader) and cannot practically play through 56 real-time days during every milestone check, Phase 1 builds a clean dev/QA bridge (`window.__GLIMMER_QA__` and `?qa=1` URL parameters):
-
-- Jump immediately to any `zone`, `season`, `day`, `minuteOfDay` (`06:30`, `12:00`, `17:30`, `22:00`), `weather`, `cameraYaw`, and `restorationStage`.
-- Spawn deterministic showcase farm presets (mature multi-stage crops, glowing lantern avenues, running machines, wandering chickens, active fishing state) for repeatable screenshot diffs.
-- Report structured runtime telemetry (`drawCalls`, `triangles`, `jsFrameMs`, `webglRenderer`, `heapMB`, `consoleErrors`) so visual audits verify both artistic quality and technical health accurately.
-
----
-
-## 6. Seven-Phase Implementation & Verification Roadmap
-
-Every phase ends with passing Vitest suites, ESLint boundary check, strict `tsc && vite build`, and live browser inspection with screenshots before moving forward.
+These planning milestones preserve the original sequence and gates. Sections 1–5 describe the current implementation, including systems added after Phase 7.
 
 ### Phase 1 — Visual Benchmark Vertical Slice & Engine Foundation
 - Scaffold Vite + TypeScript + React 19 + Three.js + Zustand + Vitest + ESLint import boundary guardrails.
 - Build `PixelPipeline`, `PixelToonMaterial` (`fwidth` pixel filter, stepped cel lighting, Bayer dithering, wind sway, occlusion cutout), `NormalIdMaterial`, `CameraRig` (45° ortho, overscan texel snapping, `Q`/`E` smooth 90° spin), `WaterRenderer` (depth-aware), `LightingController`, and `PixelTextures`.
 - Build Glimmer Homestead terrain, Farmhouse exterior, pond/well, trees, fences, player rig, screen-aligned `WASD` movement, 3D hover tile reticle, and `QAHarness`.
-- **Visual Benchmark Gate**: Iterate on lighting, shadow warmth, edge ink, water foam, and proportions until Morning, Golden Hour, and Lantern Night screenshots in live Chromium genuinely hit award-bar visual craft.
+- **Visual Benchmark Gate**: Iterate on lighting, shadow warmth, edge ink, water foam, and proportions until Morning, Golden Hour, and Lantern Night screenshots in live Chromium meet the visual direction.
 
 ### Phase 2 — Core Farming Loop, Juice, Core Foley & Multi-Session Persistence
 - Build pure `src/sim/` modules for farming, tools, stamina, obstacles, drops, inventory, hotbar, shipping bin, farmhouse interior + sleep cycle, and monotonic time.
@@ -240,9 +112,9 @@ Every phase ends with passing Vitest suites, ESLint boundary check, strict `tsc 
 - Build full Web Audio `MusicSequencer` with stereo convolution reverb IR, Karplus-Strong plucked strings, detuned Rhodes, soft flute, and smooth seasonal/day/night/rain/indoor stem crossfades.
 - Build the live 3D Title Diorama entry with smooth camera swoop directly into active gameplay.
 - Complete Collection Almanac (with Star stamps), 3 save slots + JSON export/import backup, Photo Mode (`P`) with PNG download, and diegetic Day 1 arrival letter + corner guidance.
-- **Gate**: Verify zero-click audio unlock and stem transitions, title swoop, almanac tracking, photo capture, and JSON backup import/export in browser.
+- **Gate**: Verify gesture-based audio unlock and stem transitions, title swoop, almanac tracking, photo capture, and JSON backup import/export in browser.
 
-### Phase 7 — Full-System QA, Balance Tuning & Award-Bar Visual Audit
+### Phase 7 — Full-System QA, Balance Tuning & Visual Audit
 - Run full Vitest suite, ESLint boundary check, and zero-warning `tsc && vite build`.
 - Conduct exhaustive live Chromium audit across all 5 zones, 4 seasons, weather/night lighting, both `zh-CN` and `en` layouts, draw calls, JS frame time, and heap stability across repeated zone transitions.
 - Polish camera damping, UI micro-animations, economic pacing curves, and the critical first-10-minute player experience.
