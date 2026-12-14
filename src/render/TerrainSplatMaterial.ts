@@ -374,13 +374,52 @@ vec3 meander(vec4 weights, vec2 pos, float fleck) {
   return vec3(grass, weights.yz * ((1.0 - grass) / road));
 }
 
+vec3 wetPath(vec3 dry, vec2 px, vec4 baseInfo, float grass) {
+  if (uGroundRain < 0.5 || baseInfo.x < 0.5 || baseInfo.x > 2.5 || baseInfo.w >= 2.0) return dry;
+  float wet = 1.0 - smoothstep(0.05, 0.48, grass);
+  float stone = step(1.5, baseInfo.x);
+  vec2 patchSize = vec2(38.0, 29.0);
+  vec2 cell = floor(px / patchSize);
+  float seed = hash21(cell);
+  vec2 center = patchSize * (0.32 + 0.36 * vec2(seed, hash21(cell + 8.0)));
+  vec2 d = mod(px, patchSize) - center;
+  d.y += d.x * (seed - 0.5) * 0.52;
+  float chip = hash21(floor(px / vec2(4.0, 2.0)));
+  float basin = length(d / vec2(10.5, 5.5)) + chip * 0.28;
+  float level = step(seed, 0.30 + 0.22 * stone) * (0.85 + 0.4 * hash21(cell + 5.0));
+  float pool = 1.0 - smoothstep(level - 0.10, level + 0.04, basin);
+  float rim = pool * smoothstep(level - 0.26, level, basin);
+  vec3 damp = dry * (0.83 - 0.07 * stone + 0.06 * chip - 0.14 * rim);
+  vec3 sky = mix(uSkyColor, uAmbientColor, 0.22);
+  damp = mix(damp, sky, pool * (0.32 + 0.16 * chip) + 0.035 * stone);
+  damp += sky * rim * step(0.0, d.y) * 0.33;
+
+  vec2 right = vec2(viewMatrix[0][0], viewMatrix[2][0]);
+  vec2 towardEye = vec2(-right.y, right.x);
+  vec2 p = (px + 0.5) / 16.0;
+  float sheen = (0.06 + 0.10 * stone + 0.36 * pool) * smoothstep(0.22, 0.72, chip);
+  for (int i = 0; i < 8; i++) {
+    if (i >= uPointLightCount) break;
+    vec2 offset = p - uPointLightPos[i].xz;
+    float along = dot(offset, towardEye);
+    float height = uPointLightPos[i].y - vWorldPos.y;
+    float reach = min(uPointLightRadius[i], height * 1.6 + 0.65);
+    if (height <= 0.0 || along <= 0.0 || along >= reach) continue;
+    float across = abs(dot(offset, right) + (chip - 0.5) * 0.25);
+    float streak = 1.0 - smoothstep(0.05, 0.18 + along * 0.09, across);
+    float fade = smoothstep(0.0, 0.48, along) * (1.0 - smoothstep(reach * 0.45, reach, along));
+    damp += min(uPointLightColor[i], vec3(1.5)) * (sheen * streak * fade);
+  }
+  return mix(dry, damp, wet);
+}
+
 vec3 resolveSplattedGroundColor(vec2 px, vec2 snappedPx, vec4 meadow) {
   vec2 sampleXZ = (px + 0.5) / 16.0;
   vec4 baseInfo;
   vec4 w = evalTerrainWeights(sampleXZ, baseInfo);
   if (baseInfo.z > 0.5) {
     vec2 slot = baseInfo.x > 3.5 ? vec2(1.0, 1.0) : vec2(baseInfo.x, 0.0);
-    return sampleTerrainSlot(slot, snappedPx).rgb;
+    return wetPath(sampleTerrainSlot(slot, snappedPx).rgb, px, baseInfo, 0.0);
   }
 
   float fleck = smoothstep(0.3, 0.95, meadow.a);
@@ -409,7 +448,7 @@ vec3 resolveSplattedGroundColor(vec2 px, vec2 snappedPx, vec4 meadow) {
       tile = mix(tile, uMossColor, moss);
       tile *= 0.94 + 0.12 * stone;
       if (stone < 0.07) tile = mix(tile, uSandColor, 0.14 + 0.12 * fleck);
-      return tile;
+      return wetPath(tile, px, baseInfo, cover.x);
     }
   }
 
@@ -419,7 +458,8 @@ vec3 resolveSplattedGroundColor(vec2 px, vec2 snappedPx, vec4 meadow) {
     float shoulder = step(0.12, cover.x);
     dirt = mix(dirt, uSandColor, tread + min(meadow.a, 0.28) * 0.2);
     dirt *= 1.0 - 0.08 * shoulder;
-    return mix(dirt, uSandColor, fleck * (0.26 + 0.22 * shoulder));
+    dirt = mix(dirt, uSandColor, fleck * (0.26 + 0.22 * shoulder));
+    return wetPath(dirt, px, baseInfo, cover.x);
   }
 
   vec3 turf = sampleTerrainSlot(vec2(0.0, 0.0), snappedPx).rgb;
@@ -443,6 +483,8 @@ uniform vec3 uPetalColor;
 uniform sampler2D uMeadow;
 uniform float uHasMeadow;
 uniform float uFarm;
+uniform float uGroundRain;
+uniform vec3 uSkyColor;
 
 varying float vTerrainMode;
 `,
@@ -518,6 +560,8 @@ export class TerrainSplatMaterial extends PixelToonMaterial {
     this.uniforms.uMossColor = { value: new THREE.Color(PALETTE.springLeafDark) };
     this.uniforms.uPetalColor = { value: new THREE.Color(PALETTE.creamPlaster) };
     this.uniforms.uFarm = { value: 0 };
+    this.uniforms.uGroundRain = options.sharedUniforms?.uGroundRain ?? { value: 0 };
+    this.uniforms.uSkyColor = options.sharedUniforms?.uSkyColor ?? this.uniforms.uAmbientColor!;
     this.uniforms.uMeadow = { value: null };
     this.uniforms.uHasMeadow = { value: 0 };
     this.setMeadow(options.map);

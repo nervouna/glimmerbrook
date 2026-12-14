@@ -219,6 +219,7 @@ import {
 import { getCrossedStaminaWarning } from '../sim/stamina';
 import {
   estimateToolActionStaminaCost,
+  getFacingTile,
   getToolFootprint,
   isWithinToolReach,
   refillWateringCan,
@@ -279,13 +280,6 @@ type ContextualTarget =
 
 const AOE_CHARGE_COPPER_SEC = 0.32;
 const AOE_CHARGE_GOLD_SEC = 0.62;
-
-const FACING_DELTAS: Record<Direction, { dx: number; dy: number }> = {
-  north: { dx: 0, dy: -1 },
-  south: { dx: 0, dy: 1 },
-  east: { dx: 1, dy: 0 },
-  west: { dx: -1, dy: 0 },
-};
 
 function facingToYawRad(facing: Direction): number {
   switch (facing) {
@@ -508,6 +502,7 @@ export class GameApp {
         onGiftNpc: () => this.handleGiftNpc(),
         onDialogueAdvance: () => this.handleDialogueAdvance(),
         onDismissArrivalLetter: () => this.dismissArrivalLetter(),
+        onCycleView: () => this.cycleView(),
         onTogglePhotoMode: () => this.togglePhotoMode(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
@@ -1506,6 +1501,7 @@ export class GameApp {
   private registerStoreActions(): void {
     gameStore.getState().setActions({
       guestCommand: (view, command) => this.handleGuestCommand(view, command),
+      cycleView: () => this.cycleView(),
       gardenCommand: (command) => this.handleGardenCommand(command),
       scoreCommand: (view, command) => this.handleScoreCommand(view, command),
       selectHotbarSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
@@ -2085,6 +2081,15 @@ export class GameApp {
     this.syncQATelemetry(true);
   }
 
+  private cycleView(): void {
+    if (this.isGameplayPaused() || this.restingBench || this.fishingState.phase !== 'idle') return;
+    const rig = this.sceneManager.cameraRig;
+    const views = [DEFAULT_CAMERA_WORLD_HEIGHT, 10, 21];
+    const next = views[views.indexOf(rig.targetWorldHeight) + 1] ?? DEFAULT_CAMERA_WORLD_HEIGHT;
+    rig.setZoom(next, this.accessibility.reducedMotion);
+    this.sceneManager.foleySynth.playUiClick();
+  }
+
   togglePhotoMode(): void {
     if (this.garden || this.guest) return;
     if (this.photoModeOpen) {
@@ -2132,7 +2137,7 @@ export class GameApp {
     this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     this.sceneManager.setPhotoModeActive(true);
-    const targetZoom = initialZoom ?? this.sceneManager.cameraRig.worldHeight;
+    const targetZoom = initialZoom ?? this.savedPrePhotoZoom;
     if (initialZoom !== undefined) {
       this.sceneManager.cameraRig.setZoom(initialZoom, true);
     }
@@ -2148,7 +2153,7 @@ export class GameApp {
     }
     this.photoModeOpen = false;
     this.sceneManager.setPhotoModeActive(false);
-    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, false);
+    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoMode(false, this.savedPrePhotoZoom);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -2156,7 +2161,7 @@ export class GameApp {
 
   private setPhotoZoom(zoom: number): void {
     const clamped = Math.max(9, Math.min(22, zoom));
-    this.sceneManager.cameraRig.setZoom(clamped, false);
+    this.sceneManager.cameraRig.setZoom(clamped, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoZoom(clamped);
   }
 
@@ -3159,13 +3164,6 @@ export class GameApp {
     this.world.player.subY = this.playerZ;
   }
 
-  private getFacingTile(zone: ZoneState): { x: number; y: number } {
-    const delta = FACING_DELTAS[this.world.player.facing];
-    const tx = Math.max(0, Math.min(zone.width - 1, this.world.player.x + delta.dx));
-    const ty = Math.max(0, Math.min(zone.height - 1, this.world.player.y + delta.dy));
-    return { x: tx, y: ty };
-  }
-
   private facePlayerTowardTile(tx: number, ty: number): void {
     const dx = tx + 0.5 - this.playerX;
     const dz = ty + 0.5 - this.playerZ;
@@ -3453,7 +3451,7 @@ export class GameApp {
 
     const savedZoom = this.sceneManager.cameraRig.targetWorldHeight;
     const benchZoom = Math.max(9, savedZoom - 2.5);
-    this.sceneManager.cameraRig.setZoom(benchZoom, false);
+    this.sceneManager.cameraRig.setZoom(benchZoom, this.accessibility.reducedMotion);
     this.world.player.facing = 'south';
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
 
@@ -3474,7 +3472,7 @@ export class GameApp {
     if (!this.restingBench) return;
     const savedZoom = this.restingBench.savedZoom;
     this.restingBench = null;
-    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom);
+    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom || this.accessibility.reducedMotion);
     gameStore.getState().setRestBench(false);
     if (playClick) {
       this.sceneManager.foleySynth.playUiClick();
@@ -4129,10 +4127,10 @@ export class GameApp {
         if (source === 'pointer' || (hoveredTile?.ground === 'water' && dist <= 5.0)) {
           castTarget = { x: hovered.x, y: hovered.y };
         } else {
-          castTarget = this.getFacingTile(zone);
+          castTarget = getFacingTile(this.world.player, zone);
         }
       } else {
-        castTarget = this.getFacingTile(zone);
+        castTarget = getFacingTile(this.world.player, zone);
       }
       if (getTile(zone, castTarget.x, castTarget.y)?.placeable?.id === 'garden') {
         this.showToast('garden.editHint');
@@ -4146,7 +4144,7 @@ export class GameApp {
       return;
     }
 
-    const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
+    const target = hovered && hovered.inRange ? hovered : getFacingTile(this.world.player, zone);
     if (getTile(zone, target.x, target.y)?.placeable?.id === 'garden') {
       this.primaryHoldRepeat = null;
       this.showToast('garden.editHint');
@@ -4780,7 +4778,7 @@ export class GameApp {
     if (hovered && hovered.inRange) {
       cropCandidates.push({ x: hovered.x, y: hovered.y });
     }
-    cropCandidates.push(this.getFacingTile(zone));
+    cropCandidates.push(getFacingTile(this.world.player, zone));
     cropCandidates.push({ x: this.world.player.x, y: this.world.player.y });
 
     for (const pos of cropCandidates) {
@@ -5038,7 +5036,7 @@ export class GameApp {
       }
     }
 
-    const facing = this.getFacingTile(zone);
+    const facing = getFacingTile(this.world.player, zone);
     const facingTile = getTile(zone, facing.x, facing.y);
     if (
       facingTile?.placeable &&

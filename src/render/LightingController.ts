@@ -48,6 +48,7 @@ export interface SharedLightingUniforms {
   uGradeStrength: THREE.IUniform<number>;
   uContactStrength: THREE.IUniform<number>;
   uSkyColor: THREE.IUniform<THREE.Color>;
+  uGroundRain: THREE.IUniform<number>;
   uColorGradeTint: THREE.IUniform<THREE.Color>;
   uNightFactor: THREE.IUniform<number>;
   uCloudShadowStrength: THREE.IUniform<number>;
@@ -185,6 +186,7 @@ export function createSharedLightingUniforms(
     uGradeStrength: { value: 0.18 },
     uContactStrength: { value: 0.3 },
     uSkyColor: { value: new THREE.Color('#98cbe0') },
+    uGroundRain: { value: 0 },
     uColorGradeTint: { value: new THREE.Color('#fffbf2') },
     uNightFactor: { value: 0 },
     uCloudShadowStrength: { value: 0.21 },
@@ -348,6 +350,7 @@ export class LightingController {
     );
     u.uNightFactor.value = nightFactor;
     const isRainy = params.weather === 'rainy';
+    u.uGroundRain.value = isRainy && params.season !== 'winter' && !params.indoor && !params.cavernStratum ? 1 : 0;
     const mistNightBlend = THREE.MathUtils.smoothstep(nightFactor, 0.45, 0.85);
     u.uMistStart.value = 56;
     u.uMistMax.value = isRainy ? 0.34 : THREE.MathUtils.lerp(0.22, 0.34, mistNightBlend);

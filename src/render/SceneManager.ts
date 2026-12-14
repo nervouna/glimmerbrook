@@ -17,6 +17,7 @@ import { ensureZone, getActiveZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
+import { CharacterPoseBatch } from './CharacterPoseBatch';
 import { CharacterRig } from './CharacterRig';
 import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
@@ -40,6 +41,7 @@ import { PlaceableRenderer } from './PlaceableRenderer';
 import { FestivalRenderer } from './FestivalRenderer';
 import { NpcRenderer } from './NpcRenderer';
 import { SkyLanternFX } from './SkyLanternFX';
+import { ValleyHorizon } from './ValleyHorizon';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildCavernScene, buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
@@ -125,9 +127,11 @@ export class SceneManager {
   readonly cameraRig: CameraRig;
   readonly lightingController: LightingController;
   readonly waterRenderer: WaterRenderer;
+  private readonly horizon: ValleyHorizon;
   readonly pipeline: PixelPipeline;
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
+  private readonly characterPose: CharacterPoseBatch;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
@@ -229,6 +233,8 @@ export class SceneManager {
     this.waterRenderer = new WaterRenderer({
       sharedUniforms: this.lightingController.sharedUniforms,
     });
+    this.horizon = new ValleyHorizon(this.lightingController.sharedUniforms);
+    this.scene.add(this.horizon.group);
 
     this.pipeline = new PixelPipeline(this.renderer, {
       logicalHeight: this.cameraRig.logicalHeight,
@@ -321,7 +327,8 @@ export class SceneManager {
     const spawnY = samplePlayerGroundY(activeZone, spawnX, spawnZ);
     this.characterRig.setPosition(spawnX, spawnY, spawnZ);
     this.cameraRig.snapToTarget(spawnX, spawnY + 0.45, spawnZ);
-    this.scene.add(this.characterRig.root);
+    this.characterPose = new CharacterPoseBatch(this.characterRig);
+    this.scene.add(this.characterPose);
 
     this.applyActiveZoneVisibility(world);
     this.syncZoneState(world);
@@ -449,6 +456,7 @@ export class SceneManager {
   }
 
   private renderPhotoCanvas(includeFrame: boolean, caption: string): HTMLCanvasElement {
+    this.characterPose.sync();
     this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
     const sourceCanvas = this.renderer.domElement;
     if (!includeFrame) {
@@ -561,6 +569,7 @@ export class SceneManager {
     if (season !== this.currentSeason) {
       this.currentSeason = season;
       const bundle = this.pixelTextures.getSeasonBundle(season);
+      this.horizon.setSeason(bundle);
       for (const outdoor of this.outdoorZones.values()) {
         outdoor.applySeasonBundle(bundle);
       }
@@ -899,6 +908,7 @@ export class SceneManager {
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
+    this.characterPose.sync();
 
     if (this.titleScreenActive) {
       const driftX = Math.sin(this.elapsedSeconds * 0.24) * 0.35;
@@ -992,6 +1002,7 @@ export class SceneManager {
       concertScore ? concert : undefined);
     this.weatherFX.update({
       zone,
+      reducedMotion,
       season: world.calendar.season,
       weather: world.weather,
       nightFactor: this.lightingController.sharedUniforms.uNightFactor.value,
@@ -1075,6 +1086,7 @@ export class SceneManager {
   }
 
   dispose(): void {
+    this.horizon.dispose();
     for (const outdoor of this.outdoorZones.values()) {
       outdoor.dispose();
     }
@@ -1095,6 +1107,7 @@ export class SceneManager {
     this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
     this.festivalRenderer.dispose();
+    this.characterPose.dispose();
     this.characterRig.dispose();
     this.musicSequencer.dispose();
     this.audioEngine.dispose();
@@ -1203,6 +1216,7 @@ export class SceneManager {
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
+    this.horizon.sync(getActiveZone(world), bundle, activeOutdoor?.waterMeshes ?? []);
     this.applyRestorationStageToZones(world.restorationStage);
     this.placeableRenderer.group.visible = !isIndoor && !isCavern;
     this.animalRenderer.group.visible =
