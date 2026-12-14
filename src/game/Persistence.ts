@@ -34,17 +34,20 @@ export interface SaveSlotMetadata {
   isMidDay: boolean;
 }
 
-interface StoredSlotRecord {
+interface WriteOrder {
+  writtenAt: number;
+  offlineWriteId?: string;
+}
+
+interface StoredSlotRecord extends WriteOrder {
   slotId: SaveSlotId;
   meta: SaveSlotMetadata;
   rawSave: string;
-  writtenAt: number;
 }
 
-interface DeletedSlotRecord {
+interface DeletedSlotRecord extends WriteOrder {
   slotId: SaveSlotId;
   deleted: true;
-  writtenAt: number;
 }
 
 export type SaveSlotSummary =
@@ -79,12 +82,16 @@ export type LoadSlotResult =
       error?: string;
     };
 
-type Checkpoint = {
-  writtenAt: number;
+interface Checkpoint extends WriteOrder {
   value: LoadSlotResult;
-};
+}
 
 type SlotRead = Checkpoint | Extract<LoadSlotResult, { ok: false }>;
+type BackendRead = SlotRead | 'unavailable';
+
+function orderOf(slot: BackendRead): WriteOrder | undefined {
+  if (slot !== 'unavailable' && 'value' in slot) return slot;
+}
 
 function slotWriteTime(meta: SaveSlotMetadata): number {
   return meta.writtenAt ?? (Date.parse(meta.savedAtIso) || 0);
@@ -110,8 +117,11 @@ function selectSlot(primary: SlotRead, fallback: SlotRead): SlotRead {
   if (!('value' in primary)) {
     return 'value' in fallback || fallback.reason === 'corrupt' ? fallback : primary;
   }
-  if ('value' in fallback && fallback.writtenAt >= primary.writtenAt) {
-    return fallback;
+  if ('value' in fallback) {
+    if (fallback.offlineWriteId && fallback.offlineWriteId !== primary.offlineWriteId) {
+      return fallback;
+    }
+    if (fallback.writtenAt >= primary.writtenAt) return fallback;
   }
   return primary;
 }
@@ -135,24 +145,24 @@ export interface PersistenceOptions {
   nowIso?: () => string;
 }
 
-function resolveDefaultIndexedDB(): IDBFactory | null {
+function resolveDefaultIndexedDB(): IDBFactory | null | undefined {
   try {
     if (typeof globalThis !== 'undefined' && 'indexedDB' in globalThis && globalThis.indexedDB) {
       return globalThis.indexedDB;
     }
   } catch {
-    return null;
+    return undefined;
   }
   return null;
 }
 
-function resolveDefaultLocalStorage(): Storage | null {
+function resolveDefaultLocalStorage(): Storage | null | undefined {
   try {
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
       return globalThis.localStorage;
     }
   } catch {
-    return null;
+    return undefined;
   }
   return null;
 }
@@ -184,10 +194,11 @@ export function isSaveSlotId(value: string): value is SaveSlotId {
 }
 
 export class PersistenceDriver {
-  private readonly idbFactory: IDBFactory | null;
-  private readonly fallbackStorage: Storage | null;
+  private readonly idbFactory: IDBFactory | null | undefined;
+  private readonly fallbackStorage: Storage | null | undefined;
   private readonly nowIso: () => string;
   private readonly pending = new Map<SaveSlotId, Promise<unknown>>();
+  private readonly fallbackWrites = new Map<SaveSlotId, WriteOrder>();
   private lastWrittenAt = 0;
 
   constructor(options: PersistenceOptions = {}) {
@@ -245,15 +256,21 @@ export class PersistenceDriver {
     return this.enqueue(slotId, () => this.writeSlot({ slotId, meta, rawSave, writtenAt }));
   }
 
-  private nextWriteTime(now: number, previous: SlotRead): number {
-    const previousTime = 'value' in previous ? previous.writtenAt : 0;
+  private nextWriteTime(now: number, previous?: WriteOrder): number {
+    const previousTime = previous?.writtenAt ?? 0;
     this.lastWrittenAt = Math.max(now, previousTime + 1, this.lastWrittenAt + 1);
     return this.lastWrittenAt;
   }
 
   private async writeSlot(record: StoredSlotRecord): Promise<SaveSlotResult> {
     const { slotId, meta } = record;
-    record.writtenAt = this.nextWriteTime(record.writtenAt, this.readFallback(slotId));
+    const fallback = this.readFallback(slotId);
+    const order = fallback === 'unavailable' ? this.fallbackWrites.get(slotId) : orderOf(fallback);
+    if (fallback === 'unavailable' && !order && this.idbFactory) {
+      return { ok: false, backend: null, meta, error: 'Cannot determine fallback save order' };
+    }
+    record.writtenAt = this.nextWriteTime(record.writtenAt, order);
+    if (order?.offlineWriteId) record.offlineWriteId = order.offlineWriteId;
     if (this.idbFactory) {
       try {
         await this.putIdbRecord(record);
@@ -266,8 +283,9 @@ export class PersistenceDriver {
 
     if (this.fallbackStorage) {
       try {
-        record.writtenAt = this.nextWriteTime(record.writtenAt, await this.readPrimary(slotId));
-        this.fallbackStorage.setItem(getFallbackSlotKey(slotId), JSON.stringify(record));
+        const primary = await this.readPrimary(slotId);
+        record.writtenAt = this.nextWriteTime(record.writtenAt, orderOf(primary));
+        this.writeFallback(record, primary);
         return { ok: true, backend: 'localStorage', meta };
       } catch (err) {
         return {
@@ -330,16 +348,20 @@ export class PersistenceDriver {
       if (!this.idbFactory || !this.fallbackStorage) return;
 
       const remaining = primaryRemoved ? this.readFallback(slotId) : await this.readPrimary(slotId);
+      const order = primaryRemoved && remaining === 'unavailable'
+        ? this.fallbackWrites.get(slotId)
+        : orderOf(remaining);
       const marker: DeletedSlotRecord = {
         slotId,
         deleted: true,
-        writtenAt: this.nextWriteTime(Date.parse(this.nowIso()) || 0, remaining),
+        writtenAt: this.nextWriteTime(Date.parse(this.nowIso()) || 0, order),
       };
       try {
         if (primaryRemoved) {
+          if (order?.offlineWriteId) marker.offlineWriteId = order.offlineWriteId;
           await this.putIdbRecord(marker);
         } else {
-          this.fallbackStorage.setItem(getFallbackSlotKey(slotId), JSON.stringify(marker));
+          this.writeFallback(marker, remaining);
         }
       } catch {
         return;
@@ -438,9 +460,20 @@ export class PersistenceDriver {
     }
   }
 
+  private writeFallback(record: StoredSlotRecord | DeletedSlotRecord, primary: BackendRead): void {
+    if (!this.fallbackStorage) throw new Error('localStorage unavailable');
+    const offlineWriteId = primary === 'unavailable'
+      ? crypto.getRandomValues(new Uint32Array(4)).join('-')
+      : undefined;
+    const text = JSON.stringify({ ...record, offlineWriteId });
+    this.fallbackStorage.setItem(getFallbackSlotKey(record.slotId), text);
+    this.fallbackWrites.set(record.slotId, { writtenAt: record.writtenAt, offlineWriteId });
+  }
+
   private removeFallbackRecord(slotId: SaveSlotId): boolean {
     try {
       this.fallbackStorage?.removeItem(getFallbackSlotKey(slotId));
+      this.fallbackWrites.delete(slotId);
       return true;
     } catch {
       return false;
@@ -451,7 +484,11 @@ export class PersistenceDriver {
     return this.enqueue(slotId, async () => {
       const primary = await this.readPrimary(slotId);
       const fallback = this.readFallback(slotId);
-      const selected = selectSlot(primary, fallback);
+      const empty = { ok: false, slotId, reason: 'empty' } as const;
+      const selected = selectSlot(
+        primary === 'unavailable' ? empty : primary,
+        fallback === 'unavailable' ? empty : fallback,
+      );
       if ('value' in selected) {
         this.lastWrittenAt = Math.max(this.lastWrittenAt, selected.writtenAt);
       }
@@ -459,17 +496,32 @@ export class PersistenceDriver {
     });
   }
 
-  private async readPrimary(slotId: SaveSlotId): Promise<SlotRead> {
-    const raw = this.idbFactory ? await this.getIdbRecord(slotId).catch(() => null) : null;
-    return this.validateRawRecord(slotId, raw);
+  private async readPrimary(slotId: SaveSlotId): Promise<BackendRead> {
+    if (this.idbFactory === undefined) return 'unavailable';
+    if (this.idbFactory === null) return { ok: false, slotId, reason: 'empty' };
+    try {
+      return this.validateRawRecord(slotId, await this.getIdbRecord(slotId));
+    } catch {
+      return 'unavailable';
+    }
   }
 
-  private readFallback(slotId: SaveSlotId): SlotRead {
+  private readFallback(slotId: SaveSlotId): BackendRead {
+    if (this.fallbackStorage === undefined) return 'unavailable';
     try {
       const raw = this.fallbackStorage?.getItem(getFallbackSlotKey(slotId));
-      return this.validateRawRecord(slotId, raw);
+      const slot = this.validateRawRecord(slotId, raw);
+      const saved = this.fallbackWrites.get(slotId);
+      const observed = orderOf(slot);
+      if (
+        saved &&
+        (saved.writtenAt !== observed?.writtenAt || saved.offlineWriteId !== observed?.offlineWriteId)
+      ) {
+        this.fallbackWrites.delete(slotId);
+      }
+      return slot;
     } catch {
-      return { ok: false, slotId, reason: 'empty' };
+      return 'unavailable';
     }
   }
 
@@ -505,8 +557,10 @@ export class PersistenceDriver {
         typeof parsed.writtenAt === 'number' && Number.isSafeInteger(parsed.writtenAt)
           ? parsed.writtenAt
           : null;
+      const offlineWriteId =
+        typeof parsed.offlineWriteId === 'string' ? parsed.offlineWriteId : undefined;
       if (parsed.deleted === true && parsed.slotId === slotId && writtenAt !== null) {
-        return { writtenAt, value: { ok: false, slotId, reason: 'empty' } };
+        return { writtenAt, offlineWriteId, value: { ok: false, slotId, reason: 'empty' } };
       }
 
       const rawSave =
@@ -554,6 +608,7 @@ export class PersistenceDriver {
       if (writtenAt !== null) meta.writtenAt = writtenAt;
       return {
         writtenAt: slotWriteTime(meta),
+        offlineWriteId,
         value: { ok: true, slotId, meta, saveData },
       };
     } catch (err) {

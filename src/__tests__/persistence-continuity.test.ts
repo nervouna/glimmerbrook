@@ -263,6 +263,83 @@ describe('Checkpoint continuity across storage failures', () => {
   });
 });
 
+describe('Checkpoint order after a clock rollback', () => {
+  function reopenBehindClock({ open, localStorage }: ReturnType<typeof createStores>) {
+    return new PersistenceDriver({
+      indexedDB: { open } as unknown as IDBFactory,
+      localStorage: localStorage as unknown as Storage,
+      nowIso: () => past,
+    });
+  }
+
+  it('keeps both copies when a fresh session cannot establish the fallback order', async () => {
+    const stores = createStores();
+    const { reload, primary, fallback, localStorage, put } = stores;
+    const first = reload();
+    await first.saveSlot('slot-1', garden(600));
+    const previous = garden(700);
+    previous.player.gold = 777;
+    put.mockImplementationOnce(quotaExceeded);
+    expect((await first.saveSlot('slot-1', previous)).backend).toBe('localStorage');
+    const original = primary.get('slot-1');
+    const backup = fallback.get(key);
+
+    localStorage.getItem.mockImplementation(quotaExceeded);
+    localStorage.removeItem.mockImplementation(quotaExceeded);
+    const reopened = reopenBehindClock(stores);
+    expect((await reopened.listSlots())[0]?.meta?.minuteOfDay).toBe(600);
+    const next = garden(900);
+    next.player.gold = 999;
+    const result = await reopened.saveSlot('slot-1', next);
+    localStorage.getItem.mockReset();
+    const restored = await expectCheckpoint(reload(), 700);
+    expect(restored.meta.gold).toBe(777);
+    expect(result).toMatchObject({ ok: false, backend: null, error: expect.any(String) });
+    expect(primary.get('slot-1')).toBe(original);
+    expect(fallback.get(key)).toBe(backup);
+
+    expect((await reopened.saveSlot('slot-1', next)).backend).toBe('indexeddb');
+    expect(fallback.get(key)).toBe(backup);
+    const recovered = await expectCheckpoint(reload(), 900);
+    expect(recovered.meta.gold).toBe(999);
+  });
+
+  it('keeps a fallback written while the primary is unreadable ahead of its hidden date', async () => {
+    const stores = createStores();
+    const { reload, primary, open, localStorage } = stores;
+    const previous = garden(700);
+    previous.player.gold = 777;
+    await reload().saveSlot('slot-1', previous);
+    const original = primary.get('slot-1');
+    open.mockImplementation(quotaExceeded);
+    const reopened = reopenBehindClock(stores);
+    expect((await reopened.listSlots())[0]?.status).toBe('empty');
+    const next = garden(900);
+    next.player.gold = 999;
+    expect((await reopened.saveSlot('slot-1', next)).backend).toBe('localStorage');
+    open.mockReset();
+    expect(primary.get('slot-1')).toBe(original);
+    const restored = await expectCheckpoint(reload(), 900);
+    expect(restored.meta.gold).toBe(999);
+
+    localStorage.removeItem.mockImplementation(quotaExceeded);
+    expect((await reopenBehindClock(stores).saveSlot('slot-1', garden(1000))).backend).toBe('indexeddb');
+    await expectCheckpoint(reload(), 1000);
+  });
+
+  it('allows an absent fallback record and an IndexedDB-only profile to save', async () => {
+    const stores = createStores();
+    stores.localStorage.removeItem.mockImplementation(quotaExceeded);
+    expect((await stores.reload().saveSlot('slot-1', garden(600))).backend).toBe('indexeddb');
+    const primaryOnly = new PersistenceDriver({
+      indexedDB: { open: stores.open } as unknown as IDBFactory,
+      localStorage: null,
+    });
+    expect((await primaryOnly.saveSlot('slot-1', garden(900))).backend).toBe('indexeddb');
+    await expectCheckpoint(stores.reload(), 900);
+  });
+});
+
 describe('Concurrent operations within a persistence driver', () => {
   it('orders saves and reads by invocation, snapshots mutable worlds immediately and lets other slots progress', async () => {
     const { reload, holdNextPut } = createStores();
