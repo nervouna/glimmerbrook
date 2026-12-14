@@ -888,6 +888,21 @@ export class GeometryBuilder {
     });
   }
 
+  get indexCount(): number {
+    return this.indices.length;
+  }
+
+  append(other: GeometryBuilder): void {
+    const offset = this.positions.length / 3;
+    this.positions.push(...other.positions);
+    this.normals.push(...other.normals);
+    this.uvs.push(...other.uvs);
+    this.colors.push(...other.colors);
+    this.windWeights.push(...other.windWeights);
+    this.terrainModes.push(...other.terrainModes);
+    for (const index of other.indices) this.indices.push(offset + index);
+  }
+
   build(): THREE.BufferGeometry {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
