@@ -1,3 +1,4 @@
+import { guestKey, type GuestCommand } from './GuestCall';
 import * as THREE from 'three';
 import { gardenKey, type GardenCommand } from './GardenStudio';
 import type { CameraRig } from '../render/CameraRig';
@@ -51,6 +52,10 @@ export interface HoveredTileResult {
 }
 
 export interface InputCallbacks {
+  isGuestOpen?: () => boolean;
+  isGuideOpen?: () => boolean;
+  onGuestCommand?: (command: GuestCommand) => void;
+  isScoreOpen?: () => boolean;
   isGardenOpen?: () => boolean;
   onGardenCommand?: (command: GardenCommand) => void;
   onGardenPointer?: (action: 'aim' | 'place' | 'pin') => void;
@@ -145,7 +150,7 @@ export class InputController {
   }
 
   setVirtualMoveVector(x: number, y: number, isStrolling?: boolean): void {
-    if (this.callbacks.isGardenOpen?.()) return;
+    if (this.callbacks.isGardenOpen?.() || this.callbacks.isGuestOpen?.()) return;
     this.virtualMoveX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
     this.virtualMoveY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
     this.virtualStrolling = isStrolling;
@@ -355,10 +360,38 @@ export class InputController {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (this.isTypingTarget(event.target)) return;
+    if ((this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.() || this.callbacks.isScoreOpen?.()) &&
+        (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)) return;
     this.handleKey(event);
   };
 
   handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'>): void {
+    if (this.callbacks.isScoreOpen?.()) {
+      if (event.repeat) return;
+      if (event.code === 'KeyN') this.callbacks.onToggleMute?.();
+      if (event.code === 'KeyB' || event.code === 'KeyL' || event.code === 'Escape') {
+        event.preventDefault();
+        this.callbacks.onGardenCommand?.(event.code === 'KeyB' ? 'toggle' : 'score');
+      }
+      return;
+    }
+    if (this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.()) {
+      if (event.repeat) return;
+      if (event.code === 'KeyN') {
+        this.callbacks.onToggleMute?.();
+        return;
+      }
+      if (this.callbacks.isGuestOpen?.()) {
+        const command = guestKey(event.code);
+        if (!command) return;
+        event.preventDefault();
+        this.callbacks.onGuestCommand?.(command);
+      } else if (event.code === 'KeyB' || event.code === 'KeyH' || event.code === 'Escape') {
+        event.preventDefault();
+        this.callbacks.onGardenCommand?.(event.code === 'KeyB' ? 'toggle' : 'guide');
+      }
+      return;
+    }
     if (this.callbacks.isGardenOpen?.() || event.code === 'KeyB') {
       event.preventDefault();
       if (event.repeat && !this.heldKeys.has(event.code)) return;

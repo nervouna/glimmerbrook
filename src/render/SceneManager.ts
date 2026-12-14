@@ -1,3 +1,6 @@
+import { frameScore } from './ConcertRenderer';
+import type { ScorePulse } from '../sim/gardenScore';
+import { GuestRenderer } from './GuestRenderer';
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
@@ -14,6 +17,7 @@ import { ensureZone, getActiveZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
+import { CharacterPoseBatch } from './CharacterPoseBatch';
 import { CharacterRig } from './CharacterRig';
 import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
@@ -127,9 +131,11 @@ export class SceneManager {
   readonly pipeline: PixelPipeline;
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
+  private readonly characterPose: CharacterPoseBatch;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
+  private readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenOpen = false;
   readonly animalRenderer: AnimalRenderer;
@@ -258,6 +264,8 @@ export class SceneManager {
 
     this.placeableRenderer = new PlaceableRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.placeableRenderer.group);
+    this.guestRenderer = new GuestRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.guestRenderer.group);
     this.gardenRenderer = new GardenRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.gardenRenderer.group);
 
@@ -319,7 +327,8 @@ export class SceneManager {
     const spawnY = samplePlayerGroundY(activeZone, spawnX, spawnZ);
     this.characterRig.setPosition(spawnX, spawnY, spawnZ);
     this.cameraRig.snapToTarget(spawnX, spawnY + 0.45, spawnZ);
-    this.scene.add(this.characterRig.root);
+    this.characterPose = new CharacterPoseBatch(this.characterRig);
+    this.scene.add(this.characterPose);
 
     this.applyActiveZoneVisibility(world);
     this.syncZoneState(world);
@@ -329,7 +338,7 @@ export class SceneManager {
     return this.renderer.domElement;
   }
 
-  setGardenPreview(world: WorldState, view: GardenSnapshot | null): void {
+  setGardenPreview(world: WorldState, view: GardenSnapshot | null, reduced = false): void {
     this.gardenOpen = view !== null;
     this.gardenRenderer.preview(view);
     if (!view) return;
@@ -344,8 +353,19 @@ export class SceneManager {
     const along = Math.abs(dx * forward.x + dz * forward.z);
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    if (view.score?.sites.length) {
+      frameScore(this.cameraRig, view.score.sites, view.score.mode === 'concert', width, height, reduced);
+      return;
+    }
     const panel = Math.min(316, width * 0.4);
     const ratio = (width - panel) / height;
+    if (view.guide && view.guests.today.some((v) => v.x === view.focus.x && v.y === view.focus.y)) {
+      const zoom = 10;
+      const offset = zoom * panel / (2 * height);
+      this.cameraRig.setZoom(zoom);
+      this.cameraRig.setFocusTarget(px + dx + right.x * offset, 0.9, pz + dz + right.z * offset);
+      return;
+    }
     const diagonal = (zone.width + zone.height) * Math.SQRT1_2;
     const zoom = view.overview
       ? Math.max((diagonal + 3) / ratio, diagonal * 0.62 + 4)
@@ -436,6 +456,7 @@ export class SceneManager {
   }
 
   private renderPhotoCanvas(includeFrame: boolean, caption: string): HTMLCanvasElement {
+    this.characterPose.sync();
     this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
     const sourceCanvas = this.renderer.domElement;
     if (!includeFrame) {
@@ -645,6 +666,11 @@ export class SceneManager {
 
     for (const ev of events) {
       switch (ev.type) {
+        case 'GUEST_ECHOED': {
+          const visit = world.guests.today.find((v) => v.id === ev.id);
+          if (visit) this.guestRenderer.celebrate(visit, this.elapsedSeconds);
+          break;
+        }
         case 'GARDEN_CHANGED':
           this.gardenRenderer.sync(world.zones.homestead, world.calendar.season);
           activeOutdoor?.syncTilledTiles?.(world.zones.homestead);
@@ -796,6 +822,8 @@ export class SceneManager {
     paused = false,
     sitting = false,
     critters: readonly WorldCritterInstance[] = [],
+    reducedMotion = false,
+    pulse: ScorePulse | null = null,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -880,6 +908,7 @@ export class SceneManager {
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
+    this.characterPose.sync();
 
     if (this.titleScreenActive) {
       const driftX = Math.sin(this.elapsedSeconds * 0.24) * 0.35;
@@ -966,6 +995,11 @@ export class SceneManager {
     );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
+    const { concert, performance: concertScore } = this.gardenRenderer;
+    const yaw = this.cameraRig.currentAzimuthDeg * Math.PI / 180;
+    concert.update(concertScore, pulse, world.calendar.season, reducedMotion, yaw);
+    this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive, yaw,
+      concertScore ? concert : undefined);
     this.weatherFX.update({
       zone,
       season: world.calendar.season,
@@ -1059,6 +1093,7 @@ export class SceneManager {
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
+    this.guestRenderer.dispose();
     this.gardenRenderer.dispose();
     this.animalRenderer.dispose();
     this.critterRenderer.dispose();
@@ -1071,6 +1106,7 @@ export class SceneManager {
     this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
     this.festivalRenderer.dispose();
+    this.characterPose.dispose();
     this.characterRig.dispose();
     this.musicSequencer.dispose();
     this.audioEngine.dispose();

@@ -1,3 +1,6 @@
+import type { ScoreView } from './ScoreStudio';
+import type { GuestId } from '../content/guests';
+import { guestForecast } from '../sim/guests';
 import {
   GARDEN_DESIGNS, GARDEN_TINTS, type GardenDesign, type GardenPiece, type GardenTint,
 } from '../content/garden';
@@ -13,12 +16,13 @@ const STEPS = {
 } as const;
 
 export type GardenCommand =
+  | 'score' | 'guide' | { locate: GuestId } | { listen: GuestId }
   | 'toggle' | 'place' | 'remove' | 'undo' | 'rotate' | 'tint' | 'sample' | 'view'
   | 'ccw' | 'cw' | keyof typeof STEPS
   | { design: GardenDesign } | { tint: GardenTint } | Tile;
 
 const KEYS: Record<string, GardenCommand> = {
-  Escape: 'toggle', KeyB: 'toggle', KeyR: 'rotate', KeyT: 'tint', KeyZ: 'undo',
+  KeyL: 'score', KeyH: 'guide', Escape: 'toggle', KeyB: 'toggle', KeyR: 'rotate', KeyT: 'tint', KeyZ: 'undo',
   KeyQ: 'ccw', KeyE: 'cw', KeyV: 'view', KeyF: 'sample',
   Delete: 'remove', Backspace: 'remove', KeyX: 'remove', Enter: 'place', Space: 'place',
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
@@ -41,6 +45,8 @@ export class GardenStudio {
   private target: Tile;
   private focus: Tile;
   private overview = false;
+  guide = false;
+  score: ScoreView | null = null;
   private feedback: 'placed' | 'removed' | 'undone' | null = null;
   readonly savedYaw: number;
   readonly savedZoom: number;
@@ -58,6 +64,8 @@ export class GardenStudio {
     const { x, y } = this.target;
     const existing = getTile(world.zones.homestead, x, y)?.placeable?.garden;
     return {
+      score: this.score,
+      guests: world.guests, forecast: guestForecast(world), guide: this.guide, day: world.calendar.totalDay,
       x, y, existing, focus: this.focus, overview: this.overview, piece: this.piece,
       issue: gardenPlacementIssue(world, x, y),
       progress: gardenProgress(world),
@@ -70,7 +78,21 @@ export class GardenStudio {
     this.feedback = null;
     const { x, y } = this.target;
     const { tint, rotation } = this.piece;
+    if (command === 'guide') {
+      this.guide = !this.guide;
+      return;
+    }
     if (typeof command === 'object') {
+      if ('locate' in command) {
+        const visit = world.guests.today.find((v) => v.id === command.locate);
+        if (visit) {
+          this.target = { x: visit.x, y: visit.y };
+          this.focus = this.target;
+          this.overview = false;
+        }
+        return;
+      }
+      if ('listen' in command) return;
       if ('x' in command) this.target = command;
       else this.piece = { ...this.piece, ...command };
       return;

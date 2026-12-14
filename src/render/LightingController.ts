@@ -44,6 +44,9 @@ export interface SharedLightingUniforms {
   uFogDensity: THREE.IUniform<number>;
   uMistStart: THREE.IUniform<number>;
   uMistMax: THREE.IUniform<number>;
+  uLowMist: THREE.IUniform<number>;
+  uGradeStrength: THREE.IUniform<number>;
+  uContactStrength: THREE.IUniform<number>;
   uSkyColor: THREE.IUniform<THREE.Color>;
   uColorGradeTint: THREE.IUniform<THREE.Color>;
   uNightFactor: THREE.IUniform<number>;
@@ -55,6 +58,7 @@ export interface SharedLightingUniforms {
   uShadowMatrix: THREE.IUniform<THREE.Matrix4>;
   uShadowMap: THREE.IUniform<THREE.Texture>;
   uShadowMapSize: THREE.IUniform<THREE.Vector2>;
+  uShadowTexelDepth: THREE.IUniform<number>;
   uHasShadowMap: THREE.IUniform<number>;
   uPointLightPos: THREE.IUniform<THREE.Vector3[]>;
   uPointLightColor: THREE.IUniform<THREE.Color[]>;
@@ -177,6 +181,9 @@ export function createSharedLightingUniforms(
     uFogDensity: { value: 0.006 },
     uMistStart: { value: 56 },
     uMistMax: { value: 0.22 },
+    uLowMist: { value: 0 },
+    uGradeStrength: { value: 0.18 },
+    uContactStrength: { value: 0.3 },
     uSkyColor: { value: new THREE.Color('#98cbe0') },
     uColorGradeTint: { value: new THREE.Color('#fffbf2') },
     uNightFactor: { value: 0 },
@@ -188,6 +195,7 @@ export function createSharedLightingUniforms(
     uShadowMatrix: { value: new THREE.Matrix4() },
     uShadowMap: { value: fallbackTexture },
     uShadowMapSize: { value: new THREE.Vector2(shadowMapSize, shadowMapSize) },
+    uShadowTexelDepth: { value: 0 },
     uHasShadowMap: { value: 0 },
     uPointLightPos: { value: pointPositions },
     uPointLightColor: { value: pointColors },
@@ -219,6 +227,15 @@ export class LightingController {
   private _currentLighting: LightingState;
   private pointLightPool: readonly PointLightSource[] = [];
   private activePooledLights: PooledPointLight[] = [];
+  private readonly cavernLamp: PooledPointLight = {
+    id: 'cavern_player_lamp',
+    position: new THREE.Vector3(),
+    color: new THREE.Color(PALETTE.warmLantern).lerp(new THREE.Color(PALETTE.creamPlaster), 0.42),
+    radius: 4.5,
+    intensity: 2.15,
+    emissiveScaled: false,
+    distanceSq: 0,
+  };
 
   private readonly focusVec = new THREE.Vector3();
   private readonly lightRight = new THREE.Vector3();
@@ -253,6 +270,8 @@ export class LightingController {
     shadowCam.near = 0.5;
     shadowCam.far = 140;
     shadowCam.updateProjectionMatrix();
+    this.sharedUniforms.uShadowTexelDepth.value =
+      this.shadowFrustumSize / this.shadowMapSize / (shadowCam.far - shadowCam.near);
 
     this._currentLighting = sampleLightingState(390, 'spring', 'sunny');
     this.update({
@@ -332,18 +351,29 @@ export class LightingController {
     const mistNightBlend = THREE.MathUtils.smoothstep(nightFactor, 0.45, 0.85);
     u.uMistStart.value = 56;
     u.uMistMax.value = isRainy ? 0.34 : THREE.MathUtils.lerp(0.22, 0.34, mistNightBlend);
+    const minute = ((params.minuteOfDay % 1440) + 1440) % 1440;
+    const dawn = THREE.MathUtils.smoothstep(minute, 270, 360)
+      * (1 - THREE.MathUtils.smoothstep(minute, 360, 540));
+    u.uLowMist.value = dawn * 0.065 + (isRainy ? 0.016 : 0);
+    u.uGradeStrength.value = 0.18 + 0.08 * nightFactor;
+    u.uContactStrength.value = 0.3 - 0.1 * nightFactor;
     const cloudNightFade = 1 - THREE.MathUtils.smoothstep(nightFactor, 0.35, 0.55);
     const cloudSunFade = THREE.MathUtils.clamp((lighting.sunIntensity - 0.35) / 0.4, 0, 1);
     u.uCloudShadowStrength.value = isRainy ? 0 : 0.21 * cloudNightFade * cloudSunFade;
-    u.uGlowStrength.value =
-      lighting.lanternEmissiveIntensity <= 0.05
-        ? 0
-        : THREE.MathUtils.clamp(lighting.lanternEmissiveIntensity / 1.85, 0, 1);
+    u.uGlowStrength.value = THREE.MathUtils.smoothstep(lighting.lanternEmissiveIntensity, 0.05, 1.85);
     u.uWindStrength.value =
       params.weather === 'rainy' ? 1.6 : params.weather === 'breezy' ? 1.45 : 1.0;
 
     if (params.elapsedSeconds !== undefined) {
       u.uTime.value = params.elapsedSeconds;
+    }
+
+    if (params.indoor || params.cavernStratum) {
+      u.uFogDensity.value = 0;
+      u.uMistMax.value = 0;
+      u.uLowMist.value = 0;
+      u.uGradeStrength.value = 0;
+      u.uCloudShadowStrength.value = 0;
     }
 
     if (params.cavernStratum) {
@@ -361,21 +391,24 @@ export class LightingController {
             : '#8c7a6c';
       u.uSkyColor.value.set(stratumSky);
       u.uFogColor.value.set(stratumSky);
-      u.uMistMax.value = 0;
-      u.uCloudShadowStrength.value = 0;
       u.uWindStrength.value = 0.08;
       u.uAmbientColor.value.set(stratumAmbient);
-      u.uAmbientIntensity.value = 0.44;
+      u.uAmbientIntensity.value = 0.54;
+      computeSunDirection(126, 52, u.uSunDir.value);
+      u.uSunColor.value.set('#d3d9ee').lerp(u.uAmbientColor.value, 0.58);
+      u.uShadowTint.value.set('#42385e');
+      u.uOutlineInkColor.value.set(stratumSky);
       u.uSunIntensity.value = 0.46;
+      u.uNightFactor.value = 0.8;
+      u.uContactStrength.value = 0.22;
       u.uGlowStrength.value = 0.72;
-      u.uLanternEmissiveIntensity.value = Math.max(1.25, lighting.lanternEmissiveIntensity);
+      u.uLanternEmissiveIntensity.value = 1.25;
     } else if (params.indoor) {
       u.uSkyColor.value.set('#1b1620');
       u.uFogColor.value.set('#1b1620');
-      u.uMistMax.value = 0;
-      u.uCloudShadowStrength.value = 0;
       u.uWindStrength.value = 0.2;
       u.uAmbientColor.value.set('#c4ab97');
+      u.uShadowTint.value.set('#79576c');
       u.uAmbientIntensity.value = Math.max(0.62, lighting.ambientIntensity);
       u.uSunIntensity.value = Math.max(0.55, lighting.sunIntensity * 0.52);
       u.uGlowStrength.value = Math.max(0.42, u.uGlowStrength.value);
@@ -392,7 +425,11 @@ export class LightingController {
     if (params.pointLights !== undefined) {
       this.pointLightPool = params.pointLights;
     }
-    this.updatePointLightUniforms(this.focusVec, lighting.lanternEmissiveIntensity);
+    this.updatePointLightUniforms(
+      this.focusVec,
+      u.uLanternEmissiveIntensity.value,
+      params.cavernStratum !== undefined,
+    );
 
     return lighting;
   }
@@ -446,8 +483,19 @@ export class LightingController {
     this.syncShadowUniforms();
   }
 
-  private updatePointLightUniforms(focus: THREE.Vector3, lanternEmissive: number): void {
-    const selected = selectNearestPointLights(focus, this.pointLightPool, MAX_POINT_LIGHTS);
+  private updatePointLightUniforms(
+    focus: THREE.Vector3,
+    lanternEmissive: number,
+    inCavern: boolean,
+  ): void {
+    const limit = inCavern ? MAX_POINT_LIGHTS - 1 : MAX_POINT_LIGHTS;
+    const selected = selectNearestPointLights(focus, this.pointLightPool, limit);
+    if (inCavern) {
+      const lamp = this.cavernLamp;
+      lamp.position.set(focus.x, focus.y + 1.15, focus.z);
+      lamp.distanceSq = lamp.position.distanceToSquared(focus);
+      selected.push(lamp);
+    }
     this.activePooledLights = selected;
 
     const u = this.sharedUniforms;

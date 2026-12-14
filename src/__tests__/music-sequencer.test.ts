@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { GardenPlayer } from '../audio/GardenPlayer';
+import type { GardenScore } from '../sim/gardenScore';
 import { AudioEngine } from '../audio/AudioEngine';
 import {
   type FanfareKind,
@@ -800,6 +802,106 @@ describe('MusicSequencer lifecycle, scheduling, fanfares, and headless safety', 
     expect(mock.createdPanners.length).toBe(0);
 
     sequencer.dispose();
+    engine.dispose();
+  });
+});
+
+describe('Garden performance transport', () => {
+  const phrase: GardenScore = {
+    bpm: 120, voice: null,
+    notes: [1, 3, null, null, 5, null, 2, null, 4, 5, null, 3, 2, null, 1, null],
+  };
+
+  it('uses audio time once per onset, skips rests, crosses the loop seam and releases the coda', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({ contextFactory: () => mock.ctx as unknown as AudioContext });
+    const music = new MusicSequencer(engine);
+    const player = new GardenPlayer(engine, music);
+    await engine.unlock();
+    player.play(phrase, 'spring', true);
+    const sources = mock.createdSources;
+    const firstCount = sources.length;
+    expect(firstCount).toBeGreaterThan(1);
+    const onset = sources[0]!.start.mock.calls[0]![0] as number;
+    expect(onset).toBeGreaterThanOrEqual(1);
+    expect(onset).toBeLessThan(1.1);
+    for (let i = 0; i < 20; i++) player.update(0.1);
+    expect(sources).toHaveLength(firstCount);
+    mock.ctx.currentTime = onset + 0.18;
+    player.update(0);
+    expect(sources).toHaveLength(firstCount + 1);
+    expect(sources.at(-1)!.start.mock.calls[0]![0]).toBeCloseTo(onset + 0.25);
+    mock.ctx.currentTime = onset + 0.55;
+    expect(player.update(0)?.step).toBe(2);
+    expect(sources).toHaveLength(firstCount + 1);
+    mock.ctx.currentTime = onset + 4.01;
+    expect(player.update(0)?.step).toBe(0);
+    expect(sources).toHaveLength(2 * firstCount + 1);
+    player.play({ ...phrase, voice: 'hare' }, 'winter', false);
+    expect(sources[0]!.disconnect).toHaveBeenCalled();
+    const next = sources[2 * firstCount + 1]!;
+    expect(next.buffer).not.toBe(sources[0]!.buffer);
+    const start = next.start.mock.calls[0]![0] as number;
+    mock.ctx.currentTime = start + 4.01;
+    expect(player.update(0)?.step).toBe(16);
+    mock.ctx.currentTime = start + 4.51;
+    expect(player.update(0)).toBeNull();
+    expect(sources.every((s) => s.disconnect.mock.calls.length > 0)).toBe(true);
+    player.dispose();
+    music.dispose();
+    engine.dispose();
+  });
+
+  it('survives rapid stops, late gesture unlock, mute, hidden teardown and restart without sticking the gate', async () => {
+    const mock = createMockAudioContext();
+    const engine = new AudioEngine({ contextFactory: () => mock.ctx as unknown as AudioContext });
+    const music = new MusicSequencer(engine);
+    const player = new GardenPlayer(engine, music);
+    player.play(phrase, 'summer', true);
+    expect(player.update(0.3)?.step).toBe(1);
+    player.stop();
+    player.play(phrase, 'summer', true);
+    const pending = engine.unlock();
+    player.stop();
+    await pending;
+    expect(player.update(1)).toBeNull();
+    expect(mock.createdSources).toHaveLength(0);
+    music.update(0.1, { season: 'summer', minuteOfDay: 720, weather: 'sunny', zone: 'homestead' });
+    const count = mock.createdSources.length;
+    player.play(phrase, 'summer', true);
+    const gate = mock.createdGains.find((node) => node.gain.setTargetAtTime.mock.calls.at(-1)?.[0] === 0.08);
+    expect(gate).toBeDefined();
+    const first = mock.createdSources.slice(count);
+    expect(first.length).toBeGreaterThan(0);
+    player.play(phrase, 'summer', true);
+    expect(first.every((node) => node.disconnect.mock.calls.length === 1)).toBe(true);
+    engine.setMuted(true);
+    mock.ctx.currentTime += 0.53;
+    expect(player.update(0)?.step).toBe(2);
+    expect(mock.createdSources.slice(count).every((node) => node.disconnect.mock.calls.length === 1)).toBe(true);
+    const silent = mock.createdSources.length;
+    engine.setMuted(false);
+    engine.setMusicVolume(0);
+    player.play(phrase, 'summer', true);
+    engine.setMusicVolume(0.4);
+    engine.setMasterVolume(0);
+    player.audition(3, 'summer');
+    expect(mock.createdSources).toHaveLength(silent);
+    engine.setMasterVolume(0.6);
+    player.audition(3, 'summer');
+    expect(mock.createdSources).toHaveLength(silent + 1);
+    player.play(phrase, 'summer', true);
+    player.stop();
+    expect(gate!.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, mock.ctx.currentTime, 0.08);
+    player.play(phrase, 'summer', true);
+    player.dispose();
+    player.play(phrase, 'summer', true);
+    expect(player.update(0)).toBeNull();
+    expect(gate!.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, mock.ctx.currentTime, 0.08);
+    expect(mock.createdSources.slice(count).every((node) => node.disconnect.mock.calls.length === 1)).toBe(true);
+    expect(engine.getMusicVolume()).toBe(0.4);
+    expect(engine.getMasterVolume()).toBe(0.6);
+    music.dispose();
     engine.dispose();
   });
 });

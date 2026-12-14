@@ -1,3 +1,6 @@
+import { isGardenScore } from './gardenScore';
+import { GUEST_IDS, GUESTS, type GuestId } from '../content/guests';
+import { GUEST_LIMIT, type GuestState } from './guests';
 import { HOMESTEAD_ZONE } from '../content/zones/homestead';
 import { RIVERBANK_ZONE } from '../content/zones/riverbank';
 import { SQUARE_ZONE } from '../content/zones/square';
@@ -906,6 +909,54 @@ function validateBulletinRequests(
   });
 }
 
+function guestId(value: unknown): GuestId {
+  const id = GUEST_IDS.find((candidate) => candidate === value);
+  if (!id) throw new SaveValidationError('CORRUPT_WORLD', 'Unknown garden guest');
+  return id;
+}
+
+function validateGuests(raw: unknown, zone: ZoneState, day: number): GuestState {
+  const guests: GuestState = { today: [], records: {} };
+  if (raw === undefined) return guests;
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 2 || !isPlainObject(raw.records) ||
+      !Array.isArray(raw.today) || raw.today.length > GUEST_LIMIT) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid guest list');
+  }
+  const visits = new Map<number, number>();
+  for (const [key, record] of Object.entries(raw.records)) {
+    const id = guestId(key);
+    if (!isPlainObject(record) || Object.keys(record).length !== 4) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid guest record');
+    }
+    const firstDay = assertIntInRange(record.firstDay, 1, day, 'guest.firstDay');
+    const lastVisit = assertIntInRange(record.lastVisit, firstDay, day, 'guest.lastVisit');
+    const trust = assertIntInRange(record.trust, 0, 3, 'guest.trust');
+    const lastGreeting = record.lastGreeting === null ? null :
+      assertIntInRange(record.lastGreeting, firstDay + trust - 1, lastVisit, 'guest.lastGreeting');
+    const count = (visits.get(lastVisit) ?? 0) + 1;
+    if ((trust === 0) !== (lastGreeting === null) || count > GUEST_LIMIT) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Inconsistent guest history');
+    }
+    visits.set(lastVisit, count);
+    guests.records[id] = { firstDay, lastVisit, lastGreeting, trust };
+  }
+  for (const visit of raw.today) {
+    if (!isPlainObject(visit) || Object.keys(visit).length !== 3) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid guest visit');
+    }
+    const id = guestId(visit.id);
+    const x = assertIntInRange(visit.x, 0, zone.width - 1, 'guest.x');
+    const y = assertIntInRange(visit.y, 0, zone.height - 1, 'guest.y');
+    const perch = zone.tiles[y * zone.width + x]?.placeable?.garden?.design;
+    if (guests.records[id]?.lastVisit !== day || perch !== GUESTS[id].perch ||
+        guests.today.some((other) => other.id === id)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid guest perch or date');
+    }
+    guests.today.push({ id, x, y });
+  }
+  return guests;
+}
+
 function validateWorldState(raw: unknown): WorldState {
   if (!isPlainObject(raw)) {
     throw new SaveValidationError('CORRUPT_WORLD', 'Save world must be an object');
@@ -1136,6 +1187,7 @@ function validateWorldState(raw: unknown): WorldState {
       : assertIntInRange(raw.nightForageSpawnedDay, 1, 1000000, 'world.nightForageSpawnedDay');
 
   const world: WorldState = {
+    guests: validateGuests(raw.guests, zones.homestead, totalDay),
     seed,
     calendar: {
       year,
@@ -1234,6 +1286,10 @@ function validateWorldState(raw: unknown): WorldState {
         };
       }),
     };
+  }
+
+  if (raw.gardenScore !== undefined) {
+    world.gardenScore = validateGardenScore(world, raw.gardenScore);
   }
 
   reconcileMissingRestBenches(world.zones);
@@ -1358,11 +1414,19 @@ export function migrateSaveData(raw: unknown): SaveData {
   };
 }
 
+function validateGardenScore(world: WorldState, value: unknown) {
+  if (!isGardenScore(world, value)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid garden score');
+  }
+  return { ...value, notes: [...value.notes] };
+}
+
 export function serializeSave(
   world: WorldState,
   slotName: string,
   savedAtIso = new Date().toISOString(),
 ): string {
+  if (world.gardenScore !== undefined) validateGardenScore(world, world.gardenScore);
   const payload: SaveData = {
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAtIso,
