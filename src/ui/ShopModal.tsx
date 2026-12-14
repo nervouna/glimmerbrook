@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CROPS } from '../content/crops';
 import { getItemDef, getItemSellPrice } from '../content/items';
 import { NPCS } from '../content/npcs';
 import { RESTORATION_REQUIREMENTS } from '../content/recipes';
@@ -8,9 +9,11 @@ import { BARN_COMMISSION_COST, MAX_BARN_ANIMALS } from '../sim/barn';
 import { GEODE_CRACK_COST } from '../sim/cavern';
 import { countTotalItem } from '../sim/crafting';
 import { getMasterySellMultiplier } from '../sim/mastery';
+import { projectPlanting } from '../sim/plantingCalendar';
 import { getMinaStoreStock, getSmithyUpgradeOptions } from '../sim/shop';
 import type { UpgradeableTool } from '../sim/state';
 import { ItemIcon } from './ItemIcon';
+import { SeedPreview } from './PlantingPlanner';
 
 function toolItemIdFor(tool: UpgradeableTool): string {
   switch (tool) {
@@ -30,6 +33,7 @@ export function ConnectedShopModal() {
   const shopModal = useGameStore((s) => s.shopModal);
   const locale = useGameStore((s) => s.locale);
   const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
   const gold = useGameStore((s) => s.gold);
   const inventory = useGameStore((s) => s.inventory);
   const toolTiers = useGameStore((s) => s.toolTiers);
@@ -91,6 +95,9 @@ export function ConnectedShopModal() {
       aria-modal="true"
       aria-labelledby="glimmer-shop-title"
       data-testid="shop-modal"
+      onKeyDown={(event) => {
+        if (isMina && event.key === 'Tab') event.stopPropagation();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           actions?.closeShop();
@@ -147,6 +154,7 @@ export function ConnectedShopModal() {
                 type="button"
                 role="tab"
                 aria-selected={minaTab === 'buy'}
+                autoFocus={minaTab === 'buy'}
                 className={`glimmer-tab-btn${minaTab === 'buy' ? ' is-active' : ''}`}
                 data-testid="shop-tab-buy"
                 onClick={() => {
@@ -160,6 +168,7 @@ export function ConnectedShopModal() {
                 type="button"
                 role="tab"
                 aria-selected={minaTab === 'sell'}
+                autoFocus={minaTab === 'sell'}
                 className={`glimmer-tab-btn${minaTab === 'sell' ? ' is-active' : ''}`}
                 data-testid="shop-tab-sell"
                 onClick={() => {
@@ -209,6 +218,7 @@ export function ConnectedShopModal() {
                 const canAfford1 = entry.available && gold >= entry.price;
                 const canAfford5 = entry.kind === 'item' && entry.available && gold >= entry.price * 5;
                 const def = getItemDef(entry.itemId);
+                const crop = def?.category === 'seed' && def.cropId ? CROPS[def.cropId] : null;
                 return (
                   <div key={entry.id} className="glimmer-shop-row" data-testid={`shop-row-${entry.id}`}>
                     <div className="glimmer-shop-item-info">
@@ -253,7 +263,12 @@ export function ConnectedShopModal() {
                                       })
                                     : entry.itemId === 'hay'
                                       ? t(locale, 'shop.hayDesc')
-                                      : t(locale, `seasons.${season}`)}
+                                      : crop && (
+                                        <SeedPreview
+                                          locale={locale}
+                                          plan={projectPlanting(crop, { season, day }, sellMultiplier)}
+                                        />
+                                      )}
                         </span>
                       </div>
                     </div>
@@ -275,7 +290,7 @@ export function ConnectedShopModal() {
                             disabled={!canAfford1}
                             data-testid={`shop-buy-${entry.id}`}
                             onClick={(e) => {
-                              e.currentTarget.blur();
+                              if (e.detail > 0) e.currentTarget.blur();
                               actions?.buyShopItem(entry.id, 1);
                             }}
                           >
@@ -288,7 +303,7 @@ export function ConnectedShopModal() {
                               disabled={!canAfford5}
                               data-testid={`shop-buy5-${entry.id}`}
                               onClick={(e) => {
-                                e.currentTarget.blur();
+                                if (e.detail > 0) e.currentTarget.blur();
                                 actions?.buyShopItem(entry.id, 5);
                               }}
                             >

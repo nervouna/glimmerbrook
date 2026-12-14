@@ -1,9 +1,13 @@
+import { frameScore } from './ConcertRenderer';
+import type { ScorePulse } from '../sim/gardenScore';
+import { GuestRenderer } from './GuestRenderer';
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
 import { type FanfareKind, MusicSequencer } from '../audio/MusicSequencer';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { PALETTE } from '../content/palette';
+import type { GardenSnapshot } from '../game/GardenStudio';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT, samplePlayerGroundY } from '../game/collision';
 import type { WorldCritterInstance } from '../sim/critters';
 import type { SimEvent } from '../sim/events';
@@ -13,11 +17,13 @@ import { ensureZone, getActiveZone, getTile } from '../sim/grid';
 import type { Season, Weather, WorldState, ZoneId, ZoneState } from '../sim/state';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CameraRig, DEFAULT_CAMERA_WORLD_HEIGHT } from './CameraRig';
+import { CharacterPoseBatch } from './CharacterPoseBatch';
 import { CharacterRig } from './CharacterRig';
 import { CritterRenderer } from './CritterRenderer';
 import { CropBatchRenderer } from './CropMeshes';
 import { DiscoveryRenderer } from './DiscoveryRenderer';
 import { FishingFX } from './FishingFX';
+import { GardenRenderer } from './GardenRenderer';
 import { JuiceFX } from './JuiceFX';
 import { LightingController } from './LightingController';
 import {
@@ -35,6 +41,7 @@ import { PlaceableRenderer } from './PlaceableRenderer';
 import { FestivalRenderer } from './FestivalRenderer';
 import { NpcRenderer } from './NpcRenderer';
 import { SkyLanternFX } from './SkyLanternFX';
+import { ValleyHorizon } from './ValleyHorizon';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildCavernScene, buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
@@ -120,12 +127,17 @@ export class SceneManager {
   readonly cameraRig: CameraRig;
   readonly lightingController: LightingController;
   readonly waterRenderer: WaterRenderer;
+  private readonly horizon: ValleyHorizon;
   readonly pipeline: PixelPipeline;
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
+  private readonly characterPose: CharacterPoseBatch;
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
+  private readonly guestRenderer: GuestRenderer;
+  private readonly gardenRenderer: GardenRenderer;
+  private gardenOpen = false;
   readonly animalRenderer: AnimalRenderer;
   readonly critterRenderer: CritterRenderer;
   readonly discoveryRenderer: DiscoveryRenderer;
@@ -211,7 +223,7 @@ export class SceneManager {
       elevationDeg: 38,
       azimuthIndex: 0,
       logicalHeight: options.logicalHeight,
-      maxWorldHeight: options.maxWorldHeight,
+      maxWorldHeight: options.maxWorldHeight ?? 64,
     });
 
     this.lightingController = new LightingController();
@@ -221,6 +233,8 @@ export class SceneManager {
     this.waterRenderer = new WaterRenderer({
       sharedUniforms: this.lightingController.sharedUniforms,
     });
+    this.horizon = new ValleyHorizon(this.lightingController.sharedUniforms);
+    this.scene.add(this.horizon.group);
 
     this.pipeline = new PixelPipeline(this.renderer, {
       logicalHeight: this.cameraRig.logicalHeight,
@@ -250,6 +264,10 @@ export class SceneManager {
 
     this.placeableRenderer = new PlaceableRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.placeableRenderer.group);
+    this.guestRenderer = new GuestRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.guestRenderer.group);
+    this.gardenRenderer = new GardenRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.gardenRenderer.group);
 
     this.animalRenderer = new AnimalRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.animalRenderer.group);
@@ -309,7 +327,8 @@ export class SceneManager {
     const spawnY = samplePlayerGroundY(activeZone, spawnX, spawnZ);
     this.characterRig.setPosition(spawnX, spawnY, spawnZ);
     this.cameraRig.snapToTarget(spawnX, spawnY + 0.45, spawnZ);
-    this.scene.add(this.characterRig.root);
+    this.characterPose = new CharacterPoseBatch(this.characterRig);
+    this.scene.add(this.characterPose);
 
     this.applyActiveZoneVisibility(world);
     this.syncZoneState(world);
@@ -317,6 +336,45 @@ export class SceneManager {
 
   get domElement(): HTMLCanvasElement {
     return this.renderer.domElement;
+  }
+
+  setGardenPreview(world: WorldState, view: GardenSnapshot | null, reduced = false): void {
+    this.gardenOpen = view !== null;
+    this.gardenRenderer.preview(view);
+    if (!view) return;
+
+    const zone = world.zones.homestead;
+    const { right, forward } = this.cameraRig.getMovementAxes();
+    const px = world.player.subX ?? world.player.x + 0.5;
+    const pz = world.player.subY ?? world.player.y + 0.5;
+    const dx = view.focus.x + 0.5 - px;
+    const dz = view.focus.y + 0.5 - pz;
+    const across = Math.abs(dx * right.x + dz * right.z);
+    const along = Math.abs(dx * forward.x + dz * forward.z);
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    if (view.score?.sites.length) {
+      frameScore(this.cameraRig, view.score.sites, view.score.mode === 'concert', width, height, reduced);
+      return;
+    }
+    const panel = Math.min(316, width * 0.4);
+    const ratio = (width - panel) / height;
+    if (view.guide && view.guests.today.some((v) => v.x === view.focus.x && v.y === view.focus.y)) {
+      const zoom = 10;
+      const offset = zoom * panel / (2 * height);
+      this.cameraRig.setZoom(zoom);
+      this.cameraRig.setFocusTarget(px + dx + right.x * offset, 0.9, pz + dz + right.z * offset);
+      return;
+    }
+    const diagonal = (zone.width + zone.height) * Math.SQRT1_2;
+    const zoom = view.overview
+      ? Math.max((diagonal + 3) / ratio, diagonal * 0.62 + 4)
+      : Math.max(11, (across + 5) / ratio, along * 0.62 + 5);
+    const offset = zoom * panel / (2 * height);
+    const centerX = view.overview ? zone.width / 2 : px + dx / 2;
+    const centerZ = view.overview ? zone.height / 2 : pz + dz / 2;
+    this.cameraRig.setZoom(zoom);
+    this.cameraRig.setFocusTarget(centerX + right.x * offset, 0.6, centerZ + right.z * offset);
   }
 
   setCelebrationActive(active: boolean): void {
@@ -398,6 +456,7 @@ export class SceneManager {
   }
 
   private renderPhotoCanvas(includeFrame: boolean, caption: string): HTMLCanvasElement {
+    this.characterPose.sync();
     this.pipeline.render(this.scene, this.cameraRig, this.lightingController, this.waterRenderer);
     const sourceCanvas = this.renderer.domElement;
     if (!includeFrame) {
@@ -510,11 +569,13 @@ export class SceneManager {
     if (season !== this.currentSeason) {
       this.currentSeason = season;
       const bundle = this.pixelTextures.getSeasonBundle(season);
+      this.horizon.setSeason(bundle);
       for (const outdoor of this.outdoorZones.values()) {
         outdoor.applySeasonBundle(bundle);
       }
       this.farmhouseObjects?.applySeasonBundle(bundle);
       this.cropRenderer.applySeasonBundle(bundle);
+      this.gardenRenderer.setSeason(season);
       this.foleySynth.setSeason(season);
     }
     this.currentWeather = weather;
@@ -524,6 +585,7 @@ export class SceneManager {
     const zone = ensureZone(world, world.activeZone);
     this.applyActiveZoneVisibility(world);
     this.cropRenderer.syncFromZone(zone);
+    this.gardenRenderer.sync(zone, world.calendar.season);
     this.syncPlaceablesAndCoop(world);
     const activeOutdoor = this.outdoorZones.get(zone.id);
     if (activeOutdoor) {
@@ -604,6 +666,17 @@ export class SceneManager {
 
     for (const ev of events) {
       switch (ev.type) {
+        case 'GUEST_ECHOED': {
+          const visit = world.guests.today.find((v) => v.id === ev.id);
+          if (visit) this.guestRenderer.celebrate(visit, this.elapsedSeconds);
+          break;
+        }
+        case 'GARDEN_CHANGED':
+          this.gardenRenderer.sync(world.zones.homestead, world.calendar.season);
+          activeOutdoor?.syncTilledTiles?.(world.zones.homestead);
+          this.refreshPointLights(world);
+          shadowDirty = true;
+          break;
         case 'TOOL_SWUNG':
           this.characterRig.triggerToolSwing(ev.toolId, ev.x + 0.5, ev.y + 0.5, ev.tier);
           break;
@@ -749,6 +822,8 @@ export class SceneManager {
     paused = false,
     sitting = false,
     critters: readonly WorldCritterInstance[] = [],
+    reducedMotion = false,
+    pulse: ScorePulse | null = null,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -833,6 +908,7 @@ export class SceneManager {
       }
       this.npcRenderer.update(world, safeDt, this.elapsedSeconds);
     }
+    this.characterPose.sync();
 
     if (this.titleScreenActive) {
       const driftX = Math.sin(this.elapsedSeconds * 0.24) * 0.35;
@@ -847,7 +923,7 @@ export class SceneManager {
       const driftX = view.drift ? Math.sin(this.elapsedSeconds * 0.031) * 1.6 : 0;
       const driftZ = view.drift ? Math.cos(this.elapsedSeconds * 0.023) * 1.1 : 0;
       this.cameraRig.setFocusTarget(view.focusX + driftX, view.focusY, view.focusZ + driftZ);
-    } else if (!this.cameraRig.isSwooping) {
+    } else if (!this.gardenOpen && !this.cameraRig.isSwooping) {
       this.cameraRig.setFocusTarget(playerX, playerY + 0.45, playerZ);
     }
     this.cameraRig.update(safeDt);
@@ -902,7 +978,7 @@ export class SceneManager {
     );
 
     const effectiveHover =
-      this.cinematicCameraActive || this.photoModeActive ? null : hoveredTile;
+      this.cinematicCameraActive || this.photoModeActive || this.gardenOpen ? null : hoveredTile;
     if (isIndoor && this.farmhouseObjects) {
       this.farmhouseObjects.update(
         safeDt,
@@ -919,8 +995,14 @@ export class SceneManager {
     );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
+    const { concert, performance: concertScore } = this.gardenRenderer;
+    const yaw = this.cameraRig.currentAzimuthDeg * Math.PI / 180;
+    concert.update(concertScore, pulse, world.calendar.season, reducedMotion, yaw);
+    this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive, yaw,
+      concertScore ? concert : undefined);
     this.weatherFX.update({
       zone,
+      reducedMotion,
       season: world.calendar.season,
       weather: world.weather,
       nightFactor: this.lightingController.sharedUniforms.uNightFactor.value,
@@ -1004,6 +1086,7 @@ export class SceneManager {
   }
 
   dispose(): void {
+    this.horizon.dispose();
     for (const outdoor of this.outdoorZones.values()) {
       outdoor.dispose();
     }
@@ -1011,6 +1094,8 @@ export class SceneManager {
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
+    this.guestRenderer.dispose();
+    this.gardenRenderer.dispose();
     this.animalRenderer.dispose();
     this.critterRenderer.dispose();
     this.discoveryRenderer.dispose();
@@ -1022,6 +1107,7 @@ export class SceneManager {
     this.skyLanternFX.dispose();
     this.npcRenderer.dispose();
     this.festivalRenderer.dispose();
+    this.characterPose.dispose();
     this.characterRig.dispose();
     this.musicSequencer.dispose();
     this.audioEngine.dispose();
@@ -1130,6 +1216,7 @@ export class SceneManager {
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
+    this.horizon.sync(getActiveZone(world), bundle, activeOutdoor?.waterMeshes ?? []);
     this.applyRestorationStageToZones(world.restorationStage);
     this.placeableRenderer.group.visible = !isIndoor && !isCavern;
     this.animalRenderer.group.visible =
@@ -1163,6 +1250,7 @@ export class SceneManager {
     this.lightingController.setPointLights([
       ...baseLights,
       ...this.placeableRenderer.getPointLights(),
+      ...this.gardenRenderer.lights,
       ...this.animalRenderer.getPointLights(),
       ...this.festivalRenderer.getPointLights(),
     ]);

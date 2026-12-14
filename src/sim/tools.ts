@@ -1,3 +1,4 @@
+import { gardenHint } from './garden';
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
 import { tryRevealCavernLadder } from './cavern';
@@ -42,6 +43,14 @@ const DIRECTION_DELTAS: Record<Direction, { dx: number; dy: number }> = {
   east: { dx: 1, dy: 0 },
   west: { dx: -1, dy: 0 },
 };
+
+export function getFacingTile(player: PlayerState, zone: ZoneState) {
+  const delta = DIRECTION_DELTAS[player.facing];
+  return {
+    x: Math.max(0, Math.min(zone.width - 1, player.x + delta.dx)),
+    y: Math.max(0, Math.min(zone.height - 1, player.y + delta.dy)),
+  };
+}
 
 export function getToolFootprint(
   tileX: number,
@@ -121,7 +130,7 @@ function resolveChargeTier(actualTier: ToolTier, charge: boolean | ToolTier): To
   return charge ? actualTier : 0;
 }
 
-function isTillableTile(zone: ZoneState, x: number, y: number): boolean {
+export function isTillableTile(zone: ZoneState, x: number, y: number): boolean {
   const tile = getTile(zone, x, y);
   return Boolean(
     tile &&
@@ -206,6 +215,7 @@ export function estimateToolActionStaminaCost(
   const footprintCharged = chargeTier > 0;
   const zone = getActiveZone(world);
   const targetTile = getTile(zone, targetX, targetY);
+  if (targetTile?.placeable?.id === 'garden') return 0;
 
   if (toolKind === 'hoe') {
     if (zone.id === 'farmhouse') {
@@ -313,6 +323,7 @@ export function useToolOnFootprint(
   const tier = actualTier;
   const zone = getActiveZone(world);
   const targetTile = getTile(zone, targetX, targetY);
+  if (targetTile?.placeable?.id === 'garden') return gardenHint();
 
   if (toolKind === 'fishing_rod') {
     return { changed: false, events: [], toastKey: 'toasts.useNearWater' };
@@ -354,6 +365,7 @@ export function useToolOnFootprint(
       const tile = getTile(zone, pos.x, pos.y);
       if (tile && isTillableTile(zone, pos.x, pos.y)) {
         tile.tilled = true;
+        if (world.weather === 'rainy') tile.watered = true;
         tilledCount += 1;
         events.push({ type: 'TILE_TILLED', zone: zone.id, x: pos.x, y: pos.y });
       }
@@ -412,6 +424,9 @@ export function useToolOnFootprint(
       const tile = getTile(zone, pos.x, pos.y);
       if (tile && tile.tilled && !tile.watered) {
         tile.watered = true;
+        if (world.objectiveStep === 2 && tile.crop && !tile.crop.withered) {
+          world.objectiveStep = 3;
+        }
         world.player.wateringCanWater -= 1;
         wateredCount += 1;
         events.push({ type: 'CROP_WATERED', zone: zone.id, x: pos.x, y: pos.y });
@@ -422,9 +437,6 @@ export function useToolOnFootprint(
       return { changed: false, events: [] };
     }
 
-    if (world.objectiveStep === 2) {
-      world.objectiveStep = 3;
-    }
     spendStaminaAndCheckPassOut(world, TOOL_STAMINA_COST, events);
     return { changed: true, events };
   }

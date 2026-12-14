@@ -33,6 +33,7 @@ import type {
   MasteryPillarId,
   NpcId,
   PhotoAlbumEntry,
+  Season,
   ShrineOfferingsState,
   ToolTiers,
   WindmillState,
@@ -40,6 +41,7 @@ import type {
 import { formatClock } from '../sim/time';
 import { PixelHeart } from './DialogueBox';
 import { ItemIcon } from './ItemIcon';
+import { AlmanacPlanner } from './PlantingPlanner';
 import { getRestorationStageBadge } from './uiHelpers';
 
 function formatSeasonList(locale: Locale, entry: AlmanacEntry): string {
@@ -109,6 +111,8 @@ export interface JournalModalProps {
   unlockedRecipes: string[];
   npcFriendships: Record<NpcId, NpcFriendshipSummary>;
   year?: number;
+  season?: Season;
+  day?: number;
   claimedMasteryPillars?: MasteryPillarId[];
   cookedRecipes?: string[];
   cavernDeepestFloor?: number;
@@ -157,6 +161,8 @@ export function JournalModal({
   unlockedRecipes,
   npcFriendships,
   year = 1,
+  season = 'spring',
+  day = 1,
   claimedMasteryPillars = [],
   cookedRecipes = [],
   cavernDeepestFloor = 1,
@@ -244,6 +250,9 @@ export function JournalModal({
       aria-modal="true"
       aria-labelledby="glimmer-journal-title"
       data-testid="journal-modal"
+      onKeyDown={(event) => {
+        if (tab === 'almanac' && event.key === 'Tab') event.stopPropagation();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -292,8 +301,21 @@ export function JournalModal({
               type="button"
               role="tab"
               aria-selected={tab === tabKey}
+              autoFocus={tab === tabKey}
               className={`glimmer-tab-btn${tab === tabKey ? ' is-active' : ''}`}
               data-testid={`journal-tab-${tabKey}`}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                const button = event.currentTarget;
+                const next = event.key === 'ArrowLeft'
+                  ? button.previousElementSibling
+                  : button.nextElementSibling;
+                if (next instanceof HTMLButtonElement) {
+                  event.preventDefault();
+                  next.focus();
+                  next.click();
+                }
+              }}
               onClick={() => {
                 onSetTab(tabKey);
               }}
@@ -532,6 +554,12 @@ export function JournalModal({
 
           {tab === 'almanac' && (
             <div className="glimmer-almanac-wrap" data-testid="journal-almanac-panel">
+              <AlmanacPlanner
+                locale={locale}
+                today={{ season, day }}
+                sellMultiplier={masterySummary.sellMultiplier}
+                onPlayUiClick={onPlayUiClick}
+              />
               <div className="glimmer-almanac-summary" data-testid="almanac-summary">
                 <div className="glimmer-almanac-summary-top">
                   <div className="glimmer-almanac-summary-counts">
@@ -1501,6 +1529,8 @@ export function ConnectedJournalModal() {
   const unlockedRecipes = useGameStore((s) => s.unlockedRecipes);
   const npcFriendships = useGameStore((s) => s.npcFriendships);
   const year = useGameStore((s) => s.year);
+  const season = useGameStore((s) => s.season);
+  const day = useGameStore((s) => s.day);
   const claimedMasteryPillars = useGameStore((s) => s.claimedMasteryPillars);
   const cookedRecipes = useGameStore((s) => s.cookedRecipes);
   const cavernDeepestFloor = useGameStore((s) => s.cavernDeepestFloor);
@@ -1537,6 +1567,8 @@ export function ConnectedJournalModal() {
       unlockedRecipes={unlockedRecipes}
       npcFriendships={npcFriendships}
       year={year}
+      season={season}
+      day={day}
       claimedMasteryPillars={claimedMasteryPillars}
       cookedRecipes={cookedRecipes}
       cavernDeepestFloor={cavernDeepestFloor}

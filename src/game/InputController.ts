@@ -1,4 +1,6 @@
+import { guestKey, type GuestCommand } from './GuestCall';
 import * as THREE from 'three';
+import { gardenKey, type GardenCommand } from './GardenStudio';
 import type { CameraRig } from '../render/CameraRig';
 import { getTile, isInBounds } from '../sim/grid';
 import type { ZoneState } from '../sim/state';
@@ -50,6 +52,13 @@ export interface HoveredTileResult {
 }
 
 export interface InputCallbacks {
+  isGuestOpen?: () => boolean;
+  isGuideOpen?: () => boolean;
+  onGuestCommand?: (command: GuestCommand) => void;
+  isScoreOpen?: () => boolean;
+  isGardenOpen?: () => boolean;
+  onGardenCommand?: (command: GardenCommand) => void;
+  onGardenPointer?: (action: 'aim' | 'place' | 'pin') => void;
   isPaused?: () => boolean;
   isTitleScreenOpen?: () => boolean;
   isArrivalLetterOpen?: () => boolean;
@@ -61,6 +70,7 @@ export interface InputCallbacks {
   onGiftNpc?: () => void;
   onDialogueAdvance?: () => void;
   onDismissArrivalLetter?: () => void;
+  onCycleView?: () => void;
   onTogglePhotoMode?: () => void;
   onSelectSlot?: (slotIndex: number) => void;
   onCycleSlot?: (delta: number) => void;
@@ -141,6 +151,7 @@ export class InputController {
   }
 
   setVirtualMoveVector(x: number, y: number, isStrolling?: boolean): void {
+    if (this.callbacks.isGardenOpen?.() || this.callbacks.isGuestOpen?.()) return;
     this.virtualMoveX = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
     this.virtualMoveY = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
     this.virtualStrolling = isStrolling;
@@ -349,7 +360,54 @@ export class InputController {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (this.isTypingTarget(event.target)) {
+    if ((this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.() || this.callbacks.isScoreOpen?.()) &&
+        (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)) return;
+    this.handleKey(event);
+  };
+
+  handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'> & {
+    target?: EventTarget | null;
+  }): void {
+    const target = event.target;
+    if (target && this.isTypingTarget(target)) {
+      const photoRange = this.callbacks.isPhotoModeOpen?.() &&
+        (target as HTMLInputElement).type === 'range';
+      if (!photoRange || !['Escape', 'KeyP', 'KeyQ', 'KeyE'].includes(event.code)) return;
+    }
+    if (this.callbacks.isScoreOpen?.()) {
+      if (event.repeat) return;
+      if (event.code === 'KeyN') this.callbacks.onToggleMute?.();
+      if (event.code === 'KeyB' || event.code === 'KeyL' || event.code === 'Escape') {
+        event.preventDefault();
+        this.callbacks.onGardenCommand?.(event.code === 'KeyB' ? 'toggle' : 'score');
+      }
+      return;
+    }
+    if (this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.()) {
+      if (event.repeat) return;
+      if (event.code === 'KeyN') {
+        this.callbacks.onToggleMute?.();
+        return;
+      }
+      if (this.callbacks.isGuestOpen?.()) {
+        const command = guestKey(event.code);
+        if (!command) return;
+        event.preventDefault();
+        this.callbacks.onGuestCommand?.(command);
+      } else if (event.code === 'KeyB' || event.code === 'KeyH' || event.code === 'Escape') {
+        event.preventDefault();
+        this.callbacks.onGardenCommand?.(event.code === 'KeyB' ? 'toggle' : 'guide');
+      }
+      return;
+    }
+    if (this.callbacks.isGardenOpen?.() || event.code === 'KeyB') {
+      event.preventDefault();
+      if (event.repeat && !this.heldKeys.has(event.code)) return;
+      const command = gardenKey(event.code, event.repeat);
+      if (command) {
+        this.heldKeys.add(event.code);
+        this.callbacks.onGardenCommand?.(command);
+      }
       return;
     }
 
@@ -477,6 +535,11 @@ export class InputController {
       return;
     }
 
+    if (event.code === 'KeyV') {
+      if (!event.repeat) this.callbacks.onCycleView?.();
+      return;
+    }
+
     if (event.code === 'KeyR' && !event.repeat) {
       event.preventDefault();
       this.callbacks.onCycleHotbarRow?.(event.shiftKey ? -1 : 1);
@@ -491,8 +554,8 @@ export class InputController {
       }
     }
 
-    this.heldKeys.add(event.code);
-  };
+    if (!event.repeat) this.heldKeys.add(event.code);
+  }
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.heldKeys.delete(event.code);
@@ -509,6 +572,7 @@ export class InputController {
   private readonly onPointerMove = (event: PointerEvent): void => {
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
+    if (this.callbacks.isGardenOpen?.()) this.callbacks.onGardenPointer?.('aim');
   };
 
   private readonly onPointerLeave = (): void => {
@@ -519,6 +583,13 @@ export class InputController {
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
+    if (this.callbacks.isGardenOpen?.()) {
+      event.preventDefault();
+      if (event.pointerType === 'touch') this.callbacks.onGardenPointer?.('aim');
+      else if (event.button === 0) this.callbacks.onGardenPointer?.('place');
+      else if (event.button === 2) this.callbacks.onGardenPointer?.('pin');
+      return;
+    }
     if (this.callbacks.isPaused?.()) {
       return;
     }

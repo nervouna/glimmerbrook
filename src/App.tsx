@@ -1,3 +1,4 @@
+import { GuestSong } from './ui/GuestSong';
 import { useEffect, useRef } from 'react';
 import { PALETTE } from './content/palette';
 import { GameApp } from './game/GameApp';
@@ -14,6 +15,7 @@ import { ConnectedDialogueBox } from './ui/DialogueBox';
 import { ConnectedFestivalModal } from './ui/FestivalModal';
 import { ConnectedFishingOverlay } from './ui/FishingOverlay';
 import { ConnectedHeartEventModal } from './ui/HeartEventModal';
+import { GardenPalette } from './ui/GardenPalette';
 import { HUD } from './ui/HUD';
 import { ConnectedJournalModal } from './ui/JournalModal';
 import { ConnectedKitchenModal } from './ui/KitchenModal';
@@ -60,6 +62,10 @@ export function App() {
 }
 
 function GameOverlays() {
+  const editing = useGameStore((s) => s.garden !== null);
+  const singing = useGameStore((s) => s.guest !== null);
+  if (singing) return <GuestSong />;
+  if (editing) return <GardenPalette />;
   return (
     <>
       <HUD />

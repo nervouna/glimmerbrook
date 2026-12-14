@@ -1,4 +1,9 @@
+import type { ScoreCommand, ScoreView } from './ScoreStudio';
+import type { GuestCommand, GuestView } from './GuestCall';
+import type { GuestVisit } from '../sim/guests';
+import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
+import { shallow } from 'zustand/vanilla/shallow';
 import { useStore } from 'zustand';
 import type { CurioId } from '../content/curios';
 import type { FishId } from '../content/fish';
@@ -11,6 +16,7 @@ import {
   normalizeAccessibilitySettings,
 } from '../sim/accessibility';
 import type { FestivalParticipationResult } from '../sim/festivals';
+import { inspectField, type FieldHint } from '../sim/fieldHint';
 import type { FishingEscapeReason, FishingPhase } from '../sim/fishing';
 import { BASIC_CATCH_BAR_HEIGHT, REEL_INITIAL_PROGRESS } from '../sim/fishing';
 import { HOTBAR_SIZE, INVENTORY_SIZE, createStarterInventory } from '../sim/inventory';
@@ -146,6 +152,10 @@ export interface ChestModalTarget {
 }
 
 export interface GameUIActions {
+  guestCommand: (view: GuestView, command: GuestCommand) => void;
+  cycleView: () => void;
+  gardenCommand: (command: GardenCommand) => void;
+  scoreCommand: (view: ScoreView, command: ScoreCommand) => Promise<void>;
   selectHotbarSlot: (slotIndex: number) => void;
   cycleHotbarRow: (direction?: 1 | -1) => void;
   togglePauseModal: () => void;
@@ -254,6 +264,9 @@ export interface GameUIActions {
 }
 
 export interface GameUIState {
+  guest: GuestView | null;
+  guestVisits: readonly GuestVisit[];
+  garden: GardenSnapshot | null;
   locale: Locale;
   hudVisible: boolean;
   paused: boolean;
@@ -269,6 +282,7 @@ export interface GameUIState {
   playerTile: { x: number; y: number };
   cameraYawIndex: CameraYawIndex;
   hoveredTile: HoveredTileSnapshot | null;
+  fieldHint: FieldHint | null;
   qaTelemetryEnabled: boolean;
   qaTelemetry: QATelemetry | null;
 
@@ -701,6 +715,9 @@ function areFishingSnapshotsEqual(
 export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
+    guest: null,
+    guestVisits: [],
+    garden: null,
     hudVisible: true,
     paused: false,
     year: 1,
@@ -715,6 +732,7 @@ export function createGameStore() {
     playerTile: { x: 17, y: 7 },
     cameraYawIndex: 0,
     hoveredTile: null,
+    fieldHint: null,
     qaTelemetryEnabled: false,
     qaTelemetry: null,
 
@@ -945,6 +963,9 @@ export function createGameStore() {
       set((state) => {
         const sameTile =
           state.playerTile.x === world.player.x && state.playerTile.y === world.player.y;
+        const showField = state.hudVisible && !state.titleScreenOpen && !state.photoModeOpen &&
+          !state.garden && !state.guest && !state.restBenchOpen;
+        const fieldHint = showField ? inspectField(world, hoveredTile) : null;
         const sameHover =
           state.hoveredTile === hoveredTile ||
           (state.hoveredTile !== null &&
@@ -1099,6 +1120,7 @@ export function createGameStore() {
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
+          state.guestVisits === world.guests.today &&
           state.zone === world.activeZone &&
           state.cameraYawIndex === cameraYawIndex &&
           state.paused === paused &&
@@ -1112,6 +1134,7 @@ export function createGameStore() {
           state.objectiveDismissed === world.objectiveDismissed &&
           sameTile &&
           sameHover &&
+          shallow(state.fieldHint, fieldHint) &&
           sameHotbar &&
           sameInventory &&
           samePins &&
@@ -1152,10 +1175,12 @@ export function createGameStore() {
           weather: world.weather,
           tomorrowWeather: world.tomorrowWeather,
           restorationStage: world.restorationStage,
+          guestVisits: world.guests.today,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
           cameraYawIndex,
           hoveredTile,
+          fieldHint,
           paused,
           gold: world.player.gold,
           stamina: world.player.stamina,

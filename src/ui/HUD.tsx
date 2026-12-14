@@ -1,3 +1,4 @@
+import { GUESTS } from '../content/guests';
 import { useState } from 'react';
 import {
   FESTIVAL_DAY,
@@ -14,6 +15,8 @@ import { getFestivalParticipationKey } from '../sim/festivals';
 import { findBestHotbarEdible, getStaminaWarningTier } from '../sim/stamina';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
+import { CropCue, FirstMorning } from './FieldNotes';
+import { GardenIcon } from './GardenIcon';
 import { ItemIcon } from './ItemIcon';
 import { getBuffBadgeToneClass } from './KitchenModal';
 import { detectCoarsePointerEnvironment, shouldShowTouchControls } from './TouchControls';
@@ -59,11 +62,25 @@ function SeasonGlyph({ season }: { season: Season }) {
     winter: '#8cc6dc',
   };
   return (
-    <span
-      className="glimmer-season-dot"
-      style={{ backgroundColor: colors[season] }}
-      aria-hidden="true"
-    />
+    <svg width="18" height="18" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#264c30" d="M7 6h2v9H7zM1 9h4v1h2v4H4v-1H2v-2H1zm8 2h2V9h4v3h-2v1H9z" />
+      <path fill="#8ec05a" d="M2 10h3v1h1v1H4v-1H2zm9 1h1v-1h2v1h-2v1h-1z" />
+      <path fill="#4f3222" d="M6 0h4v2h3v5h-3v2H6V7H3V2h3z" />
+      <path fill={colors[season]} d="M7 1h2v2h3v3H9v2H7V6H4V3h3z" />
+      <path fill="#f2c144" d="M7 3h2v3H7z" />
+    </svg>
+  );
+}
+
+function ViewGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 20 20" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#4f3222" d="M1 2h6v2H3v3H1zm12 0h6v5h-2V4h-4zM1 13h2v3h4v2H1zm16 0h2v5h-6v-2h4z" />
+      <path fill="#f2c144" d="M11 5h3v3h-3z" />
+      <path fill="#2e5c4a" d="M4 12h2V9h2V6h2v3h2v3h4v3H4z" />
+      <path fill="#8ec05a" d="M8 14v-2h2v-2h2V9h2v2h2v3z" />
+      <path fill="#eef5fa" d="M8 6h2v3H8z" />
+    </svg>
   );
 }
 
@@ -183,14 +200,6 @@ function resolveToolTier(toolKind: ToolKind | undefined, tiers: ToolTiers): Tool
     default:
       return 0;
   }
-}
-
-function getObjectiveKey(step: number) {
-  if (step <= 0) return 'objectives.stepTill' as const;
-  if (step === 1) return 'objectives.stepPlant' as const;
-  if (step === 2) return 'objectives.stepWater' as const;
-  if (step === 3) return 'objectives.stepSleep' as const;
-  return 'objectives.completed' as const;
 }
 
 export interface FestivalHudBadgeProps {
@@ -345,6 +354,8 @@ export function HUD() {
   const wateringCanMax = useGameStore((s) => s.wateringCanMax);
   const objectiveStep = useGameStore((s) => s.objectiveStep);
   const objectiveDismissed = useGameStore((s) => s.objectiveDismissed);
+  const visits = useGameStore((s) => s.guestVisits);
+  const first = visits[0];
   const morningNoteKey = useGameStore((s) => s.morningNoteKey);
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
@@ -371,27 +382,21 @@ export function HUD() {
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
+  const gamepad = useGameStore((s) => s.gamepadConnected);
+  const fieldAvailable = useGameStore((s) =>
+    s.fishing.phase === 'idle' && !s.curioDisplayModalOpen && !s.activeHeartEvent,
+  );
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
   const [controlsExpanded, setControlsExpanded] = useState(false);
 
-  const showGameplayHud = hudVisible && !titleScreenOpen && !photoModeOpen;
+  const inStudio = useGameStore((s) => !!s.garden || !!s.guest);
+  const showGameplayHud = hudVisible && !titleScreenOpen && !photoModeOpen && !inStudio;
   const showTelemetryBadge = qaTelemetryEnabled && qaTelemetry !== null;
   if (!showGameplayHud && !showTelemetryBadge && !sleepConfirmOpen) {
     return null;
   }
-
-  const showObjectivePill =
-    showGameplayHud &&
-    shouldShowOnboardingPill({
-      objectiveDismissed,
-      objectiveStep,
-      year,
-      season,
-      day,
-      zone,
-    });
 
   const weatherKey =
     season === 'winter' && weather === 'rainy'
@@ -435,8 +440,20 @@ export function HUD() {
     dialogueOpen ||
     sleepConfirmOpen ||
     restBenchOpen;
+  const showField = showGameplayHud && fieldAvailable && !modalOpen;
+  const showObjectivePill =
+    showField &&
+    shouldShowOnboardingPill({
+      objectiveDismissed,
+      objectiveStep,
+      year,
+      season,
+      day,
+      zone,
+    });
+
   const showFatigueCue = showGameplayHud && staminaTier === 'critical' && !modalOpen;
-  const hideBottomLeftLegend = shouldShowTouchControls({
+  const touchControls = shouldShowTouchControls({
     mode: touchControlsMode,
     coarsePointer: detectCoarsePointerEnvironment(),
     hudVisible: showGameplayHud,
@@ -456,35 +473,7 @@ export function HUD() {
         {showGameplayHud && (
         <>
           {/* Top-Left Dismissible Day 1 Objective Pill */}
-          {showObjectivePill && (
-            <aside className="glimmer-hud-top-left" data-testid="objective-pill">
-              <div className="glimmer-objective-pill">
-                <div className="glimmer-objective-header">
-                  <span className="glimmer-objective-title">{t(locale, 'objectives.title')}</span>
-                  <div className="glimmer-objective-meta">
-                    <span className="glimmer-objective-step-badge">
-                      {Math.min(4, objectiveStep + 1)}/4
-                    </span>
-                    <button
-                      type="button"
-                      className="glimmer-icon-close-btn"
-                      aria-label={t(locale, 'objectives.dismiss')}
-                      title={t(locale, 'objectives.dismiss')}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        actions?.dismissObjective();
-                      }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-                <div className="glimmer-objective-desc">
-                  {t(locale, getObjectiveKey(objectiveStep))}
-                </div>
-              </div>
-            </aside>
-          )}
+          {showObjectivePill && <FirstMorning touch={touchControls} />}
 
           {/* Top-Center Floating Toasts & Morning Note Banner */}
           <div className="glimmer-hud-top-center">
@@ -526,6 +515,16 @@ export function HUD() {
                 <p className="glimmer-morning-note-body">
                   {translateKey(locale, morningNoteKey)}
                 </p>
+              </div>
+            )}
+
+            {first && !toast && !modalOpen && (zone === 'farmhouse' || zone === 'homestead') && (
+              <div className="guest-arrival" key={zone + day} role="status">
+                <strong>♪ {translateKey(locale, 'guests.arrival', {
+                  name: t(locale, `guests.species.${first.id}.name`),
+                  perch: t(locale, `garden.designs.${GUESTS[first.id].perch}`),
+                })}</strong>
+                <span>{t(locale, 'guests.locate')}</span>
               </div>
             )}
           </div>
@@ -628,6 +627,40 @@ export function HUD() {
               </div>
             </div>
 
+            {showField && (
+              <div className="field-buttons">
+                <button
+                  type="button"
+                  className="field-view"
+                  aria-keyshortcuts="V"
+                  disabled={paused}
+                  aria-label={t(locale, 'field.view')}
+                  title={`${t(locale, 'field.view')} (V)  ${t(locale, 'field.frames')}`}
+                  data-testid="hud-view-btn"
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    actions?.cycleView();
+                  }}
+                >
+                  <ViewGlyph />
+                  <kbd>V</kbd>
+                </button>
+                {zone === 'homestead' && (
+                  <button
+                    type="button"
+                    className="garden-toggle"
+                    data-testid="hud-garden-btn"
+                    aria-keyshortcuts="B"
+                    onClick={() => actions?.gardenCommand('toggle')}
+                  >
+                    <GardenIcon design="trellis" tint="honey" />
+                    {t(locale, 'garden.title')} <kbd>B</kbd>
+                    {first && <span>♪ {visits.length}</span>}
+                  </button>
+                )}
+              </div>
+            )}
+
             {zone === 'cavern' && (
               <CavernHudBadge locale={locale} floor={cavernCurrentFloor} />
             )}
@@ -646,7 +679,7 @@ export function HUD() {
           </aside>
 
           {/* Bottom-Left Compact Controls Hint */}
-          {!hideBottomLeftLegend && (
+          {!touchControls && (
           <div className="glimmer-hud-bottom-left" aria-label={t(locale, 'hud.controlsHint')}>
             {controlsExpanded ? (
               <div className="glimmer-controls-pill" data-testid="controls-legend">
@@ -723,11 +756,18 @@ export function HUD() {
           {/* Bottom-Center Prompt + Tooltip + 9-Slot Hotbar */}
           {!restBenchOpen && (
           <div className="glimmer-hud-bottom-center">
+            {showField && <CropCue />}
             {contextualPrompt && !modalOpen && (
               <div className="glimmer-context-prompt" data-testid="contextual-prompt">
-                <kbd className="glimmer-kbd">F</kbd>
-                <span>/</span>
-                <kbd className="glimmer-kbd">R-Click</kbd>
+                {touchControls && <kbd className="glimmer-kbd">{t(locale, 'touch.interact')}</kbd>}
+                {!touchControls && gamepad && <kbd className="glimmer-kbd">X</kbd>}
+                {!touchControls && !gamepad && (
+                  <>
+                    <kbd className="glimmer-kbd">F</kbd>
+                    <span>/</span>
+                    <kbd className="glimmer-kbd">R-Click</kbd>
+                  </>
+                )}
                 <span className="glimmer-context-prompt-label">
                   {contextualPrompt.itemKey
                     ? translateKey(locale, contextualPrompt.actionKey, {
