@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Locale } from '../i18n';
 import { t, translateKey } from '../i18n';
 import { gameStore, useGameStore } from '../game/store';
@@ -8,6 +8,7 @@ import type {
   TouchControlsMode,
 } from '../sim/accessibility';
 import { formatClock } from '../sim/time';
+import { bindBackupInput } from './backupInput';
 import { SaveConfirmation } from './SaveConfirmation';
 import { useSaveFlow } from './saveSafety';
 import { formatSlotSummaryLine, saveText, slotLabel } from './saveText';
@@ -223,6 +224,9 @@ export function PauseSaveModal() {
   const actions = useGameStore((s) => s.actions);
 
   const { flow, draft, prompt, busy, failed } = useSaveFlow('pause');
+  const backupInput = useCallback((field: HTMLTextAreaElement | null) => {
+    if (field) return bindBackupInput(field, flow.edit);
+  }, [flow]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importButton = useRef<HTMLButtonElement>(null);
 
@@ -447,8 +451,12 @@ export function PauseSaveModal() {
                   }}
                 />
                 <textarea
+                  ref={backupInput}
                   className="glimmer-import-textarea"
                   rows={3}
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
                   value={draft.text}
                   aria-label={t(locale, 'pause.importPlaceholder')}
                   aria-invalid={!!draft.error}
