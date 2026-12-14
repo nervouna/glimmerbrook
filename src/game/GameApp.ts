@@ -231,7 +231,7 @@ import {
 } from '../sim/tools';
 import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
-import { type HoveredTileResult, InputController } from './InputController';
+import { type GardenPointerAction, type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
 import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import { QAHarness } from './QAHarness';
@@ -681,15 +681,22 @@ export class GameApp {
     this.closeGarden();
   }
 
-  private handleGardenPointer(action: 'aim' | 'place' | 'pin'): void {
-    if (!this.garden || this.garden.guide || this.garden.score || (action === 'aim' && this.gardenTargetPinned)) return;
+  private handleGardenPointer(action: GardenPointerAction): void {
+    if (!this.garden || this.garden.guide || this.garden.score) return;
+    if (action === 'hover' && this.gardenTargetPinned) return;
     const zone = this.world.zones.homestead;
     const hit = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
     const x = hit?.x ?? -1;
     const y = hit?.y ?? -1;
     const previous = gameStore.getState().garden;
     const moved = x !== previous?.x || y !== previous.y;
-    if (moved) this.handleGardenCommand({ x, y });
+    if (action === 'touch') {
+      this.gardenTargetPinned = false;
+      const selection = previous?.selection;
+      if (moved || x !== selection?.x || y !== selection.y) this.handleGardenCommand({ x, y });
+      return;
+    }
+    if (moved) this.handleGardenCommand({ x, y, hover: action === 'hover' });
     if (action === 'pin' && hit) {
       this.gardenTargetPinned = moved || !this.gardenTargetPinned;
       if (getTile(zone, x, y)?.placeable?.garden) this.handleGardenCommand('sample');

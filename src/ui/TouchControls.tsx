@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useGameStore } from '../game/store';
+import { useGameStore, type GameUIState } from '../game/store';
 import { type Locale, t } from '../i18n';
 import type { TouchControlsMode } from '../sim/accessibility';
 
@@ -55,8 +55,42 @@ export interface TouchControlsProps {
 const PAD_MAX_KNOB_PX = 30;
 const PAD_DEADZONE = 0.12;
 
-export function TouchControls({
-  visible,
+interface HeldPointers {
+  stick: number | null;
+  primary: number | null;
+}
+
+export function releaseTouchInputs(
+  held: HeldPointers,
+  move: TouchControlsProps['onMoveVector'],
+  up: TouchControlsProps['onPrimaryUp'],
+) {
+  if (held.stick !== null) {
+    held.stick = null;
+    move(0, 0, false);
+  }
+  if (held.primary !== null) {
+    held.primary = null;
+    up();
+  }
+}
+
+function TurnArrow({ clockwise = false }: { clockwise?: boolean }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <g transform={clockwise ? 'translate(16 0) scale(-1 1)' : undefined}>
+        <path fill="#4f3222" d="M1 6h2V4h2V2h2v3h5v1h2v2h1v3h-1v2h-3v1H6v-3h5v-1h1V9h-1V8H7v3H5V9H3V7H1z" />
+        <path fill="#f2c144" d="M4 6h1V5h1v1h6v1H6v1H5V7H4zm8 5h1v1h-1zm-5 1h4v1H7z" />
+      </g>
+    </svg>
+  );
+}
+
+export function TouchControls({ visible, ...props }: TouchControlsProps) {
+  return visible ? <TouchSurface {...props} /> : null;
+}
+
+function TouchSurface({
   locale,
   onMoveVector,
   onPrimaryDown,
@@ -65,10 +99,9 @@ export function TouchControls({
   onGift,
   onRotateCCW,
   onRotateCW,
-}: TouchControlsProps) {
+}: Omit<TouchControlsProps, 'visible'>) {
   const padRef = useRef<HTMLDivElement | null>(null);
-  const activeStickPointerRef = useRef<number | null>(null);
-  const activePrimaryPointerRef = useRef<number | null>(null);
+  const pointers = useRef<HeldPointers>({ stick: null, primary: null });
   const onMoveVectorRef = useRef(onMoveVector);
   const onPrimaryUpRef = useRef(onPrimaryUp);
   onMoveVectorRef.current = onMoveVector;
@@ -77,34 +110,9 @@ export function TouchControls({
   const [primaryPressed, setPrimaryPressed] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
-      if (activeStickPointerRef.current !== null) {
-        activeStickPointerRef.current = null;
-        setKnobOffset({ x: 0, y: 0 });
-        onMoveVectorRef.current(0, 0, false);
-      }
-      if (activePrimaryPointerRef.current !== null) {
-        activePrimaryPointerRef.current = null;
-        setPrimaryPressed(false);
-        onPrimaryUpRef.current();
-      }
-      return;
-    }
-    return () => {
-      if (activeStickPointerRef.current !== null) {
-        activeStickPointerRef.current = null;
-        onMoveVectorRef.current(0, 0, false);
-      }
-      if (activePrimaryPointerRef.current !== null) {
-        activePrimaryPointerRef.current = null;
-        onPrimaryUpRef.current();
-      }
-    };
-  }, [visible]);
-
-  if (!visible) {
-    return null;
-  }
+    const held = pointers.current;
+    return () => releaseTouchInputs(held, onMoveVectorRef.current, onPrimaryUpRef.current);
+  }, []);
 
   const updateStickFromPointer = (clientX: number, clientY: number) => {
     const pad = padRef.current;
@@ -129,25 +137,22 @@ export function TouchControls({
     const vx = nx * clampedMag;
     const vy = ny * clampedMag;
 
-    setKnobOffset({
-      x: vx * PAD_MAX_KNOB_PX,
-      y: -vy * PAD_MAX_KNOB_PX,
-    });
+    const travel = Math.min(PAD_MAX_KNOB_PX, rect.width / 2 - 24);
+    setKnobOffset({ x: vx * travel, y: -vy * travel });
     onMoveVector(vx, vy);
   };
 
   const releaseStick = () => {
-    activeStickPointerRef.current = null;
+    pointers.current.stick = null;
     setKnobOffset({ x: 0, y: 0 });
     onMoveVector(0, 0, false);
   };
 
-  const releasePrimary = () => {
-    if (activePrimaryPointerRef.current !== null || primaryPressed) {
-      activePrimaryPointerRef.current = null;
-      setPrimaryPressed(false);
-      onPrimaryUp();
-    }
+  const releasePrimary = (pointerId: number) => {
+    if (pointers.current.primary !== pointerId) return;
+    pointers.current.primary = null;
+    setPrimaryPressed(false);
+    onPrimaryUp();
   };
 
   return (
@@ -160,10 +165,10 @@ export function TouchControls({
           role="application"
           aria-label={t(locale, 'touch.padLabel')}
           onPointerDown={(e) => {
-            if (activeStickPointerRef.current !== null) return;
+            if (pointers.current.stick !== null) return;
             e.preventDefault();
             e.stopPropagation();
-            activeStickPointerRef.current = e.pointerId;
+            pointers.current.stick = e.pointerId;
             try {
               e.currentTarget.setPointerCapture(e.pointerId);
             } catch {
@@ -172,23 +177,21 @@ export function TouchControls({
             updateStickFromPointer(e.clientX, e.clientY);
           }}
           onPointerMove={(e) => {
-            if (activeStickPointerRef.current !== e.pointerId) return;
+            if (pointers.current.stick !== e.pointerId) return;
             e.preventDefault();
             updateStickFromPointer(e.clientX, e.clientY);
           }}
           onPointerUp={(e) => {
-            if (activeStickPointerRef.current !== e.pointerId) return;
+            if (pointers.current.stick !== e.pointerId) return;
             e.preventDefault();
             releaseStick();
           }}
           onPointerCancel={(e) => {
-            if (activeStickPointerRef.current !== e.pointerId) return;
+            if (pointers.current.stick !== e.pointerId) return;
             releaseStick();
           }}
-          onLostPointerCapture={() => {
-            if (activeStickPointerRef.current !== null) {
-              releaseStick();
-            }
+          onLostPointerCapture={(e) => {
+            if (pointers.current.stick === e.pointerId) releaseStick();
           }}
         >
           <span className="glimmer-touch-pad-cross is-up" aria-hidden="true" />
@@ -218,7 +221,7 @@ export function TouchControls({
               onRotateCCW();
             }}
           >
-            Q
+            <TurnArrow />
           </button>
           <button
             type="button"
@@ -231,7 +234,7 @@ export function TouchControls({
               onRotateCW();
             }}
           >
-            E
+            <TurnArrow clockwise />
           </button>
         </div>
 
@@ -246,7 +249,11 @@ export function TouchControls({
               onGift();
             }}
           >
-            <span className="glimmer-touch-btn-key">G</span>
+            <svg width="20" height="20" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+              <path fill="#4f3222" d="M1 5h2V2h4v1h2V2h4v3h2v4h-1v6H2V9H1z"/>
+              <path fill="#b84a39" d="M2 6h12v2H2zm1 3h10v5H3zM4 3h2v1h1v1H4zm6 0h2v2H9V4h1z"/>
+              <path fill="#f2c144" d="M7 5h2v9H7zM3 9h10v1H3z"/>
+            </svg>
             <span className="glimmer-touch-btn-label">{t(locale, 'touch.gift')}</span>
           </button>
 
@@ -260,7 +267,11 @@ export function TouchControls({
               onSecondaryInteract();
             }}
           >
-            <span className="glimmer-touch-btn-key">F</span>
+            <svg width="20" height="20" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+              <path fill="#264c30" d="M1 3h2V2h10v1h2v8h-2v1H8v1H6v1H4v-2H3v-1H1z"/>
+              <path fill="#eef5fa" d="M3 4h10v6H7v1H6v-1H3z"/>
+              <path fill="#3e7338" d="M4 6h2v2H4zm3 0h2v2H7zm3 0h2v2h-2z"/>
+            </svg>
             <span className="glimmer-touch-btn-label">{t(locale, 'touch.interact')}</span>
           </button>
 
@@ -270,10 +281,10 @@ export function TouchControls({
             data-testid="touch-action-primary"
             aria-label={t(locale, 'touch.primary')}
             onPointerDown={(e) => {
-              if (activePrimaryPointerRef.current !== null) return;
+              if (pointers.current.primary !== null) return;
               e.preventDefault();
               e.stopPropagation();
-              activePrimaryPointerRef.current = e.pointerId;
+              pointers.current.primary = e.pointerId;
               setPrimaryPressed(true);
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -283,15 +294,24 @@ export function TouchControls({
               onPrimaryDown();
             }}
             onPointerUp={(e) => {
-              if (activePrimaryPointerRef.current !== e.pointerId) return;
+              if (pointers.current.primary !== e.pointerId) return;
               e.preventDefault();
               e.currentTarget.blur();
-              releasePrimary();
+              releasePrimary(e.pointerId);
             }}
-            onPointerCancel={() => releasePrimary()}
-            onLostPointerCapture={() => releasePrimary()}
+            onPointerCancel={(e) => releasePrimary(e.pointerId)}
+            onLostPointerCapture={(e) => releasePrimary(e.pointerId)}
+            onClick={(e) => {
+              if (e.detail !== 0 || pointers.current.primary !== null) return;
+              onPrimaryDown();
+              onPrimaryUp();
+            }}
           >
-            <span className="glimmer-touch-btn-key">●</span>
+            <svg width="20" height="20" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+              <path fill="#4f3222" d="M5 1h6v2h2v2h2v6h-2v2h-2v2H5v-2H3v-2H1V5h2V3h2z"/>
+              <path fill="#efe4cf" d="M5 3h6v2h2v6h-2v2H5v-2H3V5h2z"/>
+              <path fill="#264c30" d="M6 5h4v1h1v4h-1v1H6v-1H5V6h1z"/>
+            </svg>
             <span className="glimmer-touch-btn-label">{t(locale, 'touch.primary')}</span>
           </button>
         </div>
@@ -300,32 +320,21 @@ export function TouchControls({
   );
 }
 
-export function ConnectedTouchControls() {
-  const locale = useGameStore((s) => s.locale);
-  const hudVisible = useGameStore((s) => s.hudVisible);
-  const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
-  const titleScreenOpen = useGameStore((s) => s.titleScreenOpen);
-  const arrivalLetterOpen = useGameStore((s) => s.arrivalLetterOpen);
-  const photoModeOpen = useGameStore((s) => s.photoModeOpen);
-  const pauseModalOpen = useGameStore((s) => s.pauseModalOpen);
-  const worldMapOpen = useGameStore((s) => s.worldMapOpen);
-  const bulletinOpen = useGameStore((s) => s.bulletinOpen);
-  const shopOpen = useGameStore((s) => s.shopModal !== null);
-  const journalOpen = useGameStore((s) => s.journalOpen);
-  const chestOpen = useGameStore((s) => s.chestModal !== null);
-  const restorationOpen = useGameStore((s) => s.restorationModalStage !== null);
-  const cavernElevatorOpen = useGameStore((s) => s.cavernElevatorOpen);
-  const windmillOpen = useGameStore((s) => s.windmillModalOpen);
-  const kitchenOpen = useGameStore((s) => s.kitchenModalOpen);
-  const celebrationOpen = useGameStore((s) => s.celebrationOpen);
-  const festivalModalOpen = useGameStore((s) => s.festivalModalOpen);
-  const heartEventOpen = useGameStore((s) => s.activeHeartEvent !== null);
-  const dialogueOpen = useGameStore((s) => s.dialogue !== null);
-  const dayEndLedgerOpen = useGameStore((s) => s.dayEndLedgerOpen);
-  const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
-  const fishingCaught = useGameStore((s) => s.fishing.phase === 'caught');
-  const actions = useGameStore((s) => s.actions);
+export function isHudModalOpen(s: GameUIState) {
+  return s.arrivalLetterOpen || s.pauseModalOpen || s.worldMapOpen || s.bulletinOpen ||
+    s.shopModal !== null || s.journalOpen || s.chestModal !== null ||
+    s.restorationModalStage !== null || s.cavernElevatorOpen || s.windmillModalOpen ||
+    s.kitchenModalOpen || s.curioDisplayModalOpen || s.celebrationOpen ||
+    s.festivalModalOpen || s.activeHeartEvent !== null || s.dialogue !== null ||
+    s.dayEndLedgerOpen || s.sleepConfirmOpen || s.restBenchOpen || s.fishing.phase === 'caught';
+}
 
+export function useTouchControlsVisible() {
+  const hudVisible = useGameStore((s) =>
+    s.hudVisible && !s.titleScreenOpen && !s.photoModeOpen && !s.garden && !s.guest,
+  );
+  const mode = useGameStore((s) => s.accessibility.touchControlsMode);
+  const blockingOverlayOpen = useGameStore(isHudModalOpen);
   const [coarsePointer, setCoarsePointer] = useState<boolean>(() => detectCoarsePointerEnvironment());
 
   useEffect(() => {
@@ -341,34 +350,13 @@ export function ConnectedTouchControls() {
     };
   }, []);
 
-  const blockingOverlayOpen =
-    titleScreenOpen ||
-    arrivalLetterOpen ||
-    photoModeOpen ||
-    pauseModalOpen ||
-    worldMapOpen ||
-    bulletinOpen ||
-    shopOpen ||
-    journalOpen ||
-    chestOpen ||
-    restorationOpen ||
-    cavernElevatorOpen ||
-    windmillOpen ||
-    kitchenOpen ||
-    celebrationOpen ||
-    festivalModalOpen ||
-    heartEventOpen ||
-    dialogueOpen ||
-    dayEndLedgerOpen ||
-    sleepConfirmOpen ||
-    fishingCaught;
+  return shouldShowTouchControls({ mode, coarsePointer, hudVisible, blockingOverlayOpen });
+}
 
-  const visible = shouldShowTouchControls({
-    mode: touchControlsMode,
-    coarsePointer,
-    hudVisible,
-    blockingOverlayOpen,
-  });
+export function ConnectedTouchControls() {
+  const locale = useGameStore((s) => s.locale);
+  const actions = useGameStore((s) => s.actions);
+  const visible = useTouchControlsVisible();
 
   return (
     <TouchControls
