@@ -1,4 +1,10 @@
+import { scoreZh } from './gardenScore';
+import { guestsZh } from './guests';
+import type { GardenDesign, GardenTint } from '../content/garden';
+
 export interface Dictionary {
+  score: typeof scoreZh;
+  guests: typeof guestsZh;
   app: {
     title: string;
     subtitle: string;
@@ -1094,6 +1100,37 @@ export interface Dictionary {
     yearDayMeta: string;
     noSaveTooltip: string;
   };
+  garden: {
+    title: string;
+    designs: Record<GardenDesign, string>;
+    tints: Record<GardenTint, string>;
+    capacity: string;
+    harvest: string;
+    discover: string;
+    restore: string;
+    complete: string;
+    ready: string;
+    ground: string;
+    protected: string;
+    occupied: string;
+    soil: string;
+    full: string;
+    placed: string;
+    removed: string;
+    undone: string;
+    sample: string;
+    place: string;
+    replace: string;
+    remove: string;
+    undo: string;
+    ccw: string;
+    cw: string;
+    overview: string;
+    near: string;
+    controls: string;
+    editHint: string;
+    done: string;
+  };
   letter: {
     eyebrow: string;
     title: string;
@@ -1445,6 +1482,8 @@ export interface Dictionary {
 }
 
 export const zh: Dictionary = {
+  score: scoreZh,
+  guests: guestsZh,
   app: {
     title: '微光溪谷',
     subtitle: '45° 等距 3D 像素田园物语',
@@ -2622,6 +2661,40 @@ export const zh: Dictionary = {
     yearDayMeta: '第 {year} 年 {season} 第 {day} 天',
     noSaveTooltip: '暂无可用存档',
   },
+  garden: {
+    title: '野歌花园',
+    designs: {
+      birdbath: '小雀浴池', bell_arch: '风铃拱门', berry_basket: '满篮野莓', trellis: '蔓花格架',
+      moss_lantern: '青苔暖灯', log_seat: '软垫原木椅', reed_harp: '芦苇风琴', quilt: '拼花野餐毯',
+    },
+    tints: { brook: '溪蓝', honey: '蜜金', rose: '蔷薇' },
+    capacity: '已摆放',
+    harvest: '收获 {current}/{threshold} 份作物可再摆 3 件',
+    discover: '发现 {current}/{threshold} 种物品可再摆 3 件',
+    restore: '修复进度 {current}/{threshold} 可再摆 3 件',
+    complete: '已解锁全部位置',
+    ready: '这里可以摆放',
+    ground: '请选择平坦的草地或泥地',
+    protected: '请给这里留点空间',
+    occupied: '这里已有东西了',
+    soil: '请避开耕地和作物',
+    full: '花园已满，可替换或移除摆件',
+    placed: '摆好啦',
+    removed: '已移除',
+    undone: '已撤销',
+    sample: '取样',
+    place: '摆放',
+    replace: '换样式',
+    remove: '移除',
+    undo: '撤销',
+    ccw: '逆时针转动视角',
+    cw: '顺时针转动视角',
+    overview: '全景',
+    near: '近看',
+    controls: '方向键选地，右键锁定，Esc 离开',
+    editHint: '按 B 进入野歌花园调整摆件',
+    done: '完成',
+  },
   letter: {
     eyebrow: '微光溪谷 · 抵达来信',
     title: '致微光农庄的新主人',
@@ -2629,7 +2702,7 @@ export const zh: Dictionary = {
     body1:
       '欢迎来到微光溪谷！推开农舍木门，春风正拂过沉睡已久的田垄与池塘。听说你要接手这座老农庄，镇上大伙儿都由衷高兴。',
     body2:
-      '我替你在行囊里准备了 10 粒精选白萝卜种子与全套基础农具（锄头、洒水壶、斧头、十字镐、镰刀、钓竿与捕虫网）。不必着急，先在院前开垦一小片暖阳田地，种下第一批白萝卜，闲暇时也可按住 Shift 放轻脚步捕捉花间小虫。',
+      '我替你在行囊里准备了 10 粒精选白萝卜种子与全套基础农具（锄头、洒水壶、斧头、十字镐、镰刀、钓竿与捕虫网）。不必着急，先在院前开垦一小片暖阳田地，种下第一批白萝卜，闲暇时也可按住 Shift 放轻脚步捕捉花间小虫。想给小雀安个家？在农庄按 B，来布置你的野歌花园吧。',
     signature: '奥伦爷爷 敬上',
     signatureRole: '退休风车匠 · 溪谷史学家',
     starterPackLabel: '行囊初始赠礼',

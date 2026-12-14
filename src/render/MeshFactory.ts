@@ -5,6 +5,15 @@ import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { TileGround, ZoneId, ZoneLayoutProp, ZoneState } from '../sim/state';
 import {
+  buildCutaway,
+  buildFloor,
+  buildNorthWall,
+  buildWestWall,
+  buildWindow,
+} from './FarmhouseArt';
+import { addFarmhouseEffects, buildEmbers, buildFlame, cutAwayNearWall } from './FarmhouseEffects';
+import { buildCrown, buildFurniture, buildTrophy } from './FarmhouseFurniture';
+import {
   BASIN_DEEP_Y,
   BASIN_SHALLOW_Y,
   GeometryBuilder,
@@ -43,6 +52,8 @@ import {
 } from './PixelTextures';
 import { PixelToonMaterial } from './PixelToonMaterial';
 import { createZoneTerrainSplatMaterial } from './TerrainSplatMaterial';
+import { ScatteredInstances } from './ScatteredInstances';
+import { addUnderstory, buildGroves } from './Groves';
 import type { WaterRenderer } from './WaterRenderer';
 import {
   LAYER_EMISSIVE,
@@ -562,105 +573,34 @@ export function buildForageClusterRenderer(
   };
 }
 
-export function buildTreeTrunkGeometry(): THREE.BufferGeometry {
-  const b = new GeometryBuilder();
-  b.addHexPrism(0, 0, 1.55, 0, 0.34, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-  return b.build();
-}
-
-export function buildPineCanopyGeometry(): THREE.BufferGeometry {
-  const b = new GeometryBuilder();
-  b.addHexPrism(0, 1.05, 1.85, 0, 1.02, 0.42, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-    capBottom: true,
-    windBaseY: 1.05,
-  });
-  b.addHexPrism(0, 1.65, 2.5, 0, 0.82, 0.3, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-    windBaseY: 1.05,
-  });
-  b.addHexPrism(0, 2.25, 3.1, 0, 0.54, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, 0xffffff, {
-    capTop: true,
-    capBottom: false,
-    windBaseY: 1.05,
-  });
-  return b.build();
-}
-
-export function buildBroadleafCanopyGeometry(slot: AtlasSlot): THREE.BufferGeometry {
-  const b = new GeometryBuilder();
-  b.addVoxelPuff(0, 2.25, 0, 0.95, 0.68, FOLIAGE_ATLAS_SPEC, slot, 0xffffff, 1.2);
-  b.addVoxelPuff(-0.48, 2.05, 0.25, 0.56, 0.44, FOLIAGE_ATLAS_SPEC, slot, 0xf6f6f6, 1.2);
-  b.addVoxelPuff(0.46, 2.1, -0.22, 0.54, 0.42, FOLIAGE_ATLAS_SPEC, slot, 0xfcfcfc, 1.2);
-  b.addHexPrism(0.08, 2.8, 3.24, 0.05, 0.58, 0.58 * 0.56, FOLIAGE_ATLAS_SPEC, slot, 0xffffff, {
-    capTop: true,
-    windBaseY: 1.2,
-  });
-  b.addHexPrism(0.08, 2.36, 2.8, 0.05, 0.58 * 0.6, 0.58, FOLIAGE_ATLAS_SPEC, slot, 0xffffff, {
-    windBaseY: 1.2,
-  });
-  return b.build();
-}
+export { buildBroadleafCanopyGeometry, buildPineCanopyGeometry, buildTreeTrunkGeometry } from './TreeGeometry';
 
 export function buildLowProfileFlowerGeometry(): THREE.BufferGeometry {
   const b = new GeometryBuilder();
-  const grassUv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
-  const flowerUv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, 0, 0, 16, 16);
-  const stemNormalLen = Math.hypot(0.18, 0.98);
-
-  for (const [ox, oz, yaw] of [
-    [-0.08, 0.0, 0.3],
-    [0.09, 0.05, 1.4],
-  ] as const) {
-    const ca = Math.cos(yaw);
-    const sa = Math.sin(yaw);
+  const leaf = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 2, 3);
+  const petal = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.wildflower, 0, 0, 2, 1);
+  const up = v3(0, 1, 0);
+  for (const [x, y, z, angle] of [[-0.1, 0.16, -0.025, 0.38], [0.1, 0.11, 0.05, 1.74]] as const) {
+    const dx = Math.cos(angle) / 16;
+    const dz = Math.sin(angle) / 16;
+    const left = v3(x - dx, y, z - dz);
+    const right = v3(x + dx, y, z + dz);
+    const sway = y * 5;
     b.addQuad(
-      v3(ox - ca * 0.08, 0.0, oz - sa * 0.08),
-      v3(ox + ca * 0.08, 0.0, oz + sa * 0.08),
-      v3(ox + ca * 0.09, 0.11, oz + sa * 0.09),
-      v3(ox - ca * 0.09, 0.11, oz - sa * 0.09),
-      v3((-sa * 0.18) / stemNormalLen, 0.98 / stemNormalLen, (ca * 0.18) / stemNormalLen),
-      grassUv.u0,
-      grassUv.v1,
-      grassUv.u1,
-      grassUv.v0,
-      0xebebeb,
-      0,
-      0,
-      0.8,
-      0.8,
+      v3(-dx, 0, -dz), v3(dx, 0, dz), right, left,
+      up, leaf.u0, leaf.v1, leaf.u1, leaf.v0, 0xffffff, 0, 0, sway, sway,
     );
+    for (const side of [-1, 1]) {
+      const ox = -dz * side;
+      const oz = dx * side;
+      b.addQuad(
+        left, right,
+        v3(x + ox + dx * 0.6, y + 0.05, z + oz + dz * 0.6),
+        v3(x + ox - dx * 0.6, y + 0.05, z + oz - dz * 0.6),
+        up, petal.u0, petal.v1, petal.u1, petal.v0, 0xffffff, sway, sway, sway + 0.1, sway + 0.1,
+      );
+    }
   }
-  b.addQuad(
-    v3(-0.14, 0.07, -0.06),
-    v3(-0.02, 0.07, -0.06),
-    v3(-0.02, 0.07, 0.06),
-    v3(-0.14, 0.07, 0.06),
-    v3(0, 1, 0),
-    flowerUv.u0,
-    flowerUv.v0,
-    flowerUv.u1,
-    flowerUv.v1,
-    0xf2f2f2,
-    0.7,
-    0.7,
-    0.7,
-    0.7,
-  );
-  b.addQuad(
-    v3(0.03, 0.09, -0.01),
-    v3(0.15, 0.09, -0.01),
-    v3(0.15, 0.09, 0.11),
-    v3(0.03, 0.09, 0.11),
-    v3(0, 1, 0),
-    flowerUv.u0,
-    flowerUv.v0,
-    flowerUv.u1,
-    flowerUv.v1,
-    0xf5f5f5,
-    0.8,
-    0.8,
-    0.8,
-    0.8,
-  );
   return b.build();
 }
 
@@ -668,12 +608,12 @@ export function buildMeadowGrassTuftGeometry(): THREE.BufferGeometry {
   const b = new GeometryBuilder();
   const uv = computeAtlasUVRect(FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.grassTuft, 0, 0, 16, 16);
   const blades: ReadonlyArray<{ angle: number; height: number; spread: number }> = [
-    { angle: 0.28, height: 0.18, spread: 0.075 },
-    { angle: 1.85, height: 0.15, spread: 0.065 },
-    { angle: 3.42, height: 0.2, spread: 0.085 },
+    { angle: 0.28, height: 0.18, spread: 0.125 },
+    { angle: 1.85, height: 0.12, spread: 0.15 },
+    { angle: 3.42, height: 0.22, spread: 0.085 },
     { angle: 4.99, height: 0.16, spread: 0.07 },
   ];
-  const hwBase = 0.048;
+  const hwBase = 0.0625;
   const rootRadius = 0.012;
   const nLen = Math.hypot(0.18, 0.98);
   const uMid = (uv.u0 + uv.u1) * 0.5;
@@ -878,6 +818,19 @@ function addSingleSignpostGeometry(
   }
 }
 
+function addZoneSignposts(zone: ZoneState, signB: GeometryBuilder, snowBuilder: GeometryBuilder) {
+  const signpostProps = zone.props.filter((p) => p.kind === 'signpost');
+  for (const prop of signpostProps) {
+    const elevY = (getTile(zone, prop.x, prop.y)?.elevation ?? 0) * ELEVATION_HEIGHT;
+    addSingleSignpostGeometry(signB, snowBuilder, prop, elevY);
+    if (zone.id === 'homestead') {
+      const color = prop.id.includes('north') ? PALETTE.springGrassMid : PALETTE.waterMid;
+      signB.addTiledBox(prop.x + 0.5, elevY + 0.625, prop.y + 0.5, 0.1875, 0.125, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, color);
+      signB.addTiledBox(prop.x + 0.5, elevY + 1.125, prop.y + 0.5, 0.25, 0.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sunflowerGold);
+    }
+  }
+}
+
 export function buildZoneSignposts(
   zone: ZoneState,
   group: THREE.Group,
@@ -888,19 +841,9 @@ export function buildZoneSignposts(
   bundle: SeasonalTextureBundle,
   snowBuilder: GeometryBuilder,
 ): void {
-  const signpostProps = zone.props.filter((p) => p.kind === 'signpost');
-  if (signpostProps.length === 0) return;
-
   const signB = new GeometryBuilder();
-  for (const prop of signpostProps) {
-    const elevY = (getTile(zone, prop.x, prop.y)?.elevation ?? 0) * ELEVATION_HEIGHT;
-    addSingleSignpostGeometry(signB, snowBuilder, prop, elevY);
-    if (zone.id === 'homestead') {
-      const color = prop.id.includes('north') ? PALETTE.springGrassMid : PALETTE.waterMid;
-      signB.addTiledBox(prop.x + 0.5, elevY + 0.625, prop.y + 0.5, 0.1875, 0.125, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, color);
-      signB.addTiledBox(prop.x + 0.5, elevY + 1.125, prop.y + 0.5, 0.25, 0.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sunflowerGold);
-    }
-  }
+  addZoneSignposts(zone, signB, snowBuilder);
+  if (signB.indexCount === 0) return;
   const signGeom = signB.build();
   geometries.push(signGeom);
   const signMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
@@ -958,20 +901,8 @@ function addSingleRestBenchGeometry(
   );
 }
 
-export function buildZoneRestBenches(
-  zone: ZoneState,
-  group: THREE.Group,
-  geometries: THREE.BufferGeometry[],
-  materials: THREE.Material[],
-  archMaterials: PixelToonMaterial[],
-  sharedUniforms: SharedLightingUniforms,
-  bundle: SeasonalTextureBundle,
-  snowBuilder: GeometryBuilder,
-): void {
+function addZoneRestBenches(zone: ZoneState, benchB: GeometryBuilder, snowBuilder: GeometryBuilder) {
   const benchProps = zone.props.filter((p) => p.kind === 'rest_bench');
-  if (benchProps.length === 0) return;
-
-  const benchB = new GeometryBuilder();
   for (const prop of benchProps) {
     const elevY = (getTile(zone, prop.x, prop.y)?.elevation ?? 0) * ELEVATION_HEIGHT;
     addSingleRestBenchGeometry(benchB, snowBuilder, prop, elevY);
@@ -982,6 +913,21 @@ export function buildZoneRestBenches(
       benchB.addTiledBox(x, elevY + 0.25, prop.y + 0.71875, 0.3125, 0.0625, 0.03125, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sand);
     }
   }
+}
+
+export function buildZoneRestBenches(
+  zone: ZoneState,
+  group: THREE.Group,
+  geometries: THREE.BufferGeometry[],
+  materials: THREE.Material[],
+  archMaterials: PixelToonMaterial[],
+  sharedUniforms: SharedLightingUniforms,
+  bundle: SeasonalTextureBundle,
+  snowBuilder: GeometryBuilder,
+): void {
+  const benchB = new GeometryBuilder();
+  addZoneRestBenches(zone, benchB, snowBuilder);
+  if (benchB.indexCount === 0) return;
   const benchGeom = benchB.build();
   geometries.push(benchGeom);
   const benchMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
@@ -1174,7 +1120,6 @@ export function buildHomesteadScene(
       maxGridY,
     });
     geometries.push(geom);
-    materials.push(mat);
     const mesh = new THREE.Mesh(geom, mat);
     assignRenderLayers(mesh, [LAYER_WATER]);
     group.add(mesh);
@@ -1203,15 +1148,6 @@ export function buildHomesteadScene(
   );
 
   // Shared architecture materials (seasonal archAtlas for snow roofs in winter)
-  const archBaseMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-  });
-  const archOcclusionMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: true,
-    occlusionRadius: 0.095,
-    occlusionInnerRadius: 0.052,
-  });
   const roofOcclusionMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
     outlineObjectId: 11,
     occlusionCutout: true,
@@ -1227,7 +1163,7 @@ export function buildHomesteadScene(
     occlusionRadius: 0.095,
     occlusionInnerRadius: 0.052,
   });
-  materials.push(archBaseMat, archOcclusionMat, roofOcclusionMat, emissiveGlassMat);
+  materials.push(roofOcclusionMat, emissiveGlassMat);
 
   // 3. Farmhouse Exterior (x: 15..20, y: 2..5, porch y: 6)
   const fhBody = new GeometryBuilder();
@@ -1281,14 +1217,6 @@ export function buildHomesteadScene(
     }
   }
   addFlowerSpray(fbBuilder, 25.25, 0, 16.8125, 0.5);
-
-  const fhBodyGeom = fhBody.build();
-  geometries.push(fhBodyGeom);
-  const fhBodyMesh = new THREE.Mesh(fhBodyGeom, archOcclusionMat);
-  fhBodyMesh.castShadow = true;
-  fhBodyMesh.receiveShadow = true;
-  assignRenderLayers(fhBodyMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(fhBodyMesh);
 
   // Farmhouse Pitched Terracotta Roof (with occlusionCutout: true!)
   const fhRoof = new GeometryBuilder();
@@ -1394,34 +1322,28 @@ export function buildHomesteadScene(
   assignRenderLayers(fbMesh, [LAYER_OPAQUE]);
   group.add(fbMesh);
 
-  // Helper to attach distinct outline-ID landmark meshes
-  const addLandmarkMesh = (
-    builder: GeometryBuilder,
-    outlineObjectId: number,
-    mat: PixelToonMaterial = archBaseMat,
-    occlusionCutout = false,
-  ) => {
+  const archMaterials = [roofOcclusionMat];
+  const addLandmarkMesh = (builder: GeometryBuilder, outlineObjectId: number, occlusionCutout = false) => {
     const geom = builder.build();
     geometries.push(geom);
-    const clonedMat = makeToonMaterial(sharedUniforms, mat.uniforms['uMap']!.value as THREE.Texture, ARCH_ATLAS_SPEC, {
+    const material = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
       outlineObjectId,
       occlusionCutout,
-      occlusionRadius: 0.095,
-      occlusionInnerRadius: 0.052,
     });
-    materials.push(clonedMat);
-    const mesh = new THREE.Mesh(geom, clonedMat);
+    materials.push(material);
+    archMaterials.push(material);
+    const mesh = new THREE.Mesh(geom, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
     group.add(mesh);
-    return clonedMat;
+    return mesh;
   };
 
   // 4. Workbench (x: 14, y: 6)
-  const wbBuilder = new GeometryBuilder();
-  wbBuilder.addTiledBox(14.5, 0.6875, 6.5, 0.875, 0.125, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  wbBuilder.addTiledBox(14.5, 0.25, 6.5, 0.75, 0.0625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  const yard = new GeometryBuilder();
+  yard.addTiledBox(14.5, 0.6875, 6.5, 0.875, 0.125, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(14.5, 0.25, 6.5, 0.75, 0.0625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   const wbLegs: ReadonlyArray<readonly [number, number]> = [
     [14.125, 6.1875],
     [14.875, 6.1875],
@@ -1429,42 +1351,38 @@ export function buildHomesteadScene(
     [14.875, 6.8125],
   ];
   for (const [lx, lz] of wbLegs) {
-    wbBuilder.addTiledBox(lx, 0.3125, lz, 0.125, 0.625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+    yard.addTiledBox(lx, 0.3125, lz, 0.125, 0.625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   }
-  wbBuilder.addTiledBox(14.3125, 0.8125, 6.4375, 0.25, 0.125, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-  wbBuilder.addTiledBox(14.75, 0.8125, 6.5625, 0.3125, 0.125, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
-  wbBuilder.addTiledBox(14.3125, 0.8125, 6.6875, 0.0625, 0.0625, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  wbBuilder.addTiledBox(14.5, 0.875, 6.1875, 0.8125, 0.25, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(14.3125, 0.8125, 6.4375, 0.25, 0.125, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  yard.addTiledBox(14.75, 0.8125, 6.5625, 0.3125, 0.125, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
+  yard.addTiledBox(14.3125, 0.8125, 6.6875, 0.0625, 0.0625, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(14.5, 0.875, 6.1875, 0.8125, 0.25, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   for (const x of [14.25, 14.5, 14.75]) {
-    wbBuilder.addTiledBox(x, 1.0625, 6.1875, 0.0625, 0.1875, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sand);
+    yard.addTiledBox(x, 1.0625, 6.1875, 0.0625, 0.1875, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sand);
   }
-  const workbenchMat = addLandmarkMesh(wbBuilder, 13, archBaseMat, true);
 
   // 5. Shipping Bin (x: 21, y: 6)
-  const binBuilder = new GeometryBuilder();
-  binBuilder.addTiledBox(21.5, 0.375, 6.5, 0.8125, 0.625, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  binBuilder.addTiledBox(21.5, 0.75, 6.5, 0.875, 0.125, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  binBuilder.addTiledBox(21.5, 0.4375, 6.875, 0.875, 0.125, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-  binBuilder.addTiledBox(21.5, 0.6875, 6.9, 0.1875, 0.1875, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-  addShippingMark(binBuilder);
-  const binMat = addLandmarkMesh(binBuilder, 14, archBaseMat, true);
+  yard.addTiledBox(21.5, 0.375, 6.5, 0.8125, 0.625, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(21.5, 0.75, 6.5, 0.875, 0.125, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(21.5, 0.4375, 6.875, 0.875, 0.125, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  yard.addTiledBox(21.5, 0.6875, 6.9, 0.1875, 0.1875, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  addShippingMark(yard);
 
   // 6. Stone Well (x: 25, y: 16)
-  const wellBuilder = new GeometryBuilder();
-  wellBuilder.addOctagonPrism(25.5, 0, 0.6875, 16.5, 0.44, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+  yard.addOctagonPrism(25.5, 0, 0.6875, 16.5, 0.44, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
     capTop: false,
   });
-  wellBuilder.addOctagonPrism(25.5, 0.5625, 0.6875, 16.5, 0.5, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
+  yard.addOctagonPrism(25.5, 0.5625, 0.6875, 16.5, 0.5, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
     capTop: true,
   });
   // Uprights + axle + bucket + tiny pitched roof
-  wellBuilder.addTiledBox(25.125, 1.1875, 16.5, 0.125, 1.0, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  wellBuilder.addTiledBox(25.875, 1.1875, 16.5, 0.125, 1.0, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  wellBuilder.addTiledBox(25.5, 1.375, 16.5, 0.875, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  addWellBucket(wellBuilder);
-  wellBuilder.addTiledBox(25.5, 1.71, 16.5, 1.02, 0.12, 0.92, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#c89e7c');
+  yard.addTiledBox(25.125, 1.1875, 16.5, 0.125, 1.0, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(25.875, 1.1875, 16.5, 0.125, 1.0, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  yard.addTiledBox(25.5, 1.375, 16.5, 0.875, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
+  addWellBucket(yard);
+  yard.addTiledBox(25.5, 1.71, 16.5, 1.02, 0.12, 0.92, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, '#c89e7c');
   for (const zEave of [15.95, 17.05]) {
-    wellBuilder.addSlopedRoofSlab(
+    yard.addSlopedRoofSlab(
       24.9,
       26.1,
       1.78,
@@ -1482,8 +1400,9 @@ export function buildHomesteadScene(
       },
     );
   }
-  wellBuilder.addTiledBox(25.5, 2.09, 16.5, 1.24, 0.1, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
-  const wellMat = addLandmarkMesh(wellBuilder, 15, archBaseMat, true);
+  yard.addTiledBox(25.5, 2.09, 16.5, 1.24, 0.1, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
+  addZoneRestBenches(zone, yard, snowBuilder);
+  addLandmarkMesh(yard, 13, true).name = 'prop_rest_benches';
 
   // 7. West Chicken Coop Stone Pad (x: 5..7, y: 11..12)
   const coopBuilder = new GeometryBuilder();
@@ -1503,8 +1422,7 @@ export function buildHomesteadScene(
   coopBuilder.addTiledBox(7.25, 0.5, 12.25, 0.125, 0.625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   coopBuilder.addTiledBox(7.25, 0.75, 12.25, 0.4375, 0.3125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
   addFoundationRemnants(coopBuilder, 6.5, 11, 3);
-  const coopMat = addLandmarkMesh(coopBuilder, 16);
-  const coopPadMesh = group.children[group.children.length - 1]!;
+  const coopPadMesh = addLandmarkMesh(coopBuilder, 16);
 
   // 7b. Southwest Livestock Barn Stone Pad (x: 4..7, y: 18..20)
   const barnBuilder = new GeometryBuilder();
@@ -1523,8 +1441,7 @@ export function buildHomesteadScene(
   barnBuilder.addTiledBox(6.95, 0.52, 20.1, 0.14, 0.68, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   barnBuilder.addTiledBox(6.95, 0.78, 20.1, 0.5, 0.34, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber);
   addFoundationRemnants(barnBuilder, 6, 18, 4);
-  const barnPadMat = addLandmarkMesh(barnBuilder, 20);
-  const barnPadMesh = group.children[group.children.length - 1]!;
+  const barnPadMesh = addLandmarkMesh(barnBuilder, 20);
 
   // 8. Northwest Hilltop Windmill Ruin (x: 4..6, y: 3..5 on elevation=1 -> yBase=0.75)
   const wmBaseY = ELEVATION_HEIGHT;
@@ -1548,10 +1465,6 @@ export function buildHomesteadScene(
   wmTower.addTiledBox(4.9, wmBaseY + 2.75, 4.2, 0.4375, 0.375, 0.4375, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   wmTower.addTiledBox(6.1, wmBaseY + 2.68, 4.9, 0.375, 0.25, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
   wmTower.addTiledBox(5.5, wmBaseY + 0.6875, 5.58, 0.75, 1.375, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.timberDoor);
-  const windmillTowerMat = addLandmarkMesh(wmTower, 17, archBaseMat, true);
-
-  // Broken timber windshaft & diagonal blades silhouette (occlusionCutout: true)
-  const ruinTowerMesh = group.children[group.children.length - 1] as THREE.Mesh;
 
   const wmBlades = new GeometryBuilder();
   wmBlades.addTiledBox(0, 0, -0.25, 0.375, 0.375, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
@@ -1561,14 +1474,11 @@ export function buildHomesteadScene(
   for (const y of [0.4375, 0.8125, 1.3125]) {
     wmBlades.addTiledBox(0.1875, y, 0.0625, 0.5, 0.0625, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   }
-  const windmillBladesMat = addLandmarkMesh(wmBlades, 18, archBaseMat, true);
-  const ruinBladesMesh = group.children[group.children.length - 1] as THREE.Mesh;
-
+  const ruinBladesMesh = addLandmarkMesh(wmBlades, 18, true);
   ruinBladesMesh.position.set(5.5, wmBaseY + 2.1875, 5.75);
   ruinBladesMesh.rotation.z = -Math.PI / 5;
 
   // 8b. Stage 3 Restored Hilltop Windmill (Tower + Terracotta Conical Roof + Spinning 4-Blade Sails)
-  const restoredWindmillGroup = new THREE.Group();
   const rwmTower = new GeometryBuilder();
   rwmTower.addOctagonPrism(5.5, wmBaseY, wmBaseY + 1.5, 4.5, 1.32, 1.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, 0xffffff, {
     capTop: true,
@@ -1592,23 +1502,16 @@ export function buildHomesteadScene(
   rwmTower.addTiledBox(6.48, wmBaseY + 0.24, 5.55, 0.44, 0.48, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   rwmTower.addTiledBox(4.52, wmBaseY + 0.22, 5.52, 0.42, 0.44, 0.36, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
 
-  const restoredWmTowerGeom = rwmTower.build();
-  geometries.push(restoredWmTowerGeom);
-  const restoredWmTowerMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 17,
-    occlusionCutout: true,
-    occlusionRadius: 0.095,
-    occlusionInnerRadius: 0.052,
-  });
-  materials.push(restoredWmTowerMat);
-  const restoredWmTowerMesh = new THREE.Mesh(restoredWmTowerGeom, restoredWmTowerMat);
-  restoredWmTowerMesh.castShadow = true;
-  restoredWmTowerMesh.receiveShadow = true;
-  assignRenderLayers(restoredWmTowerMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  restoredWindmillGroup.add(restoredWmTowerMesh);
+  const ruinCount = wmTower.indexCount;
+  wmTower.append(fhBody);
+  addZoneSignposts(zone, wmTower, snowBuilder);
+  const permanentCount = wmTower.indexCount - ruinCount;
+  const restoredCount = rwmTower.indexCount;
+  wmTower.append(rwmTower);
+  const buildings = addLandmarkMesh(wmTower, 10, true);
+  buildings.name = 'prop_signposts';
+  buildings.geometry.setDrawRange(0, ruinCount + permanentCount);
 
-  const windmillSailsPivot = new THREE.Group();
-  windmillSailsPivot.position.set(5.5, wmBaseY + 2.52, 5.86);
   const sailsB = new GeometryBuilder();
   sailsB.addTiledBox(0, 0, 0.06, 0.34, 0.34, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim);
   // Top (+Y) sail arm & canvas
@@ -1636,25 +1539,27 @@ export function buildHomesteadScene(
     sailsB.addTiledBox(rx, 0.22, 0.01, 0.07, 0.46, 0.07, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
   }
 
-  const windmillSailsGeom = sailsB.build();
-  geometries.push(windmillSailsGeom);
-  const windmillSailsMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 18,
-    occlusionCutout: true,
-    occlusionRadius: 0.095,
-    occlusionInnerRadius: 0.052,
-  });
-  materials.push(windmillSailsMat);
-  const windmillSailsMesh = new THREE.Mesh(windmillSailsGeom, windmillSailsMat);
-  windmillSailsMesh.castShadow = true;
-  windmillSailsMesh.receiveShadow = true;
-  assignRenderLayers(windmillSailsMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  windmillSailsPivot.add(windmillSailsMesh);
-  windmillSailsPivot.rotation.z = Math.PI * 0.25;
-  restoredWindmillGroup.add(windmillSailsPivot);
-
-  restoredWindmillGroup.visible = false;
-  group.add(restoredWindmillGroup);
+  const windmillSailsMesh = addLandmarkMesh(sailsB, 18, true);
+  windmillSailsMesh.position.set(5.5, wmBaseY + 2.52, 5.86);
+  windmillSailsMesh.rotation.z = Math.PI * 0.25;
+  windmillSailsMesh.visible = false;
+  const sailVertex = new THREE.Vector3();
+  const sailPositions = windmillSailsMesh.geometry.getAttribute('position');
+  windmillSailsMesh.intersectsFrustum = frustum => {
+    if (!(frustum instanceof THREE.Frustum)) return frustum.intersectsObject(windmillSailsMesh);
+    for (const plane of frustum.planes) {
+      let outside = true;
+      for (let i = 0; i < sailPositions.count; i++) {
+        sailVertex.fromBufferAttribute(sailPositions, i).applyMatrix4(windmillSailsMesh.matrixWorld);
+        if (plane.distanceToPoint(sailVertex) >= 0) {
+          outside = false;
+          break;
+        }
+      }
+      if (outside) return false;
+    }
+    return true;
+  };
 
   const windmillPointLight: PointLightSource = {
     id: 'homestead_windmill_glow',
@@ -1690,8 +1595,7 @@ export function buildHomesteadScene(
     brBuilder.addTiledBox(x, 0.4375, 27.45, 0.1875, 0.125, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.mapleCrimson);
     brBuilder.addTiledBox(x, 0.5625, 27.45, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sand);
   }
-  const bridgeMat = addLandmarkMesh(brBuilder, 19);
-  const brokenBridgeMesh = group.children[group.children.length - 1] as THREE.Mesh;
+  const brokenBridgeMesh = addLandmarkMesh(brBuilder, 19);
 
   // 9b. Stage 1 Restored Lantern-Lined Southern Stone Bridge (continuous arched masonry span)
   const rbrBuilder = new GeometryBuilder();
@@ -1705,8 +1609,7 @@ export function buildHomesteadScene(
   rbrBuilder.addTiledBox(16.375, -0.6875, 28.75, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
   rbrBuilder.addTiledBox(19.625, -0.6875, 28.75, 0.625, 1.125, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.bridgeStone);
   rbrBuilder.addTiledBox(18.0, 0.08, 28.0, 2.85, 0.06, 0.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  const restoredBridgeMat = addLandmarkMesh(rbrBuilder, 19);
-  const restoredBridgeMesh = group.children[group.children.length - 1] as THREE.Mesh;
+  const restoredBridgeMesh = addLandmarkMesh(rbrBuilder, 19);
   restoredBridgeMesh.visible = false;
 
   // 10. Instanced Lantern Posts + Emissive Lantern Glass + Point Lights (+4 Stage 1 bridge slots)
@@ -1782,6 +1685,8 @@ export function buildHomesteadScene(
   lanternGlassInst.count = lanternProps.length;
   lanternPostInst.instanceMatrix.needsUpdate = true;
   lanternGlassInst.instanceMatrix.needsUpdate = true;
+  lanternPostInst.frustumCulled = false;
+  lanternGlassInst.frustumCulled = false;
   group.add(lanternPostInst, lanternGlassInst);
 
   const bridgeLightNorth: PointLightSource = {
@@ -1802,173 +1707,27 @@ export function buildHomesteadScene(
   };
   pointLights.push(bridgeLightNorth, bridgeLightSouth);
 
-  const extraArchMaterials: PixelToonMaterial[] = [];
+  archMaterials.push(lanternPostMat);
 
   // 12. Layered Stylized Trees (Evergreen Pines + Broadleaf/Blossom Trees)
-  interface PlacedInstance {
-    x: number;
-    y: number;
-    z: number;
-    scale: number;
-    rot: number;
-    tx?: number;
-    ty?: number;
-  }
-  const pineTrees: PlacedInstance[] = [];
-  const leafTrees: PlacedInstance[] = [];
-  const accentTrees: PlacedInstance[] = [];
-
-  for (let ty = minGridY + 1; ty < maxGridY - 1; ty += 1) {
-    for (let tx = minGridX + 1; tx < maxGridX - 1; tx += 1) {
-      const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
-      if (inPlayable) {
-        const tile = getTile(zone, tx, ty);
-        if (tile?.obstacle?.kind === 'tree') {
-          const treeRng = createRng(hashSeed(tx, ty, 0x54524545));
-          const scale = 0.88 + treeRng.next() * 0.24;
-          const rot = treeRng.next() * Math.PI * 2;
-          const wx = tx + 0.5 + (treeRng.next() - 0.5) * 0.16;
-          const wz = ty + 0.5 + (treeRng.next() - 0.5) * 0.16;
-          const wy = tile.elevation * ELEVATION_HEIGHT;
-          const roll = treeRng.next();
-          const entry: PlacedInstance = { x: wx, y: wy, z: wz, scale, rot, tx, ty };
-          if (roll < 0.52) {
-            pineTrees.push(entry);
-          } else if (roll < 0.78) {
-            leafTrees.push(entry);
-          } else {
-            accentTrees.push(entry);
-          }
-        }
-        continue;
-      }
-
-      if ((tx + ty) % 2 !== 0) continue;
-      const cell = getTerrainOrSkirtCell(zone, tx, ty);
-      if (!cell || cell.ground !== 'grass') continue;
-
-      const inNorthCorridor = ty < 0 && tx >= 21 && tx <= 26;
-      const inEastCorridor = tx >= zone.width && ty >= 11 && ty <= 16;
-      const inSouthCorridor = ty >= zone.height && tx >= 14 && tx <= 21;
-      const inCreekCorridor = ty >= 25 && ty <= 30;
-      if (inNorthCorridor || inEastCorridor || inSouthCorridor || inCreekCorridor) {
-        continue;
-      }
-
-      const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
-      const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
-      const distOut = Math.hypot(dxOut, dzOut);
-      if (distOut > 12) continue;
-
-      const skirtRng = createRng(hashSeed(tx, ty, 0x534b5452));
-      const density = distOut <= 4 ? 0.34 : 0.24;
-      if (skirtRng.next() > density) continue;
-
-      const scale = 0.86 + skirtRng.next() * 0.34;
-      const rot = skirtRng.next() * Math.PI * 2;
-      const wx = tx + 0.5 + (skirtRng.next() - 0.5) * 0.24;
-      const wz = ty + 0.5 + (skirtRng.next() - 0.5) * 0.24;
-      const wy = terrainField.sampleTerrainY(wx, wz);
-      if (wy < -0.02) continue;
-      const roll = skirtRng.next();
-      if (roll < 0.54) {
-        pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      } else if (roll < 0.79) {
-        leafTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      } else {
-        accentTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      }
-    }
-  }
-
-  const allTrunks = [...pineTrees, ...leafTrees, ...accentTrees];
-  let trunkMat: PixelToonMaterial | null = null;
-  let trunkInst: THREE.InstancedMesh | null = null;
-  if (allTrunks.length > 0) {
-    const trunkGeom = buildTreeTrunkGeometry();
-    geometries.push(trunkGeom);
-    trunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 48,
-      instanceIdStride: 1,
-      occlusionCutout: true,
-      occlusionRadius: 0.095,
-      occlusionInnerRadius: 0.052,
-    });
-    materials.push(trunkMat);
-    trunkInst = new THREE.InstancedMesh(trunkGeom, trunkMat, allTrunks.length);
-    trunkInst.castShadow = true;
-    trunkInst.receiveShadow = true;
-    assignRenderLayers(trunkInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    allTrunks.forEach((tr, idx) => {
-      dummy.position.set(tr.x, tr.y, tr.z);
-      dummy.rotation.set(0, tr.rot, 0);
-      dummy.scale.set(tr.scale, tr.scale, tr.scale);
-      dummy.updateMatrix();
-      trunkInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    trunkInst.instanceMatrix.needsUpdate = true;
-    group.add(trunkInst);
-  }
-
   const foliageMaterials: PixelToonMaterial[] = [flowerBoxMat];
-
-  const buildCanopyGroup = (
-    trees: PlacedInstance[],
-    geom: THREE.BufferGeometry,
-    outlineIdBase: number,
-  ): THREE.InstancedMesh | null => {
-    if (trees.length === 0) return null;
-    geometries.push(geom);
-    const mat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
-      outlineObjectId: outlineIdBase,
-      instanceIdStride: 1,
-      windAmp: 0.045,
-      windFreq: 1.75,
-      useWindAttribute: true,
-      occlusionCutout: true,
-      occlusionRadius: 0.095,
-      occlusionInnerRadius: 0.052,
-    });
-    materials.push(mat);
-    foliageMaterials.push(mat);
-    const inst = new THREE.InstancedMesh(geom, mat, trees.length);
-    inst.castShadow = true;
-    inst.receiveShadow = true;
-    assignRenderLayers(inst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    const colorTint = new THREE.Color();
-    trees.forEach((tr, idx) => {
-      dummy.position.set(tr.x, tr.y, tr.z);
-      dummy.rotation.set(0, tr.rot, 0);
-      dummy.scale.set(tr.scale, tr.scale, tr.scale);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-      const shade = 0.94 + ((idx * 17) % 11) * 0.01;
-      colorTint.setRGB(shade, shade, shade);
-      inst.setColorAt(idx, colorTint);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    group.add(inst);
-    return inst;
-  };
-
-  const pineInst =
-    pineTrees.length > 0 ? buildCanopyGroup(pineTrees, buildPineCanopyGeometry(), 108) : null;
-  const leafInst =
-    leafTrees.length > 0
-      ? buildCanopyGroup(leafTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.leafCanopy), 145)
-      : null;
-  const accentInst =
-    accentTrees.length > 0
-      ? buildCanopyGroup(accentTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.accentCanopy), 175)
-      : null;
+  const { trackedTrees, applyTreeMatrix, syncTrees, applySnow } = buildGroves({
+    zone, terrainField, group, geometries, materials, archMaterials, foliageMaterials, bundle, sharedUniforms,
+    allowSkirtTree(tx, ty) {
+      if (getTerrainOrSkirtCell(zone, tx, ty)?.ground !== 'grass') return false;
+      if (ty < 0 && tx >= 21 && tx <= 26) return false;
+      if (tx >= zone.width && ty >= 11 && ty <= 16) return false;
+      if (ty >= zone.height && tx >= 14 && tx <= 21) return false;
+      return ty < 25 || ty > 30;
+    },
+  });
 
   // 13. Lush Instanced 3D Grass Tufts & Low-Profile Wildflowers ([LAYER_OPAQUE] ONLY) + Outlined Obstacles
-  const grassPositions: PlacedInstance[] = [];
-  const flowerPositions: PlacedInstance[] = [];
-  const weedPositions: PlacedInstance[] = [];
-  const twigPositions: PlacedInstance[] = [];
-  const stonePositions: PlacedInstance[] = [];
+  const grassPositions: TrackedClutterEntry[] = [];
+  const flowerPositions: TrackedClutterEntry[] = [];
+  const weedPositions: TrackedClutterEntry[] = [];
+  const twigPositions: TrackedClutterEntry[] = [];
+  const stonePositions: TrackedClutterEntry[] = [];
 
   for (const prop of zone.props) {
     if (prop.kind === 'flower_cluster') {
@@ -2035,9 +1794,9 @@ export function buildHomesteadScene(
       if (blockedByProp) continue;
 
       addVergeGrass(zone, terrainField, grassPositions, tx, ty);
-      const countRoll = scatterRng.next();
-      const tuftCount = countRoll < 0.45 ? 1 : countRoll < 0.72 ? 2 : 0;
-      for (let i = 0; i < tuftCount; i += 1) {
+      if (addUnderstory(zone, terrainField, grassPositions, flowerPositions, tx, ty)) continue;
+      const inField = tx >= 10 && tx <= 23 && ty >= 10 && ty <= 23;
+      if (scatterRng.next() < (inField ? 0.25 : 0.56)) {
         const gx = tx + 0.18 + scatterRng.next() * 0.64;
         const gz = ty + 0.18 + scatterRng.next() * 0.64;
         const gy = terrainField.sampleTerrainY(gx, gz);
@@ -2053,7 +1812,7 @@ export function buildHomesteadScene(
         });
       }
 
-      if (scatterRng.next() < 0.08 && !(tx >= 14 && tx <= 22 && ty >= 2 && ty <= 9)) {
+      if (!inField && scatterRng.next() < 0.08 && !(tx >= 14 && tx <= 22 && ty >= 2 && ty <= 9)) {
         const fx = tx + 0.25 + scatterRng.next() * 0.5;
         const fz = ty + 0.25 + scatterRng.next() * 0.5;
         const fy = terrainField.sampleTerrainY(fx, fz);
@@ -2135,6 +1894,7 @@ export function buildHomesteadScene(
     materials.push(gMat);
     foliageMaterials.push(gMat);
     grassInst = new THREE.InstancedMesh(gGeom, gMat, grassPositions.length);
+    grassInst.frustumCulled = false;
     grassInst.name = 'clutter_grass';
     grassInst.castShadow = false;
     grassInst.receiveShadow = true;
@@ -2169,11 +1929,10 @@ export function buildHomesteadScene(
   });
   materials.push(wMat);
   foliageMaterials.push(wMat);
-  const weedInst = new THREE.InstancedMesh(wGeom, wMat, weedCapacity);
+  const weedInst = new ScatteredInstances(wGeom, wMat, weedCapacity, 0.03);
   weedInst.name = 'clutter_weed';
   weedInst.castShadow = false;
   weedInst.receiveShadow = true;
-  weedInst.frustumCulled = false;
   assignRenderLayers(weedInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(weedInst);
 
@@ -2190,6 +1949,7 @@ export function buildHomesteadScene(
     materials.push(flMat);
     foliageMaterials.push(flMat);
     flowerInst = new THREE.InstancedMesh(flGeom, flMat, flowerPositions.length);
+    flowerInst.frustumCulled = false;
     flowerInst.name = 'clutter_flower';
     flowerInst.castShadow = false;
     flowerInst.receiveShadow = true;
@@ -2221,12 +1981,11 @@ export function buildHomesteadScene(
     instanceIdStride: 1,
   });
   materials.push(twMat);
-  extraArchMaterials.push(twMat);
-  const twigInst = new THREE.InstancedMesh(twGeom, twMat, twigCapacity);
+  archMaterials.push(twMat);
+  const twigInst = new ScatteredInstances(twGeom, twMat, twigCapacity);
   twigInst.name = 'clutter_twig';
   twigInst.castShadow = false;
   twigInst.receiveShadow = true;
-  twigInst.frustumCulled = false;
   assignRenderLayers(twigInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(twigInst);
 
@@ -2246,12 +2005,11 @@ export function buildHomesteadScene(
     instanceIdStride: 1,
   });
   materials.push(stMat);
-  extraArchMaterials.push(stMat);
-  const stoneInst = new THREE.InstancedMesh(stGeom, stMat, stoneCapacity);
+  archMaterials.push(stMat);
+  const stoneInst = new ScatteredInstances(stGeom, stMat, stoneCapacity);
   stoneInst.name = 'clutter_stone';
   stoneInst.castShadow = false;
   stoneInst.receiveShadow = true;
-  stoneInst.frustumCulled = false;
   assignRenderLayers(stoneInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
   skirtStonePositions.forEach((p, idx) => {
     dummy.position.set(p.x, p.y, p.z);
@@ -2280,12 +2038,11 @@ export function buildHomesteadScene(
     instanceIdStride: 1,
   });
   materials.push(coalMat);
-  extraArchMaterials.push(coalMat);
-  const coalRockInst = new THREE.InstancedMesh(coalGeom, coalMat, coalCapacity);
+  archMaterials.push(coalMat);
+  const coalRockInst = new ScatteredInstances(coalGeom, coalMat, coalCapacity);
   coalRockInst.name = 'clutter_coal_rock';
   coalRockInst.castShadow = false;
   coalRockInst.receiveShadow = true;
-  coalRockInst.frustumCulled = false;
   assignRenderLayers(coalRockInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
   group.add(coalRockInst);
 
@@ -2362,7 +2119,7 @@ export function buildHomesteadScene(
   });
   materials.push(reedMat);
   foliageMaterials.push(reedMat);
-  const reedInst = new THREE.InstancedMesh(reedGeom, reedMat, reedSpots.length);
+  const reedInst = new ScatteredInstances(reedGeom, reedMat, reedSpots.length, 0.1);
   reedInst.name = 'clutter_reed';
   reedInst.castShadow = false;
   reedInst.receiveShadow = true;
@@ -2408,7 +2165,7 @@ export function buildHomesteadScene(
   });
   materials.push(lilyMat);
   foliageMaterials.push(lilyMat);
-  const lilyInst = new THREE.InstancedMesh(lilyGeom, lilyMat, lilySpots.length);
+  const lilyInst = new ScatteredInstances(lilyGeom, lilyMat, lilySpots.length, 0.01);
   lilyInst.name = 'clutter_lily';
   lilyInst.castShadow = false;
   lilyInst.receiveShadow = true;
@@ -2456,8 +2213,8 @@ export function buildHomesteadScene(
     instanceIdStride: 1,
   });
   materials.push(shoreStoneMat);
-  extraArchMaterials.push(shoreStoneMat);
-  const shoreStoneInst = new THREE.InstancedMesh(shoreStoneGeom, shoreStoneMat, shoreStoneSpots.length);
+  archMaterials.push(shoreStoneMat);
+  const shoreStoneInst = new ScatteredInstances(shoreStoneGeom, shoreStoneMat, shoreStoneSpots.length);
   shoreStoneInst.name = 'clutter_shore_stone';
   shoreStoneInst.castShadow = false;
   shoreStoneInst.receiveShadow = true;
@@ -2472,26 +2229,6 @@ export function buildHomesteadScene(
   });
   shoreStoneInst.instanceMatrix.needsUpdate = true;
   group.add(shoreStoneInst);
-
-  const archMaterials: PixelToonMaterial[] = [
-    archBaseMat,
-    archOcclusionMat,
-    roofOcclusionMat,
-    workbenchMat,
-    binMat,
-    wellMat,
-    coopMat,
-    barnPadMat,
-    windmillTowerMat,
-    windmillBladesMat,
-    restoredWmTowerMat,
-    windmillSailsMat,
-    bridgeMat,
-    restoredBridgeMat,
-    lanternPostMat,
-    ...extraArchMaterials,
-  ];
-  if (trunkMat) archMaterials.push(trunkMat);
 
   // Cozy 3D Winter Snow-Cap Trim along Farmhouse roof ridge, eaves, porch canopy & well roof
   addRoofRidgeSnowCap(snowBuilder, 18.0, 4.14, 4.0, 7.05, 1.98, 1.56, 7.06);
@@ -2508,10 +2245,6 @@ export function buildHomesteadScene(
       trimColor: PALETTE.snowShadow,
     });
   }
-
-  // Dynamic Homestead Signpost & Rest Bench Props
-  buildZoneSignposts(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
-  buildZoneRestBenches(zone, group, geometries, materials, archMaterials, sharedUniforms, bundle, snowBuilder);
 
   const snowGeom = snowBuilder.build();
   geometries.push(snowGeom);
@@ -2535,68 +2268,6 @@ export function buildHomesteadScene(
 
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
-  group.traverse((obj) => {
-    if (obj instanceof THREE.InstancedMesh) {
-      obj.frustumCulled = false;
-    }
-  });
-
-  interface TrackedTree {
-    readonly key: string;
-    readonly tx: number;
-    readonly ty: number;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly scale: number;
-    readonly rot: number;
-    readonly trunkIndex: number;
-    readonly canopyMesh: THREE.InstancedMesh | null;
-    readonly canopyIndex: number;
-    hidden: boolean;
-    animMode: 'idle' | 'hit' | 'falling' | 'felled';
-    animAge: number;
-    animDuration: number;
-    dirX: number;
-    dirZ: number;
-  }
-
-  const trackedTrees = new Map<string, TrackedTree>();
-
-  const registerTreeGroup = (
-    trees: PlacedInstance[],
-    trunkOffset: number,
-    canopyMesh: THREE.InstancedMesh | null,
-  ) => {
-    for (let i = 0; i < trees.length; i += 1) {
-      const tr = trees[i]!;
-      if (tr.tx === undefined || tr.ty === undefined) continue;
-      const key = `${tr.tx},${tr.ty}`;
-      trackedTrees.set(key, {
-        key,
-        tx: tr.tx,
-        ty: tr.ty,
-        x: tr.x,
-        y: tr.y,
-        z: tr.z,
-        scale: tr.scale,
-        rot: tr.rot,
-        trunkIndex: trunkOffset + i,
-        canopyMesh,
-        canopyIndex: i,
-        hidden: false,
-        animMode: 'idle',
-        animAge: 0,
-        animDuration: 0,
-        dirX: 1,
-        dirZ: 0,
-      });
-    }
-  };
-
-  registerTreeGroup(pineTrees, 0, pineInst);
-  registerTreeGroup(leafTrees, pineTrees.length, leafInst);
-  registerTreeGroup(accentTrees, pineTrees.length + leafTrees.length, accentInst);
 
   interface HomesteadPooledBucket {
     kind: 'weed' | 'twig' | 'stone' | 'coal_rock';
@@ -2604,21 +2275,20 @@ export function buildHomesteadScene(
     baseOffset: number;
     maxDynamic: number;
     baseScale: number;
-    lastSignature: string;
+    lastSignature?: string;
   }
 
   const pooledHomesteadBuckets: HomesteadPooledBucket[] = [
-    { kind: 'weed', mesh: weedInst, baseOffset: 0, maxDynamic: weedCapacity, baseScale: 1.0, lastSignature: '' },
-    { kind: 'twig', mesh: twigInst, baseOffset: 0, maxDynamic: twigCapacity, baseScale: 0.95, lastSignature: '' },
+    { kind: 'weed', mesh: weedInst, baseOffset: 0, maxDynamic: weedCapacity, baseScale: 1.0 },
+    { kind: 'twig', mesh: twigInst, baseOffset: 0, maxDynamic: twigCapacity, baseScale: 0.95 },
     {
       kind: 'stone',
       mesh: stoneInst,
       baseOffset: skirtStonePositions.length,
       maxDynamic: playableStoneCapacity,
       baseScale: 1.0,
-      lastSignature: '',
     },
-    { kind: 'coal_rock', mesh: coalRockInst, baseOffset: 0, maxDynamic: coalCapacity, baseScale: 1.0, lastSignature: '' },
+    { kind: 'coal_rock', mesh: coalRockInst, baseOffset: 0, maxDynamic: coalCapacity, baseScale: 1.0 },
   ];
 
   const syncHomesteadPools = (targetZone: ZoneState): boolean => {
@@ -2633,7 +2303,7 @@ export function buildHomesteadScene(
           }
         }
       }
-      const sig = coords.map((c) => `${c.x},${c.y}`).join(';');
+      const sig = coords.map((c) => `${c.x},${c.y},${c.elevY}`).join(';');
       if (sig === bucket.lastSignature) continue;
       bucket.lastSignature = sig;
       changed = true;
@@ -2661,44 +2331,6 @@ export function buildHomesteadScene(
   };
 
   syncHomesteadPools(zone);
-
-  const tmpAxis = new THREE.Vector3();
-  const tmpUp = new THREE.Vector3(0, 1, 0);
-  const tmpPosVec = new THREE.Vector3();
-  const tmpScaleVec = new THREE.Vector3();
-  const tmpTiltQuat = new THREE.Quaternion();
-  const tmpBaseQuat = new THREE.Quaternion();
-  const tmpCompositeQuat = new THREE.Quaternion();
-  const tmpMatrix = new THREE.Matrix4();
-
-  const applyTreeMatrix = (tr: TrackedTree, tiltAngle: number, scaleMult: number) => {
-    if (scaleMult <= 0.001) {
-      dummy.position.set(0, -100, 0);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(0);
-      dummy.updateMatrix();
-      tmpMatrix.copy(dummy.matrix);
-    } else {
-      tmpAxis.set(-tr.dirZ, 0, tr.dirX);
-      if (tmpAxis.lengthSq() < 1e-6) tmpAxis.set(0, 0, 1);
-      tmpAxis.normalize();
-      tmpTiltQuat.setFromAxisAngle(tmpAxis, tiltAngle);
-      tmpBaseQuat.setFromAxisAngle(tmpUp, tr.rot);
-      tmpCompositeQuat.multiplyQuaternions(tmpTiltQuat, tmpBaseQuat);
-      tmpPosVec.set(tr.x, tr.y, tr.z);
-      tmpScaleVec.setScalar(tr.scale * scaleMult);
-      tmpMatrix.compose(tmpPosVec, tmpCompositeQuat, tmpScaleVec);
-    }
-
-    if (trunkInst) {
-      trunkInst.setMatrixAt(tr.trunkIndex, tmpMatrix);
-      trunkInst.instanceMatrix.needsUpdate = true;
-    }
-    if (tr.canopyMesh) {
-      tr.canopyMesh.setMatrixAt(tr.canopyIndex, tmpMatrix);
-      tr.canopyMesh.instanceMatrix.needsUpdate = true;
-    }
-  };
 
   let currentRestorationStage = 0;
 
@@ -2734,9 +2366,10 @@ export function buildHomesteadScene(
       bridgeLightSouth.intensity = bridgeRestored ? 1.15 : 0;
 
       const windmillRestored = currentRestorationStage >= 3;
-      ruinTowerMesh.visible = !windmillRestored;
+      const towerCount = windmillRestored ? restoredCount : ruinCount;
+      buildings.geometry.setDrawRange(windmillRestored ? ruinCount : 0, permanentCount + towerCount);
       ruinBladesMesh.visible = !windmillRestored;
-      restoredWindmillGroup.visible = windmillRestored;
+      windmillSailsMesh.visible = windmillRestored;
       windmillPointLight.intensity = windmillRestored ? 1.1 : 0;
     },
     applySeasonBundle(nextBundle: SeasonalTextureBundle) {
@@ -2747,33 +2380,14 @@ export function buildHomesteadScene(
       for (const m of foliageMaterials) {
         m.setMap(nextBundle.foliageAtlas, [FOLIAGE_ATLAS_SPEC.width, FOLIAGE_ATLAS_SPEC.height]);
       }
+      applySnow(nextBundle);
       winterSnowMesh.visible = nextBundle.season === 'winter';
     },
     syncObstacles(targetZone: ZoneState): boolean {
       if (targetZone.id !== zone.id) {
         return false;
       }
-      let changed = false;
-
-      for (const tr of trackedTrees.values()) {
-        if (tr.animMode === 'falling') {
-          continue;
-        }
-        const tile = getTile(targetZone, tr.tx, tr.ty);
-        const present = tile?.obstacle?.kind === 'tree';
-        if (!present && !tr.hidden) {
-          tr.hidden = true;
-          tr.animMode = 'felled';
-          applyTreeMatrix(tr, 0, 0);
-          changed = true;
-        } else if (present && tr.hidden) {
-          tr.hidden = false;
-          tr.animMode = 'idle';
-          applyTreeMatrix(tr, 0, 1);
-          changed = true;
-        }
-      }
-
+      let changed = syncTrees(targetZone);
       if (syncHomesteadPools(targetZone)) {
         changed = true;
       }
@@ -2820,7 +2434,7 @@ export function buildHomesteadScene(
     },
     update(_dt: number, elapsedSeconds: number) {
       if (currentRestorationStage >= 3) {
-        windmillSailsPivot.rotation.z = Math.PI * 0.25 - elapsedSeconds * 0.72;
+        windmillSailsMesh.rotation.z = Math.PI * 0.25 - elapsedSeconds * 0.72;
       }
       forageRenderer.update(elapsedSeconds);
     },
@@ -2860,6 +2474,12 @@ export function buildHomesteadScene(
       updateTileHoverReticle(hoverReticle, hoverReticleMaterial, targetZone, hovered, time);
     },
     dispose() {
+      group.traverse(object => {
+        if (object instanceof THREE.InstancedMesh) object.dispose();
+      });
+      hoverReticle.traverse(object => {
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+      });
       forageRenderer.dispose();
       for (const geom of geometries) {
         geom.dispose();
@@ -2880,649 +2500,118 @@ export function buildFarmhouseScene(
   initialGrandMaster = false,
 ): FarmhouseSceneObjects {
   const group = new THREE.Group();
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
 
-  const floorY = PORCH_HEIGHT;
+  function addSolid(
+    name: string,
+    geometry: THREE.BufferGeometry,
+    outlineObjectId: number,
+    options: Partial<ConstructorParameters<typeof PixelToonMaterial>[0]> = {},
+  ) {
+    const material = new PixelToonMaterial({
+      sharedUniforms, vertexColors: true, outlineObjectId, ...options,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.position.y = PORCH_HEIGHT;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+    group.add(mesh);
+    return mesh;
+  }
 
-  // 1. Warm Cedar Plank Floorboards + Dark Timber Surround Skirt + Woven Rug + Door Mat
-  const floorBuilder = new GeometryBuilder();
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const uv = computeAtlasUVRect(
-        TERRAIN_ATLAS_SPEC,
-        TERRAIN_SLOTS.wood,
-        (tx & 1) * 16,
-        (ty & 1) * 16,
-        16,
-        16,
-      );
-      floorBuilder.addQuad(
-        v3(tx, floorY, ty),
-        v3(tx + 1, floorY, ty),
-        v3(tx + 1, floorY, ty + 1),
-        v3(tx, floorY, ty + 1),
-        v3(0, 1, 0),
-        uv.u0,
-        uv.v0,
-        uv.u1,
-        uv.v1,
-      );
+  function addGlow(name: string, geometry: THREE.BufferGeometry, id: number, emissive: string) {
+    const mesh = addSolid(name, geometry, id, { emissive, emissiveNightScaled: false });
+    mesh.castShadow = false;
+    assignRenderLayers(mesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
+    return mesh;
+  }
+
+  const floor = addSolid('farmhouse_floor', buildFloor(zone.width, zone.height), 1, {
+    map: bundle.terrainAtlas,
+  });
+  floor.castShadow = false;
+  addSolid('farmhouse_cutaway_walls', buildCutaway(), 10);
+  const backdrop = { occlusionCutout: true, occlusionRadius: 0.11, occlusionInnerRadius: 0.055 };
+  const north = addSolid('farmhouse_backdrop_walls', buildNorthWall(), 10, backdrop);
+  const west = addSolid('farmhouse_west_wall', buildWestWall(), 10, backdrop);
+  const window = addGlow('farmhouse_window', buildWindow(), 12, PALETTE.snowHighlight);
+  cutAwayNearWall(north, 'z');
+  cutAwayNearWall(west, 'x');
+  cutAwayNearWall(window, 'x');
+
+  addSolid('farmhouse_furniture', buildFurniture(), 20);
+  const flame = addGlow('farmhouse_flame', buildFlame(), 36, PALETTE.hearthOrange);
+  flame.position.set(7, PORCH_HEIGHT + 7 / 16, 27 / 16);
+  const embers = addGlow('farmhouse_kitchen_burner', buildEmbers(), 38, PALETTE.warmLantern);
+  const effects = addFarmhouseEffects(group, window.material, flame, embers.material);
+  effects.setSeason(bundle.season);
+
+  const trophies = [1, 2, 3, 4].map(stage => {
+    const trophy = addSolid(`farmhouse_trophy_${stage}`, buildTrophy(stage), 39 + stage, {
+      emissive: PALETTE.fireflyGlow,
+      emissiveIntensity: stage === 4 ? 0.4 : 0,
+      emissiveNightScaled: false,
+    });
+    trophy.position.set((145 + stage * 6) / 16, PORCH_HEIGHT + 18 / 16, 1.5);
+    if (stage === 4) trophy.layers.enable(LAYER_EMISSIVE);
+    return trophy;
+  });
+  function setRestorationStage(stage: number) {
+    for (let index = 0; index < trophies.length; index++) {
+      trophies[index]!.visible = stage >= index + 1;
     }
   }
-  // Dark outer foundation plinth under cabin (#1b1620 / deep bark)
-  floorBuilder.addTiledBox(
-    zone.width * 0.5,
-    floorY - 0.42,
-    zone.height * 0.5,
-    zone.width + 0.25,
-    0.75,
-    zone.height + 0.25,
-    TERRAIN_ATLAS_SPEC,
-    TERRAIN_SLOTS.cliff,
-    '#342938',
-  );
-  // Braided woven hearth rug (x: 5.0..8.6, z: 2.8..5.4) rendered as one cohesive woven frame
-  const rugUv = computeAtlasUVRect(TERRAIN_ATLAS_SPEC, TERRAIN_SLOTS.hearthRug, 0, 0, 32, 32);
-  floorBuilder.addQuad(
-    v3(5.0, floorY + 0.025, 2.8),
-    v3(8.6, floorY + 0.025, 2.8),
-    v3(8.6, floorY + 0.025, 5.4),
-    v3(5.0, floorY + 0.025, 5.4),
-    v3(0, 1, 0),
-    rugUv.u0,
-    rugUv.v0,
-    rugUv.u1,
-    rugUv.v1,
-  );
-  // Warm entry exit doormat (x: 5..7, z: 9..10)
-  floorBuilder.addQuad(
-    v3(5.125, floorY + 0.025, 9.05),
-    v3(6.875, floorY + 0.025, 9.05),
-    v3(6.875, floorY + 0.025, 9.8),
-    v3(5.125, floorY + 0.025, 9.8),
-    v3(0, 1, 0),
-    rugUv.u0,
-    rugUv.v0,
-    rugUv.u1,
-    rugUv.v1,
-    PALETTE.sand,
-  );
+  setRestorationStage(initialRestorationStage);
 
-  const floorGeom = floorBuilder.build();
-  geometries.push(floorGeom);
-  const floorMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
-    outlineObjectId: 1,
-    receiveShadow: true,
-  });
-  materials.push(floorMat);
-  const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-  floorMesh.receiveShadow = true;
-  assignRenderLayers(floorMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(floorMesh);
-
-  // 2. Interior Walls: Backdrop North & West Walls keep occlusionCutout; South & East Cutaway Walls stay crisp & un-stippled
-  const backdropWallBuilder = new GeometryBuilder();
-  const cutawayWallBuilder = new GeometryBuilder();
-  const northHeight = 2.125;
-  const cutawayHeight = 0.4375;
-
-  // North Wall segments leaving recess for Mullioned Window at x=1.5..3.0
-  backdropWallBuilder.addTiledBox(
-    0.75,
-    floorY + northHeight * 0.5,
-    0.5,
-    1.5,
-    northHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    7.5,
-    floorY + northHeight * 0.5,
-    0.5,
-    9.0,
-    northHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    2.25,
-    floorY + 0.4375,
-    0.5,
-    1.5,
-    0.875,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    2.25,
-    floorY + 1.875,
-    0.5,
-    1.5,
-    0.5,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    6.0,
-    floorY + northHeight + 0.09375,
-    0.5,
-    12.0,
-    0.1875,
-    1.0,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  // West Wall (x: 0.0625..0.9375, z: 0.9375..10.0) flush against North wall
-  backdropWallBuilder.addTiledBox(
-    0.5,
-    floorY + northHeight * 0.5,
-    5.46875,
-    0.875,
-    northHeight,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  backdropWallBuilder.addTiledBox(
-    0.5,
-    floorY + northHeight + 0.09375,
-    5.5,
-    1.0,
-    0.1875,
-    9.0,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  const backdropWallGeom = backdropWallBuilder.build();
-  geometries.push(backdropWallGeom);
-  const wallMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: true,
-    occlusionRadius: 0.11,
-    occlusionInnerRadius: 0.055,
-  });
-  materials.push(wallMat);
-  const wallMesh = new THREE.Mesh(backdropWallGeom, wallMat);
-  wallMesh.name = 'farmhouse_backdrop_walls';
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  assignRenderLayers(wallMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(wallMesh);
-
-  // East Cutaway Wainscot Wall (x: 11.0625..11.9375, z: 0.9375..10.0)
-  cutawayWallBuilder.addTiledBox(
-    11.5,
-    floorY + cutawayHeight * 0.5,
-    5.46875,
-    0.875,
-    cutawayHeight,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    11.5,
-    floorY + cutawayHeight + 0.0625,
-    5.46875,
-    0.95,
-    0.125,
-    9.0625,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-
-  // South Cutaway Front Walls flush against West/East corners & doorway jambs (no stipple or seam gaps)
-  cutawayWallBuilder.addTiledBox(
-    2.953125,
-    floorY + cutawayHeight * 0.5,
-    9.5,
-    4.03125,
-    cutawayHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    2.953125,
-    floorY + cutawayHeight + 0.0625,
-    9.5,
-    4.03125,
-    0.125,
-    0.95,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    9.046875,
-    floorY + cutawayHeight * 0.5,
-    9.5,
-    4.03125,
-    cutawayHeight,
-    0.875,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.plasterTimber,
-  );
-  cutawayWallBuilder.addTiledBox(
-    9.028125,
-    floorY + cutawayHeight + 0.0625,
-    9.5,
-    3.99375,
-    0.125,
-    0.95,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  // Full-depth doorway timber jamb caps + stone threshold sill
-  cutawayWallBuilder.addTiledBox(
-    5.0625,
-    floorY + 0.36,
-    9.5,
-    0.1875,
-    0.72,
-    0.98,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    6.9375,
-    floorY + 0.36,
-    9.5,
-    0.1875,
-    0.72,
-    0.98,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.cedarPlanks,
-  );
-  cutawayWallBuilder.addTiledBox(
-    6.0,
-    floorY + 0.008,
-    9.5,
-    1.6875,
-    0.016,
-    0.92,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.dressedStone,
-  );
-
-  const cutawayWallGeom = cutawayWallBuilder.build();
-  geometries.push(cutawayWallGeom);
-  const cutawayWallMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: false,
-  });
-  materials.push(cutawayWallMat);
-  const cutawayWallMesh = new THREE.Mesh(cutawayWallGeom, cutawayWallMat);
-  cutawayWallMesh.name = 'farmhouse_cutaway_walls';
-  cutawayWallMesh.castShadow = true;
-  cutawayWallMesh.receiveShadow = true;
-  assignRenderLayers(cutawayWallMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(cutawayWallMesh);
-
-  // 3. Mullioned Window Pane + Soft Dynamic Daylight/Moonlight Shaft
-  const winBuilder = new GeometryBuilder();
-  winBuilder.addTiledBox(
-    2.25,
-    floorY + 1.25,
-    0.9375,
-    1.25,
-    0.875,
-    0.125,
-    EMISSIVE_ATLAS_SPEC,
-    EMISSIVE_SLOTS.windowPane,
-  );
-  const winGeom = winBuilder.build();
-  geometries.push(winGeom);
-  const winMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 12,
-    emissive: PALETTE.warmLantern,
-    emissiveIntensity: 0.72,
+  const crown = addSolid('farmhouse_mastery_crown', buildCrown(), 45, {
+    emissive: PALETTE.sunflowerGold,
+    emissiveIntensity: 0.5,
     emissiveNightScaled: false,
   });
-  materials.push(winMat);
-  const winMesh = new THREE.Mesh(winGeom, winMat);
-  assignRenderLayers(winMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(winMesh);
-
-  const shaftGeom = new THREE.PlaneGeometry(1.35, 2.5);
-  shaftGeom.rotateX(-Math.PI * 0.5);
-  geometries.push(shaftGeom);
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#ffdf9a'),
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-  });
-  materials.push(shaftMat);
-  const shaftMesh = new THREE.Mesh(shaftGeom, shaftMat);
-  shaftMesh.position.set(2.35, floorY + 0.012, 2.25);
-  shaftMesh.rotation.y = 0.18;
-  assignRenderLayers(shaftMesh, [LAYER_FX]);
-  group.add(shaftMesh);
-
-  // 4. Cozy Furniture Props (Bed, Stone Hearth Fireplace, Trophy Shelf Frame, Almanac Desk)
-  const furnBuilder = new GeometryBuilder();
-
-  // Quilted Wooden Bed (x: 3..5, z: 2..4)
-  furnBuilder.addTiledBox(4.0, floorY + 0.25, 3.0, 1.75, 0.25, 1.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(4.0, floorY + 0.6875, 2.125, 1.8125, 0.75, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(4.0, floorY + 0.4375, 3.875, 1.8125, 0.375, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  // Mattress & fluffy cream pillow
-  furnBuilder.addTiledBox(4.0, floorY + 0.4375, 2.95, 1.5625, 0.1875, 1.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(4.0, floorY + 0.59375, 2.4375, 1.125, 0.125, 0.4375, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  // Patchwork quilt blocks
-  furnBuilder.addTiledBox(3.625, floorY + 0.5625, 3.25, 0.75, 0.125, 0.9375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(4.375, floorY + 0.5625, 3.25, 0.75, 0.125, 0.9375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.waterMid);
-  furnBuilder.addTiledBox(4.0, floorY + 0.575, 3.3125, 0.4375, 0.125, 0.4375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  // Nightstand + small lantern (x: 2.35, z: 2.4)
-  furnBuilder.addTiledBox(2.35, floorY + 0.3125, 2.4, 0.625, 0.625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-
-  // Kitchen Counter + Cast-Iron Hearth Stove + Simmering Copper Pot + Spice Shelf (x: 1..3, z: 1..2)
-  // Cast-iron hearth stove (west half, x: 1.0..1.875, z: 1.0..1.875)
-  furnBuilder.addTiledBox(1.4375, floorY + 0.0625, 1.4375, 0.875, 0.125, 0.875, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.darkStone);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.4375, 1.4375, 0.75, 0.625, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.slate);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.375, 1.78125, 0.4375, 0.3125, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.nightAmbient);
-  furnBuilder.addTiledBox(1.4375, floorY + 0.78125, 1.4375, 0.8125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
-  furnBuilder.addTiledBox(1.25, floorY + 1.4375, 1.25, 0.25, 1.25, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.darkStone);
-  // Simmering copper soup pot
-  furnBuilder.addTiledBox(1.5, floorY + 0.9375, 1.46875, 0.375, 0.25, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.hearthOrange);
-  furnBuilder.addTiledBox(1.5, floorY + 1.09375, 1.46875, 0.3125, 0.0625, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.autumnOchre);
-  furnBuilder.addTiledBox(1.5, floorY + 1.15625, 1.46875, 0.125, 0.0625, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  // Warm oak & terracotta prep counter (east half under window, top at 0.8125 < window sill 0.875)
-  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.4375, 1.0625, 0.75, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmCedar);
-  furnBuilder.addTiledBox(2.40625, floorY + 0.375, 1.8125, 0.875, 0.5, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(2.40625, floorY + 0.78125, 1.4375, 1.125, 0.0625, 0.8125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sand);
-  furnBuilder.addTiledBox(2.3125, floorY + 0.828125, 1.4375, 0.4375, 0.03125, 0.375, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(2.75, floorY + 0.84375, 1.375, 0.1875, 0.0625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassMid);
-  // Warm spice shelf on solid west wall above stove
-  furnBuilder.addTiledBox(1.0625, floorY + 1.3125, 1.6875, 0.1875, 0.0625, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.5, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.roofTerracotta, PALETTE.roofTerracotta);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.6875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.sunflowerGold);
-  furnBuilder.addTiledBox(1.0625, floorY + 1.40625, 1.875, 0.125, 0.125, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.springGrassLight);
-
-  // Stone Hearth Fireplace (x: 6..8, z: 1..2) with recessed opening for firebox
-  furnBuilder.addTiledBox(7.0, floorY + 0.09375, 1.5, 2.0, 0.1875, 1.0, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 1.0, 1.22, 1.875, 1.875, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(6.265625, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.734375, floorY + 0.5625, 1.595, 0.40625, 0.75, 0.31, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 1.4375, 1.375, 1.875, 1.0, 0.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  furnBuilder.addTiledBox(7.0, floorY + 2.1875, 1.3125, 1.125, 0.5625, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone);
-  // Cedar mantle & decorative candle/kettle
-  furnBuilder.addTiledBox(7.0, floorY + 1.1875, 1.625, 2.0, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(6.4, floorY + 1.375, 1.625, 0.1875, 0.25, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(7.55, floorY + 1.34375, 1.625, 0.25, 0.1875, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.autumnOchre);
-  // Dark firebox backing recessed cleanly behind firewood logs & flames
-  furnBuilder.addTiledBox(7.0, floorY + 0.5625, 1.56, 1.0625, 0.75, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#221a24');
-  furnBuilder.addTiledBox(7.0, floorY + 0.25, 1.74, 0.75, 0.15625, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, PALETTE.wetTilled);
-
-  // Valley Trophy Shelf (x: 9..11, z: 1..2) with recessed back panel so trophies sit visibly on the ledges
-  furnBuilder.addTiledBox(10.0, floorY + 0.875, 1.15, 1.875, 1.75, 0.1875, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(9.15, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.85, floorY + 0.875, 1.40, 0.1875, 1.75, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.0, floorY + 1.70, 1.40, 1.875, 0.125, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(10.0, floorY + 0.5, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  furnBuilder.addTiledBox(10.0, floorY + 1.0625, 1.43, 1.625, 0.09375, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-
-  // Weathervane / Almanac Desk & Stool (x: 9..11, z: 4..6)
-  furnBuilder.addTiledBox(10.0, floorY + 0.75, 5.0, 1.375, 0.125, 1.75, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  for (const [lx, lz] of [
-    [9.4, 4.25],
-    [10.6, 4.25],
-    [9.4, 5.75],
-    [10.6, 5.75],
-  ] as const) {
-    furnBuilder.addTiledBox(lx, floorY + 0.375, lz, 0.15625, 0.75, 0.15625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  }
-  furnBuilder.addTiledBox(8.75, floorY + 0.375, 5.0, 0.5, 0.125, 0.5, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  furnBuilder.addTiledBox(8.75, floorY + 0.1875, 5.0, 0.25, 0.375, 0.25, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-  // Open Almanac parchment + bookmark
-  furnBuilder.addTiledBox(9.8, floorY + 0.85, 4.65, 0.5, 0.08, 0.625, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(9.8, floorY + 0.9, 4.65, 0.0625, 0.03, 0.5625, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.roofTerracotta);
-  // Elder Oren's Day 1 arrival envelope + red wax seal
-  furnBuilder.addTiledBox(9.95, floorY + 0.84, 5.45, 0.4375, 0.04, 0.3125, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.creamPlaster);
-  furnBuilder.addTiledBox(9.95, floorY + 0.865, 5.45, 0.1, 0.03, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.mapleCrimson);
-  // Brass desk weathervane model
-  furnBuilder.addTiledBox(10.4, floorY + 1.0, 5.1, 0.125, 0.4, 0.125, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
-  furnBuilder.addTiledBox(10.4, floorY + 1.2, 5.1, 0.4375, 0.0625, 0.0625, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold);
-
-  const furnGeom = furnBuilder.build();
-  geometries.push(furnGeom);
-  const furnMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 20,
-    receiveShadow: true,
-  });
-  materials.push(furnMat);
-  const furnMesh = new THREE.Mesh(furnGeom, furnMat);
-  furnMesh.castShadow = true;
-  furnMesh.receiveShadow = true;
-  assignRenderLayers(furnMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(furnMesh);
-
-  // 5. Flickering Fireplace Flames & Nightstand Lamp ([LAYER_OPAQUE, LAYER_EMISSIVE])
-  const flameBuilder = new GeometryBuilder();
-  flameBuilder.addTiledBox(0, 0.20, 0, 0.54, 0.38, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.hearthOrange);
-  flameBuilder.addTiledBox(-0.12, 0.34, 0.02, 0.24, 0.34, 0.18, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
-  flameBuilder.addTiledBox(0.12, 0.30, -0.01, 0.20, 0.28, 0.16, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.fireflyGlow);
-  const flameGeom = flameBuilder.build();
-  geometries.push(flameGeom);
-  const flameMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 36,
-    emissive: PALETTE.hearthOrange,
-    emissiveIntensity: 1.45,
-    emissiveNightScaled: false,
-  });
-  materials.push(flameMat);
-  const flameMesh = new THREE.Mesh(flameGeom, flameMat);
-  flameMesh.position.set(7.0, floorY + 0.28, 1.80);
-  assignRenderLayers(flameMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(flameMesh);
-
-  const bedsideLampGeom = new THREE.BoxGeometry(0.22, 0.26, 0.22);
-  geometries.push(bedsideLampGeom);
-  const bedsideLampMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 37,
-    emissive: PALETTE.warmLantern,
-    emissiveIntensity: 1.2,
-    emissiveNightScaled: false,
-  });
-  materials.push(bedsideLampMat);
-  const bedsideLampMesh = new THREE.Mesh(bedsideLampGeom, bedsideLampMat);
-  bedsideLampMesh.position.set(2.35, floorY + 0.76, 2.4);
-  assignRenderLayers(bedsideLampMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(bedsideLampMesh);
-
-  const stoveEmberGeom = new THREE.BoxGeometry(0.28, 0.16, 0.04);
-  geometries.push(stoveEmberGeom);
-  const stoveEmberMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 38,
-    emissive: PALETTE.hearthOrange,
-    emissiveIntensity: 1.25,
-    emissiveNightScaled: false,
-  });
-  materials.push(stoveEmberMat);
-  const stoveEmberMesh = new THREE.Mesh(stoveEmberGeom, stoveEmberMat);
-  stoveEmberMesh.name = 'farmhouse_kitchen_burner';
-  stoveEmberMesh.position.set(1.4375, floorY + 0.375, 1.825);
-  assignRenderLayers(stoveEmberMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(stoveEmberMesh);
-
-  // 6. Stage-Reactive Valley Trophies on Trophy Shelf (Stages 1..4)
-  const trophyMeshes: THREE.Mesh[] = [];
-  const createTrophy = (
-    x: number,
-    y: number,
-    z: number,
-    colorHex: string,
-    emissive: boolean,
-  ): THREE.Mesh => {
-    const tb = new GeometryBuilder();
-    tb.addTiledBox(0, 0.06, 0, 0.26, 0.12, 0.26, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.warmBark);
-    if (emissive) {
-      tb.addTiledBox(0, 0.18, 0, 0.2, 0.12, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-      tb.addTiledBox(-0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0.07, 0.3, -0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(-0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0.07, 0.3, 0.07, 0.06, 0.14, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-      tb.addTiledBox(0, 0.32, 0, 0.1, 0.18, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
-    } else {
-      tb.addTiledBox(0, 0.24, 0, 0.2, 0.26, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, colorHex);
-    }
-    const tGeom = tb.build();
-    geometries.push(tGeom);
-    const tMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 40 + trophyMeshes.length,
-      ...(emissive
-        ? {
-            emissive: PALETTE.fireflyGlow,
-            emissiveIntensity: 0.85,
-            emissiveNightScaled: false,
-          }
-        : {}),
-    });
-    materials.push(tMat);
-    const tMesh = new THREE.Mesh(tGeom, tMat);
-    tMesh.position.set(x, floorY + y, z);
-    tMesh.castShadow = true;
-    assignRenderLayers(
-      tMesh,
-      emissive ? [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE] : [LAYER_OPAQUE, LAYER_OUTLINE],
-    );
-    group.add(tMesh);
-    trophyMeshes.push(tMesh);
-    return tMesh;
-  };
-
-  createTrophy(9.45, 1.12, 1.48, PALETTE.stone, false);
-  createTrophy(9.82, 1.12, 1.48, PALETTE.sunflowerGold, false);
-  createTrophy(10.18, 1.12, 1.48, PALETTE.creamPlaster, false);
-  createTrophy(10.55, 1.12, 1.48, PALETTE.fireflyGlow, true);
-
-  let currentStage = initialRestorationStage;
-  const applyRestorationStage = (stage: number) => {
-    currentStage = Math.max(0, Math.min(4, Math.floor(stage)));
-    trophyMeshes.forEach((mesh, idx) => {
-      mesh.visible = currentStage >= idx + 1;
-    });
-  };
-  applyRestorationStage(initialRestorationStage);
-
-  // 7. Radiant 3D Golden Valley Mastery Crown atop Trophy Shelf (6/6 Grand Master)
-  const crownBuilder = new GeometryBuilder();
-  crownBuilder.addTiledBox(0, 0.04, 0, 0.56, 0.08, 0.44, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks, PALETTE.mapleCrimson);
-  crownBuilder.addTiledBox(0, 0.13, 0, 0.42, 0.1, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-  crownBuilder.addTiledBox(0, 0.22, 0, 0.28, 0.08, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.mapleCrimson);
-  for (const [cx, cz] of [
-    [-0.17, -0.13],
-    [0.17, -0.13],
-    [-0.17, 0.13],
-    [0.17, 0.13],
-  ] as const) {
-    crownBuilder.addTiledBox(cx, 0.24, cz, 0.08, 0.14, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-    crownBuilder.addTiledBox(cx, 0.33, cz, 0.06, 0.06, 0.06, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.warmLantern);
-  }
-  crownBuilder.addTiledBox(0, 0.27, 0.14, 0.1, 0.18, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.sunflowerGold);
-  crownBuilder.addTiledBox(0, 0.38, 0.14, 0.08, 0.08, 0.08, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
-  crownBuilder.addTiledBox(0, 0.31, 0, 0.12, 0.14, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, PALETTE.fireflyGlow);
-
-  const crownGeom = crownBuilder.build();
-  geometries.push(crownGeom);
-  const crownMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 45,
-    emissive: PALETTE.fireflyGlow,
-    emissiveIntensity: 0.9,
-    emissiveNightScaled: false,
-  });
-  materials.push(crownMat);
-  const crownMesh = new THREE.Mesh(crownGeom, crownMat);
-  crownMesh.name = 'farmhouse_mastery_crown';
-  crownMesh.position.set(10.0, floorY + 1.7625, 1.4);
-  crownMesh.castShadow = true;
-  crownMesh.visible = initialGrandMaster;
-  assignRenderLayers(crownMesh, [LAYER_OPAQUE, LAYER_OUTLINE, LAYER_EMISSIVE]);
-  group.add(crownMesh);
-
-  const hearthPointLight: PointLightSource = {
-    id: 'farmhouse_hearth_fire',
-    position: new THREE.Vector3(7.0, floorY + 0.85, 2.05),
-    color: PALETTE.hearthOrange,
-    radius: 7.5,
-    intensity: 1.25,
-    emissiveScaled: false,
-  };
-  const lampPointLight: PointLightSource = {
-    id: 'farmhouse_bedside_lamp',
-    position: new THREE.Vector3(2.35, floorY + 0.95, 2.4),
-    color: PALETTE.warmLantern,
-    radius: 5.5,
-    intensity: 0.72,
-    emissiveScaled: false,
-  };
-  const pointLights: PointLightSource[] = [hearthPointLight, lampPointLight];
+  crown.position.set(10, PORCH_HEIGHT + 2, 1.5);
+  crown.layers.enable(LAYER_EMISSIVE);
+  crown.visible = initialGrandMaster;
 
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
 
   return {
     group,
-    pointLights,
+    pointLights: effects.pointLights,
     hoverReticle,
     hoverReticleMaterial,
-    applySeasonBundle(nextBundle: SeasonalTextureBundle) {
-      floorMat.setMap(nextBundle.terrainAtlas, [
-        TERRAIN_ATLAS_SPEC.width,
-        TERRAIN_ATLAS_SPEC.height,
-      ]);
-      wallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      cutawayWallMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      furnMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
-      crownMat.setMap(nextBundle.archAtlas, [ARCH_ATLAS_SPEC.width, ARCH_ATLAS_SPEC.height]);
+    applySeasonBundle(nextBundle) {
+      floor.material.setMap(nextBundle.terrainAtlas);
+      effects.setSeason(nextBundle.season);
     },
-    setRestorationStage(stage: number) {
-      applyRestorationStage(stage);
+    setRestorationStage,
+    setGrandMaster(active) {
+      crown.visible = active;
     },
-    setGrandMaster(active: boolean) {
-      crownMesh.visible = active;
+    getVisibleTrophyCount() {
+      return trophies.filter(mesh => mesh.visible).length;
     },
-    getVisibleTrophyCount(): number {
-      return trophyMeshes.filter((m) => m.visible).length;
+    isMasteryCrownVisible() {
+      return crown.visible;
     },
-    isMasteryCrownVisible(): boolean {
-      return crownMesh.visible;
-    },
-    update(_dt: number, elapsedSeconds: number, lighting: LightingState) {
-      const flicker =
-        1.0 +
-        Math.sin(elapsedSeconds * 11.5) * 0.08 +
-        Math.cos(elapsedSeconds * 19.3) * 0.05;
-      flameMesh.scale.set(1.0 + (flicker - 1) * 0.4, flicker, 1.0);
-      hearthPointLight.intensity = 1.18 + (flicker - 1.0) * 0.85;
-      if (crownMesh.visible && crownMat.uniforms['uEmissiveIntensity']) {
-        crownMat.uniforms['uEmissiveIntensity'].value = 0.86 + Math.sin(elapsedSeconds * 2.8) * 0.14;
+    update(_dt, elapsedSeconds, lighting) {
+      effects.update(elapsedSeconds, lighting);
+      if (crown.visible) {
+        crown.material.uniforms['uEmissiveIntensity']!.value = 0.5 + Math.sin(elapsedSeconds * 2.8) * 0.1;
       }
-
-      const isNight = lighting.minuteOfDay >= 1170 || lighting.minuteOfDay < 360;
-      const isRain = lighting.weather === 'rainy';
-      shaftMat.color.set(isNight ? '#7a96cc' : isRain ? '#9ab0c8' : '#ffe1a0');
-      shaftMat.opacity = isNight ? 0.11 : isRain ? 0.07 : 0.18;
     },
     updateHoverReticle(targetZone, hovered, time) {
       updateTileHoverReticle(hoverReticle, hoverReticleMaterial, targetZone, hovered, time);
     },
     dispose() {
-      for (const geom of geometries) {
-        geom.dispose();
-      }
-      for (const mat of materials) {
-        mat.dispose();
-      }
-      hoverReticleMaterial.dispose();
+      group.traverse(obj => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+          obj.geometry.dispose();
+          obj.material.dispose();
+        }
+      });
+      group.clear();
     },
   };
 }

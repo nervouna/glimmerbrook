@@ -1,3 +1,4 @@
+import { GUESTS } from '../content/guests';
 import { useState } from 'react';
 import {
   FESTIVAL_DAY,
@@ -14,6 +15,7 @@ import { getFestivalParticipationKey } from '../sim/festivals';
 import { findBestHotbarEdible, getStaminaWarningTier } from '../sim/stamina';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
+import { GardenIcon } from './GardenIcon';
 import { ItemIcon } from './ItemIcon';
 import { getBuffBadgeToneClass } from './KitchenModal';
 import { detectCoarsePointerEnvironment, shouldShowTouchControls } from './TouchControls';
@@ -345,6 +347,8 @@ export function HUD() {
   const wateringCanMax = useGameStore((s) => s.wateringCanMax);
   const objectiveStep = useGameStore((s) => s.objectiveStep);
   const objectiveDismissed = useGameStore((s) => s.objectiveDismissed);
+  const visits = useGameStore((s) => s.guestVisits);
+  const first = visits[0];
   const morningNoteKey = useGameStore((s) => s.morningNoteKey);
   const toast = useGameStore((s) => s.toast);
   const contextualPrompt = useGameStore((s) => s.contextualPrompt);
@@ -371,6 +375,9 @@ export function HUD() {
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
+  const gardenAvailable = useGameStore((s) =>
+    s.fishing.phase === 'idle' && !s.curioDisplayModalOpen && !s.activeHeartEvent,
+  );
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
@@ -528,6 +535,16 @@ export function HUD() {
                 </p>
               </div>
             )}
+
+            {first && !toast && !modalOpen && (zone === 'farmhouse' || zone === 'homestead') && (
+              <div className="guest-arrival" key={zone + day} role="status">
+                <strong>♪ {translateKey(locale, 'guests.arrival', {
+                  name: t(locale, `guests.species.${first.id}.name`),
+                  perch: t(locale, `garden.designs.${GUESTS[first.id].perch}`),
+                })}</strong>
+                <span>{t(locale, 'guests.locate')}</span>
+              </div>
+            )}
           </div>
 
           {/* Top-Right Cozy Pastoral Dial */}
@@ -627,6 +644,20 @@ export function HUD() {
                 </button>
               </div>
             </div>
+
+            {zone === 'homestead' && gardenAvailable && !modalOpen && (
+              <button
+                type="button"
+                className="garden-toggle"
+                data-testid="hud-garden-btn"
+                aria-keyshortcuts="B"
+                onClick={() => actions?.gardenCommand('toggle')}
+              >
+                <GardenIcon design="trellis" tint="honey" />
+                {t(locale, 'garden.title')} <kbd>B</kbd>
+                {first && <span>♪ {visits.length}</span>}
+              </button>
+            )}
 
             {zone === 'cavern' && (
               <CavernHudBadge locale={locale} floor={cavernCurrentFloor} />

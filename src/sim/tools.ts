@@ -1,3 +1,4 @@
+import { gardenHint } from './garden';
 import { CROP_LIST } from '../content/crops';
 import { getItemDef, type ToolKind } from '../content/items';
 import { tryRevealCavernLadder } from './cavern';
@@ -206,6 +207,7 @@ export function estimateToolActionStaminaCost(
   const footprintCharged = chargeTier > 0;
   const zone = getActiveZone(world);
   const targetTile = getTile(zone, targetX, targetY);
+  if (targetTile?.placeable?.id === 'garden') return 0;
 
   if (toolKind === 'hoe') {
     if (zone.id === 'farmhouse') {
@@ -313,6 +315,7 @@ export function useToolOnFootprint(
   const tier = actualTier;
   const zone = getActiveZone(world);
   const targetTile = getTile(zone, targetX, targetY);
+  if (targetTile?.placeable?.id === 'garden') return gardenHint();
 
   if (toolKind === 'fishing_rod') {
     return { changed: false, events: [], toastKey: 'toasts.useNearWater' };
