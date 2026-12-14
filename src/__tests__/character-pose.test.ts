@@ -127,6 +127,12 @@ describe('submitted farmer pose', () => {
     vi.stubGlobal('window', Object.assign(new EventTarget(), {
       location: { search: '?qa=1' }, setTimeout: vi.fn(), clearTimeout: vi.fn(),
     }));
+    vi.stubGlobal('document', Object.assign(new EventTarget(), {
+      hidden: false,
+      createElement: () => ({ getContext: () => null }),
+    }));
+    vi.spyOn(document, 'addEventListener');
+    vi.spyOn(document, 'removeEventListener');
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     vi.spyOn(PixelPipeline.prototype, 'render').mockImplementation(() => {});
@@ -137,7 +143,7 @@ describe('submitted farmer pose', () => {
   });
 
   afterEach(() => {
-    game.dispose();
+    game?.dispose();
     gameStore.setState(gameStore.getInitialState(), true);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -253,7 +259,12 @@ describe('submitted farmer pose', () => {
     const releaseGrown = vi.spyOn(grown.geometry, 'dispose');
     const releaseMaterial = vi.spyOn(rig.material, 'dispose');
     const releaseSources = meshes(rig.root).map(part => vi.spyOn(part.geometry, 'dispose'));
+    const registrations = vi.mocked(document.addEventListener).mock.calls.filter(([type]) => type === 'visibilitychange');
+    expect(registrations).toHaveLength(1);
+    const listener = registrations[0]![1];
+    expect(document.removeEventListener).not.toHaveBeenCalledWith('visibilitychange', listener);
     game.dispose();
+    expect(document.removeEventListener).toHaveBeenCalledWith('visibilitychange', listener);
     expect(releaseGrown).toHaveBeenCalledOnce();
     expect(releaseMaterial).toHaveBeenCalledOnce();
     for (const dispose of releaseSources) expect(dispose).toHaveBeenCalledOnce();
