@@ -7,6 +7,7 @@ import { pruneExpiredBuffs } from './buffs';
 import { applyMorningSprinklers, runAutoCollectorsDaily } from './crafting';
 import { clearUncollectedTimedDiscoveries } from './curios';
 import type { SimActionResult, SimEvent } from './events';
+import { welcomeGuests } from './guests';
 import { advanceCropsForNewDay } from './farming';
 import { isFestivalDay } from './festivals';
 import { regenerateDailyWorldResources } from './foraging';
@@ -139,6 +140,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
     afterNextCalendar.season,
   );
 
+  const guestEvents = welcomeGuests(world);
   const cropEvents = advanceCropsForNewDay(world, nextCalendar.season, world.weather);
   applyMorningSprinklers(world);
   advanceCoopForNewDay(world, nextCalendar.season, world.weather);
@@ -187,6 +189,7 @@ export function sleepAndAdvanceDay(world: WorldState, passedOut = false): SimAct
   }
 
   const events: SimEvent[] = [
+    ...guestEvents,
     ...cropEvents,
     ...autoCollectEvents,
     ...(upgradeEvent ? [upgradeEvent] : []),

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GUESTS } from '../content/guests';
 import { GAMEPAD_BUTTON } from '../game/GamepadController';
 import { GameApp } from '../game/GameApp';
 import { gameStore } from '../game/store';
 import { CameraRig } from '../render/CameraRig';
 import { getTile } from '../sim/grid';
-import { gardenProgress } from '../sim/garden';
+import { GardenEdits, gardenProgress } from '../sim/garden';
 import { deserializeSave } from '../sim/save';
 
 vi.mock('../render/SceneManager', () => ({
@@ -14,7 +15,30 @@ vi.mock('../render/SceneManager', () => ({
     audioEngine = {
       unlock: vi.fn(),
       setReverbPreset: vi.fn(),
-      isMuted: () => false,
+      muted: false,
+      isMuted() { return this.muted; },
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      },
+      getContext: () => ({
+        currentTime: 0,
+        createOscillator: () => {
+          const param = { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
+          const osc = {
+            frequency: param, connect: vi.fn(), start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(),
+          };
+          voices.push(osc);
+          return osc;
+        },
+        createGain: () => ({
+          connect: vi.fn(), disconnect: vi.fn(),
+          gain: {
+            setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(),
+          },
+        }),
+      }),
+      getSfxInput: () => ({}),
       getMasterVolume: () => 1,
       getMusicVolume: () => 1,
       getSfxVolume: () => 1,
@@ -41,6 +65,8 @@ vi.mock('../render/SceneManager', () => ({
   },
 }));
 
+const voices: { disconnect: ReturnType<typeof vi.fn> }[] = [];
+
 describe('Garden editor input boundaries', () => {
   let game: GameApp;
 
@@ -49,6 +75,7 @@ describe('Garden editor input boundaries', () => {
   }
 
   beforeEach(() => {
+    voices.length = 0;
     const storage = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (name: string) => storage.get(name) ?? null,
@@ -209,5 +236,119 @@ describe('Garden editor input boundaries', () => {
     expect(await game.loadFromSlot('slot-2')).toBe(true);
     const saved = deserializeSave(game.qaHarness.exportSaveJson());
     expect(saved.world.zones.homestead.tiles.find((t) => t.placeable?.garden)?.placeable?.garden?.design).toBe('bell_arch');
+  });
+
+  it('isolates interrupted phrases across pause, mute, travel, repeated entry, slot swaps and edits', async () => {
+    game.applyPreset('wildsong_garden');
+    expect(game.world.guests.today).toHaveLength(3);
+    const gold = game.world.player.gold;
+    expect(await game.saveToSlot('slot-1')).toBe(true);
+    expect(await game.saveToSlot('slot-2')).toBe(true);
+    expect(gameStore.getState().contextualPrompt?.actionKey).toBe('guests.greet');
+    const before = game.world.calendar.totalMinutes;
+    key('KeyW');
+    key('KeyF');
+    expect(game.isGameplayPaused()).toBe(true);
+    expect(voices.length).toBeGreaterThanOrEqual(GUESTS.wren.call.length);
+    const stale = gameStore.getState().guest!;
+    expect(stale.visit.id).toBe('wren');
+    key('Digit1');
+    key('Digit1', true);
+    expect(gameStore.getState().guest?.matched).toBe(1);
+    for (const code of ['KeyP', 'KeyI', 'KeyM', 'KeyB', 'KeyF', 'Digit9', 'Space']) key(code);
+    game.stepFrames(120);
+    expect(game.world.calendar.totalMinutes).toBe(before);
+    expect(gameStore.getState().garden).toBeNull();
+    expect(game.world.player.selectedSlot).toBe(0);
+    key('KeyR');
+    key('KeyN');
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    const mutedCount = voices.length;
+    key('KeyR');
+    key('Escape');
+    game.stepFrames(2);
+    expect(game.world.calendar.totalMinutes).toBeGreaterThan(before);
+    key('KeyF');
+    expect(gameStore.getState().guest?.matched).toBe(0);
+    key('KeyJ');
+    expect(game.world.player.gold).toBe(gold + 5);
+    expect(voices).toHaveLength(mutedCount);
+    key('KeyN');
+    key('KeyR');
+    game.enterZone('square');
+    expect(gameStore.getState().guest).toBeNull();
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    game.enterZone('homestead');
+    game.setPlayerPosition(17.5, 9.5);
+    key('KeyF');
+    key('Digit5');
+    expect(gameStore.getState().guest?.wrong).toBe(true);
+    for (const note of GUESTS.wren.call) key('Digit' + note);
+    expect(gameStore.getState().guest?.success).toBe(true);
+    expect(game.world.player.gold).toBe(gold + 5);
+    expect(await game.saveToSlot('slot-2')).toBe(true);
+    key('KeyR');
+    expect(await game.loadFromSlot('slot-1')).toBe(true);
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    expect(gameStore.getState().guest).toBeNull();
+    key('KeyF');
+    gameStore.getState().actions?.guestCommand(stale, 'join');
+    expect(game.world.player.gold).toBe(gold);
+    key('KeyR');
+    game.setPaused(true);
+    expect(gameStore.getState().guest).toBeNull();
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    game.setPaused(false);
+    expect(await game.loadFromSlot('slot-2')).toBe(true);
+    key('KeyF');
+    key('KeyJ');
+    expect(game.world.player.gold).toBe(gold + 5);
+    key('Escape');
+    key('KeyB');
+    key('KeyH');
+    expect(gameStore.getState().garden?.guide).toBe(true);
+    const beforeRecall = voices.length;
+    gameStore.getState().actions?.gardenCommand({ listen: 'mouse' });
+    expect(voices.length).toBeGreaterThan(beforeRecall);
+    gameStore.getState().actions?.gardenCommand({ locate: 'wren' });
+    expect(gameStore.getState().garden?.focus).toEqual({ x: 17, y: 10 });
+    key('KeyH');
+    key('KeyX');
+    key('KeyZ');
+    key('KeyB');
+    key('KeyF');
+    expect(gameStore.getState().guest).toBeNull();
+    expect(game.world.guests.today.some((v) => v.id === 'wren')).toBe(false);
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    key('Digit4');
+    expect(game.world.player.selectedSlot).toBe(3);
+  });
+
+  it('keeps harvest and door prompts ahead of nearby visitors and interrupts on a perch edit', () => {
+    game.applyPreset('wildsong_garden');
+    const hover = vi.spyOn(game.inputController, 'computeHoveredTile');
+    hover.mockReturnValue({ x: 17, y: 10, inRange: true });
+    game.setPlayerPosition(17.5, 8.05);
+    expect(gameStore.getState().contextualPrompt?.actionKey).toBe('prompts.enterFarmhouse');
+    game.setPlayerPosition(17.5, 9.5);
+    const t = getTile(game.world.zones.homestead, 17, 9)!;
+    t.crop = { id: 'turnip', growthDays: 3, harvestable: true, regrowCountdown: 0 };
+    game.stepFrames(1);
+    expect(gameStore.getState().contextualPrompt?.actionKey).toBe('prompts.harvest');
+    delete t.crop;
+    hover.mockReturnValue({ x: 19, y: 11, inRange: true });
+    game.setPlayerPosition(18.5, 10.5);
+    game.inputController.triggerVirtualSecondary();
+    expect(gameStore.getState().guest?.visit.id).toBe('hare');
+    key('Escape');
+    hover.mockRestore();
+    game.setPlayerPosition(17.5, 9.5);
+    key('KeyF');
+    expect(gameStore.getState().guest?.visit.id).toBe('wren');
+    new GardenEdits(game.world).apply(game.world, 17, 10, null);
+    game.stepFrames(1);
+    expect(gameStore.getState().guest).toBeNull();
+    expect(voices.every((v) => v.disconnect.mock.calls.length > 0)).toBe(true);
+    expect(game.isGameplayPaused()).toBe(false);
   });
 });
