@@ -1,14 +1,16 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { Locale } from '../i18n';
 import { t, translateKey } from '../i18n';
-import type { SaveSlotId } from '../game/Persistence';
-import { useGameStore } from '../game/store';
+import { gameStore, useGameStore } from '../game/store';
 import type {
   AccessibilitySettings,
   FontScaleLevel,
   TouchControlsMode,
 } from '../sim/accessibility';
 import { formatClock } from '../sim/time';
+import { SaveConfirmation } from './SaveConfirmation';
+import { useSaveFlow } from './saveSafety';
+import { formatSlotSummaryLine, saveText, slotLabel } from './saveText';
 import { getPauseAudioLabelKey } from './uiHelpers';
 
 function SpeakerGlyph({ muted }: { muted: boolean }) {
@@ -38,10 +40,6 @@ function formatSavedTime(savedAtIso: string, locale: Locale): string {
     hour: '2-digit',
     minute: '2-digit',
   });
-}
-
-function slotNumberFromId(slotId: SaveSlotId): string {
-  return slotId.replace('slot-', '');
 }
 
 const FONT_SCALE_OPTIONS: ReadonlyArray<{ value: FontScaleLevel; labelKey: 'pause.fontScaleNormal' | 'pause.fontScaleLarge' | 'pause.fontScaleXlarge' }> = [
@@ -209,6 +207,8 @@ export function PauseAccessibilitySection({
 export function PauseSaveModal() {
   const open = useGameStore((s) => s.pauseModalOpen);
   const dayEndOpen = useGameStore((s) => s.dayEndLedgerOpen);
+  const titleOpen = useGameStore((s) => s.titleScreenOpen);
+  const failure = useGameStore((s) => s.saveFailure);
   const locale = useGameStore((s) => s.locale);
   const setLocale = useGameStore((s) => s.setLocale);
   const saveSlots = useGameStore((s) => s.saveSlots);
@@ -222,33 +222,33 @@ export function PauseSaveModal() {
   const gamepadName = useGameStore((s) => s.gamepadName);
   const actions = useGameStore((s) => s.actions);
 
-  const [importDrawerOpen, setImportDrawerOpen] = useState(false);
-  const [importText, setImportText] = useState('');
-  const [importError, setImportError] = useState<string | null>(null);
+  const { flow, draft, prompt, busy, failed } = useSaveFlow('pause');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
 
-  if (!open || dayEndOpen) {
-    return null;
-  }
+  const copy = saveText[locale];
+  const warning = failure && failure.kind !== 'delete' && !titleOpen && (
+    <p role="alert" className="save-warning" data-testid="save-warning">
+      {slotLabel(locale, failure.slotId)}{' '}
+      {failure.kind === 'overnight' ? copy.overnightFailed : copy.manualFailed}{' '}
+      {copy.saveRecovery}
+    </p>
+  );
+  if (dayEndOpen) return null;
+  if (!open) return warning || null;
 
-  const runJsonImport = async (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      setImportError(t(locale, 'pause.importEmpty'));
-      return;
-    }
-    const res = await actions?.importSaveJsonToActiveSlot(trimmed);
-    if (!res) {
-      return;
-    }
-    if (res.ok) {
-      setImportError(null);
-      setImportText('');
-      setImportDrawerOpen(false);
-    } else {
-      setImportError(t(locale, 'pause.importInvalid'));
-    }
+  const active = saveSlots.find((slot) => slot.slotId === activeSaveSlot);
+  const slotsLoading = saveSlots === gameStore.getInitialState().saveSlots;
+  const errors = {
+    empty: t(locale, 'pause.importEmpty'),
+    invalid: t(locale, 'pause.importInvalid'),
+    unreadable: copy.unreadable,
   };
+
+  function closeImport() {
+    flow.dismiss();
+    importButton.current?.focus();
+  }
 
   return (
     <div
@@ -257,7 +257,19 @@ export function PauseSaveModal() {
       aria-modal="true"
       aria-labelledby="glimmer-pause-title"
       data-testid="pause-save-modal"
+      onKeyDown={(event) => {
+        if (event.key === 'Tab') event.stopPropagation();
+        if (event.key === 'Escape' && draft) {
+          event.stopPropagation();
+          event.preventDefault();
+          if (!event.repeat) closeImport();
+        }
+      }}
     >
+      {prompt && (
+        <SaveConfirmation locale={locale} prompt={prompt} busy={busy}
+          onCancel={flow.cancel} onConfirm={flow.confirm} />
+      )}
       <div className="glimmer-wood-frame glimmer-pause-card">
         <header className="glimmer-pause-header">
           <h2 id="glimmer-pause-title" className="glimmer-pause-title">
@@ -268,9 +280,10 @@ export function PauseSaveModal() {
               type="button"
               className="glimmer-primary-btn glimmer-btn-compact"
               data-testid="pause-save-now"
+              disabled={busy || slotsLoading || !active}
               onClick={(e) => {
                 e.currentTarget.blur();
-                void actions?.saveNow();
+                if (active) void flow.request('saveNow', active);
               }}
             >
               {t(locale, 'pause.saveNow')}
@@ -279,10 +292,10 @@ export function PauseSaveModal() {
               type="button"
               className="glimmer-secondary-btn glimmer-btn-compact"
               data-testid="pause-return-title"
+              disabled={busy}
               onClick={(e) => {
                 e.currentTarget.blur();
-                setImportDrawerOpen(false);
-                setImportError(null);
+                flow.dismiss();
                 actions?.returnToTitle();
               }}
             >
@@ -292,6 +305,7 @@ export function PauseSaveModal() {
               type="button"
               className="glimmer-secondary-btn glimmer-btn-compact"
               data-testid="pause-resume"
+              autoFocus
               onClick={(e) => {
                 e.currentTarget.blur();
                 actions?.resumeGame();
@@ -302,14 +316,15 @@ export function PauseSaveModal() {
           </div>
         </header>
 
+        {warning}
+        {failed && !warning && !draft && <p className="glimmer-import-error" role="alert">{copy.failed}</p>}
         <div className="glimmer-pause-body">
           <section className="glimmer-pause-section">
             <h3 className="glimmer-section-heading">{t(locale, 'pause.slotsSection')}</h3>
             <div className="glimmer-slots-list">
               {saveSlots.map((slot) => {
                 const isActive = slot.slotId === activeSaveSlot;
-                const slotNum = slotNumberFromId(slot.slotId);
-                const title = translateKey(locale, 'pause.slotLabel', { slot: slotNum });
+                const title = slotLabel(locale, slot.slotId);
 
                 return (
                   <div
@@ -357,20 +372,19 @@ export function PauseSaveModal() {
                       <button
                         type="button"
                         className="glimmer-secondary-btn glimmer-btn-xs"
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          void actions?.saveToSlot(slot.slotId);
-                        }}
+                        disabled={busy || slotsLoading}
+                        aria-haspopup={!isActive && slot.status !== 'empty' ? 'dialog' : undefined}
+                        onClick={() => flow.request('save', slot)}
                       >
                         {t(locale, 'pause.saveToSlot')}
                       </button>
                       <button
                         type="button"
                         className="glimmer-secondary-btn glimmer-btn-xs"
-                        disabled={slot.status !== 'valid'}
+                        disabled={busy || slot.status !== 'valid'}
                         onClick={(e) => {
                           e.currentTarget.blur();
-                          void actions?.loadFromSlot(slot.slotId);
+                          void flow.request('load', slot);
                         }}
                       >
                         {t(locale, 'pause.loadSlot')}
@@ -401,12 +415,13 @@ export function PauseSaveModal() {
                   type="button"
                   className="glimmer-secondary-btn glimmer-btn-xs"
                   data-testid="pause-import-json"
-                  aria-expanded={importDrawerOpen}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
+                  ref={importButton}
+                  aria-expanded={!!draft}
+                  disabled={busy || slotsLoading}
+                  onClick={() => {
                     actions?.playUiClick();
-                    setImportError(null);
-                    setImportDrawerOpen((prev) => !prev);
+                    if (draft) flow.dismiss();
+                    else flow.openImport();
                   }}
                 >
                   {t(locale, 'pause.importJson')}
@@ -414,7 +429,7 @@ export function PauseSaveModal() {
               </div>
             </div>
 
-            {importDrawerOpen && (
+            {draft && (
               <div className="glimmer-import-drawer" data-testid="pause-import-drawer">
                 <p className="glimmer-shop-item-sub">{t(locale, 'pause.importDrawerHint')}</p>
                 <input
@@ -423,41 +438,43 @@ export function PauseSaveModal() {
                   accept=".json,application/json"
                   className="glimmer-file-input-hidden"
                   data-testid="pause-import-file"
+                  tabIndex={-1}
+                  aria-label={t(locale, 'pause.importChooseFile')}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
-                    if (!file) return;
-                    void file.text().then((content) => {
-                      setImportText(content);
-                      setImportError(null);
-                      void runJsonImport(content);
-                    });
                     e.target.value = '';
+                    if (file) void flow.read(file);
                   }}
                 />
                 <textarea
                   className="glimmer-import-textarea"
                   rows={3}
-                  value={importText}
+                  value={draft.text}
+                  aria-label={t(locale, 'pause.importPlaceholder')}
+                  aria-invalid={!!draft.error}
                   placeholder={t(locale, 'pause.importPlaceholder')}
                   data-testid="pause-import-textarea"
-                  onChange={(e) => {
-                    setImportText(e.target.value);
-                    if (importError) setImportError(null);
-                  }}
+                  onChange={(e) => flow.edit(e.target.value)}
                 />
-                {importError && (
+                {draft.reading && <p role="status">{copy.reading}</p>}
+                {draft.summary && (
+                  <p className="save-summary is-backup" role="status" data-testid="pause-import-preview">
+                    <strong>
+                      {copy.backup} → {slotLabel(locale, activeSaveSlot)}
+                    </strong>
+                    {formatSlotSummaryLine(locale, draft.summary)}
+                  </p>
+                )}
+                {(draft.error || failed) && (
                   <div className="glimmer-import-error" role="alert" data-testid="pause-import-error">
-                    {importError}
+                    {draft.error ? errors[draft.error] : copy.failed}
                   </div>
                 )}
                 <div className="glimmer-import-actions">
                   <button
                     type="button"
                     className="glimmer-secondary-btn glimmer-btn-xs"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      fileInputRef.current?.click();
-                    }}
+                    onClick={() => fileInputRef.current?.click()}
                   >
                     {t(locale, 'pause.importChooseFile')}
                   </button>
@@ -465,11 +482,7 @@ export function PauseSaveModal() {
                     <button
                       type="button"
                       className="glimmer-secondary-btn glimmer-btn-xs"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        setImportDrawerOpen(false);
-                        setImportError(null);
-                      }}
+                      onClick={closeImport}
                     >
                       {t(locale, 'pause.importCancel')}
                     </button>
@@ -477,12 +490,11 @@ export function PauseSaveModal() {
                       type="button"
                       className="glimmer-primary-btn glimmer-btn-compact"
                       data-testid="pause-import-submit"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        void runJsonImport(importText);
-                      }}
+                      disabled={draft.reading || !!draft.error || busy || !active}
+                      aria-haspopup="dialog"
+                      onClick={() => flow.review(draft)}
                     >
-                      {t(locale, 'pause.importSubmit')}
+                      {copy.review}
                     </button>
                   </div>
                 </div>

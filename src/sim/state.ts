@@ -1,3 +1,4 @@
+import type { Projects } from './projects';
 import type { GardenScore } from './gardenScore';
 import type { Appearance } from '../content/appearance';
 import type { GuestState } from './guests';
@@ -458,6 +459,8 @@ export interface ActiveBuff {
 }
 
 export interface WorldState {
+  projects: Projects;
+  ensemblePlayed: boolean;
   guests: GuestState;
   gardenScore?: GardenScore;
   seed: number;

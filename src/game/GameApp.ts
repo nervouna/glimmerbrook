@@ -1,6 +1,8 @@
 import { GardenPlayer } from '../audio/GardenPlayer';
 import { DEFAULT_APPEARANCE } from '../content/appearance';
 import { applyAppearance, canWear, hasGuestBond } from '../sim/appearance';
+import { changePlan, contribute, finishEnsemble, nearbyProject, projectAvailable, projectStory } from '../sim/projects';
+import { setupBrookside } from './projectPreset';
 import { isGardenScore, saveFavorite } from '../sim/gardenScore';
 import { openScore, runScore, type ScoreCommand, type ScoreView } from './ScoreStudio';
 import { GuestVoice } from '../audio/GuestVoice';
@@ -231,7 +233,7 @@ import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
 import { type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
-import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId } from './Persistence';
+import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
 import { QAHarness } from './QAHarness';
 import { computeHoverTileInRange, movePlayerWithCollision } from './collision';
 import { type CameraYawIndex, QA_PRESETS, type QAPresetName, parseQAQueryParams } from './qaConfig';
@@ -255,6 +257,7 @@ import {
   type ChestModalTarget,
   type ContextualPromptState,
   type DialogueSnapshot,
+  type ProjectCommand,
   type FestivalAudioCue,
   type JournalTabKind,
   type ShopModalKind,
@@ -263,6 +266,7 @@ import {
 } from './store';
 
 type ContextualTarget =
+  | { kind: 'project'; key: string }
   | { kind: 'guest'; visit: GuestVisit }
   | { kind: 'npc'; npcId: NpcId }
   | { kind: 'festival_stand'; festivalId: FestivalId; promptKey: string }
@@ -755,10 +759,10 @@ export class GameApp {
     if (document.hidden) this.stopScore();
   };
 
-  private stopScore(): void {
+  private stopScore(curtainCall = false): void {
     this.scorePlayer.stop();
     if (!this.garden?.score?.mode) return;
-    this.garden.score = { ...this.garden.score, mode: null, step: -1 };
+    this.garden.score = { ...this.garden.score, mode: null, step: -1, curtainCall };
     this.syncGarden();
   }
 
@@ -799,7 +803,11 @@ export class GameApp {
     const pulse = this.scorePlayer.update(dt);
     if (!view.mode) return;
     if (!pulse) {
-      this.stopScore();
+      if (view.mode === 'concert') {
+        const result = finishEnsemble(this.world, view.parts);
+        if (result.changed) this.sceneManager.handleSimEvents(result.events, this.world);
+      }
+      this.stopScore(view.mode === 'concert' && view.parts.length === NPC_IDS.length);
     } else if (pulse.step !== view.step) {
       this.garden.score = { ...view, step: pulse.step };
       const garden = gameStore.getState().garden;
@@ -1030,20 +1038,26 @@ export class GameApp {
 
   async saveToSlot(slotId: SaveSlotId, isMidDay = true): Promise<boolean> {
     this.syncPlayerPositionToWorld();
-    const res = await this.persistence.saveSlot(slotId, this.world, {
-      slotName: slotId,
-      isMidDay,
-    });
-    if (this.disposed) return false;
-    if (this.activeSaveSlot !== slotId) this.closeWildsong();
-    this.activeSaveSlot = slotId;
-    const slots = await this.persistence.listSlots();
-    if (this.disposed) return false;
-    gameStore.getState().setSaveSlots(slots, slotId);
-    if (res.ok) {
-      this.showToast('pause.savedSuccess');
+    const world = this.world;
+    const active = this.activeSaveSlot;
+    let slots: SaveSlotSummary[] | null;
+    try {
+      const result = await this.persistence.saveSlot(slotId, world, { slotName: slotId, isMidDay });
+      slots = result.ok ? await this.persistence.listSlots() : null;
+    } catch {
+      slots = null;
     }
-    return res.ok;
+    if (this.disposed || world !== this.world || active !== this.activeSaveSlot) return false;
+    if (!slots) {
+      const kind = isMidDay ? 'manual' : 'overnight';
+      gameStore.setState({ saveFailure: { slotId, kind }, toast: null });
+      return false;
+    }
+    if (active !== slotId) this.closeWildsong();
+    this.activeSaveSlot = slotId;
+    gameStore.getState().setSaveSlots(slots, slotId);
+    this.showToast('pause.savedSuccess');
+    return true;
   }
 
   async loadFromSlot(slotId: SaveSlotId): Promise<boolean> {
@@ -1115,7 +1129,7 @@ export class GameApp {
     gameStore.getState().setToast(null);
     delete this.world.morningNoteKey;
 
-    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score';
+    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score' || name === 'brookside_projects';
     if (wildsong) this.world = createInitialWorldState(1024);
     const targetZone = preset.activeZone ?? 'homestead';
     this.world.calendar = createCalendarState(
@@ -1130,6 +1144,9 @@ export class GameApp {
     if (preset.restorationStage !== undefined) {
       this.world.restorationStage = preset.restorationStage;
     }
+    if (name === 'brookside_projects') setupBrookside(this.world);
+    if (name === 'wildsong_score') setupScoreGarden(this.world);
+    if (name === 'wildsong_garden') setupGuestGarden(this.world);
     ensureZone(this.world, targetZone);
     this.world.activeZone = targetZone;
     syncNpcsToScheduleImmediate(this.world);
@@ -1139,8 +1156,6 @@ export class GameApp {
     gameStore.getState().setPaused(preset.paused);
 
     if (wildsong) {
-      if (name === 'wildsong_score') setupScoreGarden(this.world);
-      else setupGuestGarden(this.world);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'farming_showcase') {
@@ -1521,13 +1536,13 @@ export class GameApp {
       toggleWorldMap: () => this.toggleWorldMap(),
       closeWorldMap: () => this.closeWorldMap(),
       resumeGame: () => this.closePauseModal(),
-      saveNow: async () => {
+      saveNow: () => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(this.activeSaveSlot, true);
+        return this.saveToSlot(this.activeSaveSlot, true);
       },
-      saveToSlot: async (slotId) => {
+      saveToSlot: (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
-        await this.saveToSlot(slotId, true);
+        return this.saveToSlot(slotId, true);
       },
       loadFromSlot: async (slotId) => {
         this.sceneManager.foleySynth.playUiClick();
@@ -1549,6 +1564,7 @@ export class GameApp {
         gameStore.getState().setMorningNoteKey(null);
       },
       dismissFishingCatch: () => this.dismissFishingCatch(),
+      projectCommand: (view, command) => this.handleProject(view, command),
       closeDialogue: () => this.closeDialogue(),
       giftInDialogue: () => this.handleGiftNpc(),
       deliverQuestInDialogue: (requestId) => this.handleDeliverQuestInDialogue(requestId),
@@ -1859,9 +1875,7 @@ export class GameApp {
       loadSlotFromTitle: async (slotId) => {
         await this.loadSlotFromTitle(slotId);
       },
-      deleteSaveSlot: async (slotId) => {
-        await this.deleteSaveSlot(slotId);
-      },
+      deleteSaveSlot: (slotId) => this.deleteSaveSlot(slotId),
       returnToTitle: () => {
         this.sceneManager.foleySynth.playUiClick();
         this.openTitleDiorama();
@@ -2070,13 +2084,24 @@ export class GameApp {
     this.renderSingleFrame(0);
   }
 
-  private async deleteSaveSlot(slotId: SaveSlotId): Promise<void> {
+  private async deleteSaveSlot(slotId: SaveSlotId): Promise<boolean> {
     void this.sceneManager.audioEngine.unlock();
     this.sceneManager.foleySynth.playUiClick();
-    await this.persistence.deleteSlot(slotId);
-    if (this.disposed) return;
-    await this.refreshSlotList();
+    let slots: SaveSlotSummary[] | null;
+    try {
+      await this.persistence.deleteSlot(slotId);
+      slots = await this.persistence.listSlots();
+    } catch {
+      slots = null;
+    }
+    if (this.disposed || !this.titleScreenOpen) return false;
+    if (!slots?.some((slot) => slot.slotId === slotId && slot.status === 'empty')) {
+      gameStore.setState({ saveFailure: { slotId, kind: 'delete' }, toast: null });
+      return false;
+    }
+    gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
     this.showToast('title.slotDeletedToast');
+    return true;
   }
 
   openArrivalLetter(fromDesk = false, playClick = true): void {
@@ -3969,7 +3994,7 @@ export class GameApp {
   private async refreshSlotList(): Promise<void> {
     const slots = await this.persistence.listSlots();
     if (!this.disposed) {
-      gameStore.getState().setSaveSlots(slots, this.activeSaveSlot);
+      gameStore.getState().setSaveSlots(slots);
     }
   }
 
@@ -4467,6 +4492,11 @@ export class GameApp {
     const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
     const target = this.findContextualTarget(zone, hovered);
     if (!target) {
+      return;
+    }
+
+    if (target.kind === 'project') {
+      this.showToast(`${target.key}.moment`);
       return;
     }
 
@@ -5151,6 +5181,10 @@ export class GameApp {
         }
       }
     }
+    if (!bestTarget && zone.id === 'square') {
+      const key = nearbyProject(this.world);
+      if (key) return { kind: 'project', key };
+    }
     return bestTarget;
   }
 
@@ -5188,6 +5222,9 @@ export class GameApp {
       return null;
     }
 
+    if (target.kind === 'project') {
+      return { actionKey: 'projects.inspect', itemKey: `${target.key}.name` };
+    }
     if (target.kind === 'guest') {
       return { actionKey: 'guests.greet', itemKey: `guests.species.${target.visit.id}.name` };
     }
@@ -5423,6 +5460,7 @@ export class GameApp {
     this.sceneManager.foleySynth.playUiClick();
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: res.expression,
@@ -5451,6 +5489,7 @@ export class GameApp {
     gameStore.getState().setBulletinOpen(false);
     this.syncPlayerPositionToWorld();
     const res = talkToNpc(this.world, npcId);
+    if (res.events.length) this.sceneManager.handleSimEvents(res.events, this.world);
     this.activeDialogue = {
       npcId,
       expression: expressionOverride ?? res.expression,
@@ -5608,6 +5647,26 @@ export class GameApp {
       points: res.pointsAwarded,
     });
     this.applySimResult(res);
+  }
+
+  private handleProject(view: DialogueSnapshot, command: ProjectCommand): void {
+    const { npcId } = view;
+    if (this.activeDialogue !== view || !projectAvailable(this.world, npcId)) return;
+    if (command !== 'open') {
+      if (!view.projectOpen) return;
+      const result = 'plan' in command
+        ? changePlan(this.world, npcId, command.plan)
+        : contribute(this.world, npcId, command);
+      this.applySimResult(result);
+      if (!result.changed) return;
+    }
+    this.sceneManager.foleySynth.playUiClick();
+    this.activeDialogue = {
+      ...view, projectOpen: true, instantReveal: true, giftGainPoints: null, textParamKeys: undefined,
+      expression: 'happy', textKey: projectStory(npcId, this.world.projects[npcId]),
+      completableQuest: getCompletableRequestForNpc(this.world, npcId),
+    };
+    gameStore.getState().setDialogue(this.activeDialogue);
   }
 
   private handleDeliverQuestInDialogue(requestId: string): void {

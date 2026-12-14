@@ -1,3 +1,4 @@
+import { BrooksideProjects } from './BrooksideProjects';
 import { frameScore } from './ConcertRenderer';
 import type { ScorePulse } from '../sim/gardenScore';
 import { GuestRenderer } from './GuestRenderer';
@@ -135,6 +136,7 @@ export class SceneManager {
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
+  private readonly brookside: BrooksideProjects;
   private readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenOpen = false;
@@ -264,6 +266,8 @@ export class SceneManager {
 
     this.placeableRenderer = new PlaceableRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.placeableRenderer.group);
+    this.brookside = new BrooksideProjects(this.lightingController.sharedUniforms);
+    this.scene.add(this.brookside.mesh);
     this.guestRenderer = new GuestRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.guestRenderer.group);
     this.gardenRenderer = new GardenRenderer(this.lightingController.sharedUniforms);
@@ -586,6 +590,7 @@ export class SceneManager {
     const zone = ensureZone(world, world.activeZone);
     this.applyActiveZoneVisibility(world);
     this.cropRenderer.syncFromZone(zone);
+    this.brookside.sync(world);
     this.gardenRenderer.sync(zone, world.calendar.season);
     this.syncPlaceablesAndCoop(world);
     const activeOutdoor = this.outdoorZones.get(zone.id);
@@ -855,6 +860,7 @@ export class SceneManager {
       this.farmhouseObjects?.setGrandMaster(isGrandMaster);
       this.pipeline.invalidateShadowMap();
     }
+    if (this.brookside.sync(world)) this.pipeline.invalidateShadowMap();
     if (this.festivalRenderer.sync(world)) {
       this.refreshPointLights(world, this.outdoorZones.get(world.activeZone));
       this.pipeline.invalidateShadowMap();
@@ -1099,6 +1105,7 @@ export class SceneManager {
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
+    this.brookside.dispose();
     this.guestRenderer.dispose();
     this.gardenRenderer.dispose();
     this.animalRenderer.dispose();

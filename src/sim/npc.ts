@@ -32,6 +32,7 @@ import {
   type ZoneState,
   createInitialDuskCompanionshipState,
 } from './state';
+import { builtPlan, projectStory } from './projects';
 import { DAY_START_MINUTE } from './time';
 
 export const DAILY_TALK_FRIENDSHIP = 15;
@@ -847,6 +848,20 @@ export function resolveNpcDialogue(
 
   const npc = world.npcs[npcId];
   const talkCountToday = npc.talkCountToday ?? 0;
+  const project = world.projects[npcId];
+  const plan = builtPlan(project);
+  if (project?.stage === 'built') {
+    return { dialogueKey: projectStory(npcId, project), expression: 'surprised' };
+  }
+  if (plan && world.ensemblePlayed && talkCountToday % 3 === 0) {
+    return { dialogueKey: `projects.${npcId}.ensemble`, expression: 'happy' };
+  }
+  if (project?.stage === 'planned' && talkCountToday === 1) {
+    return { dialogueKey: projectStory(npcId, project), expression: 'happy' };
+  }
+  if (plan && talkCountToday % 3 === 1) {
+    return { dialogueKey: `projects.${npcId}.${plan}.callback`, expression: 'happy' };
+  }
   if (talkCountToday >= 1) {
     const followupVariant = talkCountToday % 2 === 1 ? 1 : 2;
     return {
@@ -934,9 +949,15 @@ export function talkToNpc(world: WorldState, npcId: NpcId): NpcTalkResult {
 
   const { dialogueKey, expression } = resolveNpcDialogue(world, npcId);
   npc.talkCountToday = (npc.talkCountToday ?? 0) + 1;
+  const events: SimEvent[] = [];
+  const project = world.projects[npcId];
+  if (project?.stage === 'built' && dialogueKey === projectStory(npcId, project)) {
+    world.projects = { ...world.projects, [npcId]: { ...project, stage: 'seen' } };
+    events.push({ type: 'PROJECT_REVEALED', npcId, plan: project.plan, totalMinutes: world.calendar.totalMinutes });
+  }
   return {
     changed: true,
-    events: [],
+    events,
     npcId,
     dialogueKey,
     expression,

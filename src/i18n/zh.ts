@@ -1,4 +1,5 @@
 import { wardrobeZh } from './wardrobe';
+import { projectsZh } from './projects';
 import { fieldZh } from './field';
 import { scoreZh } from './gardenScore';
 import { guestsZh } from './guests';
@@ -6,6 +7,7 @@ import type { GardenDesign, GardenTint } from '../content/garden';
 
 export interface Dictionary {
   wardrobe: typeof wardrobeZh;
+  projects: typeof projectsZh;
   field: typeof fieldZh;
   score: typeof scoreZh;
   guests: typeof guestsZh;
@@ -1487,6 +1489,7 @@ export interface Dictionary {
 
 export const zh: Dictionary = {
   wardrobe: wardrobeZh,
+  projects: projectsZh,
   field: fieldZh,
   score: scoreZh,
   guests: guestsZh,

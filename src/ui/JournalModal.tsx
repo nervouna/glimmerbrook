@@ -39,6 +39,7 @@ import type {
   WindmillState,
 } from '../sim/state';
 import { formatClock } from '../sim/time';
+import { ProjectNote } from './ProjectPanel';
 import { PixelHeart } from './DialogueBox';
 import { ItemIcon } from './ItemIcon';
 import { Wardrobe, WardrobeEntry } from './Wardrobe';
@@ -1231,6 +1232,7 @@ export function JournalModal({
                         </div>
                       </div>
 
+                      <ProjectNote id={npcId} locale={locale} hearts={summary.hearts} />
                       <div className="glimmer-villager-gifts-row">
                         <span className="glimmer-villager-section-label">
                           {t(locale, 'journal.villagers.lovedGiftsLabel')}

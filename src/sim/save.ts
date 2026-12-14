@@ -1,5 +1,8 @@
 import { DEFAULT_APPEARANCE } from '../content/appearance';
 import { canWear } from './appearance';
+import { NPC_IDS } from '../content/npcs';
+import { PROJECTS } from '../content/projects';
+import { builtPlan, type Projects } from './projects';
 import { isGardenScore } from './gardenScore';
 import { GUEST_IDS, GUESTS, type GuestId } from '../content/guests';
 import { GUEST_LIMIT, type GuestState } from './guests';
@@ -911,6 +914,31 @@ function validateBulletinRequests(
   });
 }
 
+function validateProjects(raw: unknown = {}, played: unknown = false) {
+  if (!isPlainObject(raw)) throw new SaveValidationError('CORRUPT_WORLD', 'Invalid project list');
+  const projects: Projects = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    const id = NPC_IDS.find((npc) => npc === key);
+    if (!id || !isPlainObject(entry) || Object.keys(entry).length !== 3) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Unknown or invalid project');
+    }
+    const { plan, stage } = entry;
+    const need = PROJECTS[id].need;
+    const given = assertIntInRange(entry.given, 0, need, 'project.given');
+    if ((plan !== 'a' && plan !== 'b') ||
+        (stage !== 'planned' && stage !== 'built' && stage !== 'seen') ||
+        (stage !== 'planned' && given !== need)) {
+      throw new SaveValidationError('CORRUPT_WORLD', 'Invalid project plan or stage');
+    }
+    projects[id] = { plan, stage, given };
+  }
+  const ensemblePlayed = assertBoolean(played, 'world.ensemblePlayed');
+  if (ensemblePlayed && !NPC_IDS.every((id) => builtPlan(projects[id]))) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Incomplete ensemble');
+  }
+  return { projects, ensemblePlayed };
+}
+
 function guestId(value: unknown): GuestId {
   const id = GUEST_IDS.find((candidate) => candidate === value);
   if (!id) throw new SaveValidationError('CORRUPT_WORLD', 'Unknown garden guest');
@@ -1189,6 +1217,7 @@ function validateWorldState(raw: unknown): WorldState {
       : assertIntInRange(raw.nightForageSpawnedDay, 1, 1000000, 'world.nightForageSpawnedDay');
 
   const world: WorldState = {
+    ...validateProjects(raw.projects, raw.ensemblePlayed),
     guests: validateGuests(raw.guests, zones.homestead, totalDay),
     seed,
     calendar: {
@@ -1439,6 +1468,7 @@ export function serializeSave(
   if (!canWear(world, world.player.appearance)) {
     throw new SaveValidationError('CORRUPT_WORLD', 'Invalid or locked player appearance');
   }
+  validateProjects(world.projects, world.ensemblePlayed);
   if (world.gardenScore !== undefined) validateGardenScore(world, world.gardenScore);
   const payload: SaveData = {
     schemaVersion: SAVE_SCHEMA_VERSION,

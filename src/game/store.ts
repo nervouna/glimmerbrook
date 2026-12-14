@@ -1,5 +1,8 @@
 import { DEFAULT_APPEARANCE, type Appearance } from '../content/appearance';
 import { hasGuestBond } from '../sim/appearance';
+import type { Plan } from '../content/projects';
+import type { Contribution, Projects } from '../sim/projects';
+import { knownVoices } from '../sim/gardenScore';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
 import type { GuestVisit } from '../sim/guests';
@@ -88,7 +91,10 @@ export interface ContextualPromptState {
   itemKey?: string;
 }
 
+export type ProjectCommand = 'open' | { plan: Plan } | Contribution;
+
 export interface DialogueSnapshot {
+  projectOpen?: boolean;
   npcId: NpcId;
   expression: NpcExpression;
   textKey: string;
@@ -164,8 +170,8 @@ export interface GameUIActions {
   toggleWorldMap: () => void;
   closeWorldMap: () => void;
   resumeGame: () => void;
-  saveNow: () => Promise<void>;
-  saveToSlot: (slotId: SaveSlotId) => Promise<void>;
+  saveNow: () => Promise<boolean>;
+  saveToSlot: (slotId: SaveSlotId) => Promise<boolean>;
   loadFromSlot: (slotId: SaveSlotId) => Promise<void>;
   beginNewDay: () => Promise<void>;
   confirmSleep: () => void;
@@ -173,6 +179,7 @@ export interface GameUIActions {
   dismissObjective: () => void;
   dismissMorningNote: () => void;
   dismissFishingCatch: () => void;
+  projectCommand: (view: DialogueSnapshot, command: ProjectCommand) => void;
   closeDialogue: () => void;
   giftInDialogue: () => void;
   deliverQuestInDialogue: (requestId: string) => void;
@@ -238,7 +245,7 @@ export interface GameUIActions {
   continueFromTitle: () => Promise<void>;
   startNewValley: (slotId?: SaveSlotId) => Promise<void>;
   loadSlotFromTitle: (slotId: SaveSlotId) => Promise<void>;
-  deleteSaveSlot: (slotId: SaveSlotId) => Promise<void>;
+  deleteSaveSlot: (slotId: SaveSlotId) => Promise<boolean>;
   returnToTitle: () => void;
   dismissArrivalLetter: () => void;
   togglePhotoMode: () => void;
@@ -269,6 +276,8 @@ export interface GameUIActions {
 
 export interface GameUIState {
   guest: GuestView | null;
+  projects: Projects;
+  learnedCalls: number;
   guestVisits: readonly GuestVisit[];
   garden: GardenSnapshot | null;
   locale: Locale;
@@ -384,6 +393,7 @@ export interface GameUIState {
 
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
+  saveFailure: { slotId: SaveSlotId; kind: 'manual' | 'overnight' | 'delete' } | null;
   hasValidSave: boolean;
 
   audioMuted: boolean;
@@ -723,6 +733,8 @@ export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
     guest: null,
+    projects: {},
+    learnedCalls: 0,
     guestVisits: [],
     garden: null,
     hudVisible: true,
@@ -848,6 +860,7 @@ export function createGameStore() {
 
     activeSaveSlot: 'slot-1',
     saveSlots: emptySlotSummaries(),
+    saveFailure: null,
     hasValidSave: false,
 
     audioMuted: false,
@@ -933,6 +946,7 @@ export function createGameStore() {
         hasValidSave: saveSlots.some((slot) => slot.status === 'valid'),
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
         wardrobeDraft: activeSlot && activeSlot !== state.activeSaveSlot ? null : state.wardrobeDraft,
+        saveFailure: activeSlot ? null : state.saveFailure,
       })),
     syncFishing: (fishing, playerScreenPos) =>
       set((state) => {
@@ -1116,6 +1130,7 @@ export function createGameStore() {
         const sameFocus =
           Math.abs(state.photoFocus.x - nextFocus.x) < 0.05 &&
           Math.abs(state.photoFocus.y - nextFocus.y) < 0.05;
+        const learnedCalls = knownVoices(world).length;
         const nextDailySketch: DailySketchState = world.dailySketch ?? state.dailySketch;
         const sameDailySketch = areDailySketchesEqual(state.dailySketch, nextDailySketch);
         const nextPhotoAlbum = world.photoAlbum ?? [];
@@ -1135,6 +1150,8 @@ export function createGameStore() {
           state.weather === world.weather &&
           state.tomorrowWeather === world.tomorrowWeather &&
           state.restorationStage === world.restorationStage &&
+          state.projects === world.projects &&
+          state.learnedCalls === learnedCalls &&
           state.guestVisits === world.guests.today &&
           sameFarmer &&
           state.zone === world.activeZone &&
@@ -1197,6 +1214,8 @@ export function createGameStore() {
           weather: world.weather,
           tomorrowWeather: world.tomorrowWeather,
           restorationStage: world.restorationStage,
+          projects: world.projects,
+          learnedCalls,
           guestVisits: world.guests.today,
           zone: world.activeZone,
           playerTile: { x: world.player.x, y: world.player.y },
