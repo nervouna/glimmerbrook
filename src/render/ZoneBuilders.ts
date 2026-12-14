@@ -3,11 +3,13 @@ import { PALETTE } from '../content/palette';
 import { riverCenterX, riverHalfWidth } from '../content/zones/riverbank';
 import { WATERFALL_POOL_CENTER_X, WATERFALL_POOL_CENTER_Z, WATERFALL_POOL_RADIUS } from '../content/zones/quarry';
 import { ELEVATION_HEIGHT, PORCH_HEIGHT } from '../game/collision';
-import { getCavernStratum } from '../sim/cavern';
+import { CAVERN_MAX_FLOOR } from '../sim/cavern';
 import { getTile } from '../sim/grid';
 import { createRng, hashSeed } from '../sim/rng';
 import type { ObstacleKind, TileGround, ZoneState } from '../sim/state';
 import { addForge, addFountainGarden, addProduceStall } from './BrooksideDetails';
+import { buildCavernFixtures, buildCavernMotes } from './CavernFixtures';
+import { buildCavernFloor, buildCavernRim, buildCavernWall, buildGlimmerHeart, cavernPalette, cavernSides } from './CavernStrata';
 import { addUnderstory, buildGroves, prepareCrown } from './Groves';
 import { ScatteredInstances } from './ScatteredInstances';
 import { TreeBatch } from './TreeBatch';
@@ -140,37 +142,38 @@ function createRockAndOrePools(params: {
 
   if (includeCavernOres) {
     const geodeB = new GeometryBuilder();
-    geodeB.addHexPrism(0, 0, 0.38, 0, 0.4, 0.28, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#434656', {
+    geodeB.addHexPrism(0, 0, 0.34, 0, 0.44, 0.32, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.nightAmbient, {
       capTop: true,
     });
-    geodeB.addHexPrism(-0.14, 0, 0.24, 0.14, 0.2, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#373a48', {
+    geodeB.addHexPrism(0, 0.34, 0.4, 0, 0.32, 0.29, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sand, {
       capTop: true,
     });
-    geodeB.addTiledBox(0, 0.32, 0.08, 0.14, 0.18, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, '#a878d8');
-    geodeB.addTiledBox(0.13, 0.26, -0.1, 0.12, 0.16, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterShallow);
-    geodeB.addTiledBox(-0.1, 0.28, -0.08, 0.1, 0.12, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, '#d4b4f4');
+    for (const x of [-0.14, 0.14]) {
+      geodeB.addHexPrism(x, 0.4, 0.54, 0, 0.14, 0.09, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.blossomPink, {
+        capTop: true,
+      });
+    }
     registerPool('geode_node', geodeB.build(), 234, {
-      emissive: '#3a2c4f',
+      emissive: PALETTE.duskViolet,
       emissiveIntensity: 0.32,
       emissiveNightScaled: false,
     });
 
     const crystalB = new GeometryBuilder();
-    crystalB.addHexPrism(0, 0, 0.24, 0, 0.42, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#414656', {
+    crystalB.addHexPrism(0, 0, 0.24, 0, 0.42, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.slate, {
       capTop: true,
     });
-    crystalB.addHexPrism(0, 0.18, 0.72, 0, 0.15, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.sunflowerGold, {
+    crystalB.addHexPrism(0, 0.18, 0.8, 0, 0.15, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.fireflyGlow, {
       capTop: true,
     });
-    crystalB.addHexPrism(-0.16, 0.14, 0.56, 0.11, 0.12, 0.03, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.waterShallow, {
-      capTop: true,
-    });
-    crystalB.addHexPrism(0.16, 0.14, 0.52, -0.1, 0.11, 0.03, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, PALETTE.fireflyGlow, {
-      capTop: true,
-    });
+    for (const sign of [-1, 1]) {
+      crystalB.addHexPrism(sign * 0.18, 0.14, 0.5, -sign * 0.1, 0.12, 0.04, ARCH_ATLAS_SPEC, ARCH_SLOTS.canvas, PALETTE.sunflowerGold, {
+        capTop: true,
+      });
+    }
     registerPool('glimmer_crystal_ore', crystalB.build(), 235, {
-      emissive: '#4d4628',
-      emissiveIntensity: 0.42,
+      emissive: PALETTE.fireflyGlow,
+      emissiveIntensity: 0.12,
       emissiveNightScaled: false,
     });
   }
@@ -2015,6 +2018,14 @@ export function buildQuarryScene(
   );
 }
 
+function cavernCutaway(dx: number, dz: number): THREE.Mesh['onBeforeRender'] {
+  return (_renderer, _scene, camera, geometry) => {
+    const view = camera.matrixWorld.elements;
+    const behind = dx * view[8] + dz * view[10] > 0;
+    geometry.setDrawRange(0, behind ? Infinity : 0);
+  };
+}
+
 export function buildCavernScene(
   zone: ZoneState,
   bundle: SeasonalTextureBundle,
@@ -2027,288 +2038,104 @@ export function buildCavernScene(
   const materials: THREE.Material[] = [];
   const archMaterials: PixelToonMaterial[] = [];
   const pointLights: PointLightSource[] = [];
-  const stratum = getCavernStratum(floor);
+  const palette = cavernPalette(floor);
+  const { width, height } = zone;
 
-  const stratumPalette =
-    stratum === 'cobalt_crystal'
-      ? {
-          floorTint: '#7f8ca4',
-          wallTint: '#59657d',
-          veinA: PALETTE.waterShallow,
-          veinB: PALETTE.waterMid,
-          moss: null,
-        }
-      : stratum === 'glimmer_heart'
-        ? {
-            floorTint: '#8e829c',
-            wallTint: '#645976',
-            veinA: PALETTE.sunflowerGold,
-            veinB: PALETTE.waterShallow,
-            moss: PALETTE.fireflyGlow,
-          }
-        : {
-            floorTint: '#9c938a',
-            wallTint: '#726a62',
-            veinA: PALETTE.warmLantern,
-            veinB: PALETTE.autumnOchre,
-            moss: PALETTE.springForestDeep,
-          };
-
-  // 1. Stone Cavern Floor + Dark Bedrock Plinth
-  const floorB = new GeometryBuilder();
-  for (let ty = 0; ty < zone.height; ty += 1) {
-    for (let tx = 0; tx < zone.width; tx += 1) {
-      const uv = computeAtlasUVRect(
-        TERRAIN_ATLAS_SPEC,
-        TERRAIN_SLOTS.stone,
-        (tx & 1) * 16,
-        (ty & 1) * 16,
-        16,
-        16,
-      );
-      floorB.addQuad(
-        v3(tx, 0, ty),
-        v3(tx + 1, 0, ty),
-        v3(tx + 1, 0, ty + 1),
-        v3(tx, 0, ty + 1),
-        v3(0, 1, 0),
-        uv.u0,
-        uv.v0,
-        uv.u1,
-        uv.v1,
-        stratumPalette.floorTint,
-      );
-    }
+  function addMesh(name: string, geometry: THREE.BufferGeometry, material: PixelToonMaterial, glow = false) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.receiveShadow = !glow;
+    assignRenderLayers(mesh, [LAYER_OPAQUE, glow ? LAYER_EMISSIVE : LAYER_OUTLINE]);
+    group.add(mesh);
+    geometries.push(geometry);
+    return mesh;
   }
-  floorB.addTiledBox(
-    zone.width * 0.5,
-    -0.42,
-    zone.height * 0.5,
-    zone.width + 0.4,
-    0.82,
-    zone.height + 0.4,
-    TERRAIN_ATLAS_SPEC,
-    TERRAIN_SLOTS.cliff,
-    '#1f1c28',
-  );
-  const floorGeom = floorB.build();
-  geometries.push(floorGeom);
+
+  function archMaterial(id: number, cutout = false) {
+    const mat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+      outlineObjectId: id,
+      occlusionCutout: cutout,
+      occlusionRadius: 0.11,
+      occlusionInnerRadius: 0.055,
+    });
+    materials.push(mat);
+    archMaterials.push(mat);
+    return mat;
+  }
+
   const floorMat = makeToonMaterial(sharedUniforms, bundle.terrainAtlas, TERRAIN_ATLAS_SPEC, {
     outlineObjectId: 1,
     receiveShadow: true,
   });
   materials.push(floorMat);
-  const floorMesh = new THREE.Mesh(floorGeom, floorMat);
-  floorMesh.name = 'cavern_floor';
-  floorMesh.receiveShadow = true;
-  assignRenderLayers(floorMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(floorMesh);
+  addMesh('cavern_floor', buildCavernFloor(width, height, floor), floorMat);
+  const rim = addMesh('cavern_cutaway_walls', buildCavernRim(width, height, floor), archMaterial(11));
+  rim.castShadow = true;
 
-  // 2. Carved Subterranean Walls (Backdrop North & West with occlusionCutout; Cutaway South & East)
-  const wallB = new GeometryBuilder();
-  const cutawayB = new GeometryBuilder();
-  const emissiveB = new GeometryBuilder();
-  const wallH = 2.35;
-  const cutH = 0.52;
-
-  for (let x = 0; x < zone.width; x += 1) {
-    const hVar = ((x * 7) % 3) * 0.14;
-    wallB.addTiledBox(
-      x + 0.5,
-      (wallH + hVar) * 0.5,
-      0.5,
-      1.0,
-      wallH + hVar,
-      0.96,
-      ARCH_ATLAS_SPEC,
-      ARCH_SLOTS.dressedStone,
-      stratumPalette.wallTint,
-    );
-    if (x >= 2 && x <= zone.width - 3 && x % 3 === 0) {
-      const veinColor = x % 2 === 0 ? stratumPalette.veinA : stratumPalette.veinB;
-      wallB.addTiledBox(x + 0.5, 1.15, 0.98, 0.36, 0.24, 0.14, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, veinColor);
-      emissiveB.addTiledBox(x + 0.5, 1.18, 1.04, 0.22, 0.16, 0.08, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, veinColor);
-    }
-    if (stratumPalette.moss && x >= 1 && x <= zone.width - 2 && x % 4 === 1) {
-      wallB.addTiledBox(x + 0.5, 1.85, 0.98, 0.52, 0.22, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, stratumPalette.moss);
-    }
-  }
-  for (let y = 1; y < zone.height; y += 1) {
-    const hVar = ((y * 5) % 3) * 0.14;
-    wallB.addTiledBox(
-      0.5,
-      (wallH + hVar) * 0.5,
-      y + 0.5,
-      0.96,
-      wallH + hVar,
-      1.0,
-      ARCH_ATLAS_SPEC,
-      ARCH_SLOTS.dressedStone,
-      stratumPalette.wallTint,
-    );
-    if (y >= 2 && y <= zone.height - 3 && y % 3 === 1) {
-      const veinColor = y % 2 === 0 ? stratumPalette.veinA : stratumPalette.veinB;
-      wallB.addTiledBox(0.98, 1.05, y + 0.5, 0.14, 0.24, 0.36, ARCH_ATLAS_SPEC, ARCH_SLOTS.plasterTimber, veinColor);
-      emissiveB.addTiledBox(1.04, 1.08, y + 0.5, 0.08, 0.16, 0.22, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, veinColor);
-    }
-  }
-
-  cutawayB.addTiledBox(
-    zone.width - 0.5,
-    cutH * 0.5,
-    zone.height * 0.5 + 0.5,
-    0.94,
-    cutH,
-    zone.height - 1,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.dressedStone,
-    stratumPalette.wallTint,
-  );
-  cutawayB.addTiledBox(
-    zone.width * 0.5,
-    cutH * 0.5,
-    zone.height - 0.5,
-    zone.width - 1.9,
-    cutH,
-    0.94,
-    ARCH_ATLAS_SPEC,
-    ARCH_SLOTS.dressedStone,
-    stratumPalette.wallTint,
-  );
-
-  const wallGeom = wallB.build();
-  const cutawayGeom = cutawayB.build();
-  geometries.push(wallGeom, cutawayGeom);
-
-  const wallMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 10,
-    occlusionCutout: true,
-    occlusionRadius: 0.11,
-    occlusionInnerRadius: 0.055,
-  });
-  const cutawayMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 11,
-    occlusionCutout: false,
-  });
-  materials.push(wallMat, cutawayMat);
-  archMaterials.push(wallMat, cutawayMat);
-
-  const wallMesh = new THREE.Mesh(wallGeom, wallMat);
-  wallMesh.name = 'cavern_backdrop_walls';
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  assignRenderLayers(wallMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-
-  const cutawayMesh = new THREE.Mesh(cutawayGeom, cutawayMat);
-  cutawayMesh.name = 'cavern_cutaway_walls';
-  cutawayMesh.castShadow = true;
-  cutawayMesh.receiveShadow = true;
-  assignRenderLayers(cutawayMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
-  group.add(wallMesh, cutawayMesh);
-
-  // 3. Static Cavern Landmarks: Ladder Up, Elevator Post, and Glowing Lantern Pillars
-  const propsB = new GeometryBuilder();
-
-  const ladderUpProp = zone.props.find((p) => p.kind === 'cavern_ladder_up');
-  const luX = ladderUpProp ? ladderUpProp.x + 0.5 : 8.5;
-  const luZ = ladderUpProp ? ladderUpProp.y + 0.5 : 15.5;
-  propsB.addTiledBox(luX, 0.06, luZ, 0.9, 0.12, 0.9, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#4b4e5a');
-  propsB.addTiledBox(luX - 0.26, 1.0, luZ, 0.12, 1.95, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  propsB.addTiledBox(luX + 0.26, 1.0, luZ, 0.12, 1.95, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  for (let r = 0; r < 5; r += 1) {
-    propsB.addTiledBox(luX, 0.32 + r * 0.36, luZ, 0.44, 0.09, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-  }
-
-  const elevProp = zone.props.find((p) => p.kind === 'cavern_elevator');
-  const elX = elevProp ? elevProp.x + 0.5 : 10.5;
-  const elZ = elevProp ? elevProp.y + 0.5 : 15.5;
-  propsB.addTiledBox(elX, 0.1, elZ, 0.96, 0.2, 0.96, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#545863');
-  propsB.addTiledBox(elX - 0.34, 0.95, elZ - 0.2, 0.16, 1.7, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  propsB.addTiledBox(elX + 0.34, 0.95, elZ - 0.2, 0.16, 1.7, 0.16, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  propsB.addTiledBox(elX, 1.78, elZ - 0.2, 0.94, 0.2, 0.24, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#4a5264');
-  propsB.addHexPrism(elX, 1.88, 2.1, elZ - 0.2, 0.22, 0.22, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, PALETTE.sunflowerGold, {
-    capTop: true,
-  });
-  propsB.addTiledBox(elX, 0.92, elZ + 0.14, 0.58, 0.38, 0.12, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  emissiveB.addTiledBox(elX, 1.48, elZ - 0.06, 0.2, 0.2, 0.14, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.waterShallow);
-
-  const lanternLights: PointLightSource[] = [];
-  const lanternProps = zone.props.filter((p) => p.kind === 'cavern_lantern_pillar');
-  for (const lp of lanternProps) {
-    const px = lp.x + 0.5;
-    const pz = lp.y + 0.5;
-    propsB.addHexPrism(px, 0, 0.26, pz, 0.42, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#525663', {
-      capTop: true,
-    });
-    propsB.addTiledBox(px, 0.85, pz, 0.34, 1.18, 0.34, ARCH_ATLAS_SPEC, ARCH_SLOTS.dressedStone, '#666b78');
-    propsB.addTiledBox(px, 1.56, pz, 0.42, 0.14, 0.42, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#414654');
-    propsB.addTiledBox(px, 1.98, pz, 0.38, 0.12, 0.38, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#414654');
-    emissiveB.addTiledBox(px, 1.78, pz, 0.26, 0.3, 0.26, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.warmLantern);
-
-    const light: PointLightSource = {
-      id: lp.id,
-      position: new THREE.Vector3(px, 1.82, pz),
-      color: PALETTE.warmLantern,
-      radius: 8.5,
-      intensity: 1.25,
-      emissiveScaled: false,
-    };
-    pointLights.push(light);
-    lanternLights.push(light);
-  }
-
-  const propsGeom = propsB.build();
-  const emissiveGeom = emissiveB.build();
-  geometries.push(propsGeom, emissiveGeom);
-
-  const propsMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 20,
-  });
-  const emissiveMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
-    outlineObjectId: 35,
-    emissive: PALETTE.warmLantern,
-    emissiveIntensity: 1.45,
+  const wallMat = archMaterial(10, true);
+  const veinMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
+    emissive: palette.light,
+    emissiveIntensity: 0.58,
     emissiveNightScaled: false,
   });
-  materials.push(propsMat, emissiveMat);
-  archMaterials.push(propsMat);
+  materials.push(veinMat);
+  archMaterials.push(veinMat);
+  const corners = [[0, 0], [width, 0], [width, height], [0, height]] as const;
+  for (const [side, name] of cavernSides.entries()) {
+    const length = side % 2 === 0 ? width : height;
+    const { rock, luminous } = buildCavernWall(length, floor, side);
+    const wall = addMesh('cavern_' + name, rock, wallMat);
+    const veins = addMesh('cavern_veins_' + name, luminous, veinMat, true);
+    const [x, z] = corners[side]!;
+    const angle = -side * Math.PI / 2;
+    const dx = Math.round(Math.sin(angle));
+    const dz = Math.round(Math.cos(angle));
+    for (const mesh of [wall, veins]) {
+      mesh.rotation.y = angle;
+      mesh.position.set(x, 0, z);
+      mesh.onBeforeRender = cavernCutaway(dx, dz);
+    }
+    const middle = length / 2;
+    pointLights.push({
+      id: 'cavern_reflection_' + name,
+      position: new THREE.Vector3(x + dz * middle + dx, 1.4, z - dx * middle + dz),
+      color: palette.light,
+      radius: 5,
+      intensity: 1.15,
+      emissiveScaled: false,
+    });
+  }
 
-  const propsMesh = new THREE.Mesh(propsGeom, propsMat);
-  propsMesh.name = 'cavern_props';
-  propsMesh.castShadow = true;
-  propsMesh.receiveShadow = true;
-  assignRenderLayers(propsMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  if (floor === CAVERN_MAX_FLOOR) {
+    const heartMat = makeToonMaterial(sharedUniforms, null, ARCH_ATLAS_SPEC, {
+      emissive: PALETTE.blossomPink,
+      emissiveIntensity: 0.6,
+      emissiveNightScaled: false,
+    });
+    materials.push(heartMat);
+    const heart = addMesh('cavern_glimmer_heart', buildGlimmerHeart(), heartMat, true);
+    heart.position.set(width / 2, 2.25, 0.63);
+    heart.onBeforeRender = cavernCutaway(0, 1);
+  }
 
-  const emissiveMesh = new THREE.Mesh(emissiveGeom, emissiveMat);
-  emissiveMesh.name = 'cavern_emissive';
-  assignRenderLayers(emissiveMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(propsMesh, emissiveMesh);
-
-  // 4. Dynamic Descent Ladder (revealed when mining floor rocks)
-  const ladderDownB = new GeometryBuilder();
-  ladderDownB.addTiledBox(0, 0.03, 0, 0.86, 0.06, 0.86, ARCH_ATLAS_SPEC, ARCH_SLOTS.slateTrim, '#16131f');
-  ladderDownB.addTiledBox(-0.24, 0.26, 0, 0.1, 0.56, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  ladderDownB.addTiledBox(0.24, 0.26, 0, 0.1, 0.56, 0.1, ARCH_ATLAS_SPEC, ARCH_SLOTS.cedarPlanks);
-  ladderDownB.addTiledBox(0, 0.16, 0, 0.42, 0.08, 0.09, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-  ladderDownB.addTiledBox(0, 0.36, 0, 0.42, 0.08, 0.09, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark);
-  const ladderDownGeom = ladderDownB.build();
-  geometries.push(ladderDownGeom);
-  const ladderDownMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-    outlineObjectId: 24,
+  const lanternLights: PointLightSource[] = [];
+  const fixtures = buildCavernFixtures(zone, floor, lanternLights);
+  pointLights.push(...lanternLights);
+  const props = addMesh('cavern_props', fixtures.props, archMaterial(20, true));
+  props.castShadow = true;
+  const emissiveMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
+    outlineObjectId: 35,
+    emissive: palette.light,
+    emissiveIntensity: 1.1,
+    emissiveNightScaled: false,
+    occlusionCutout: true,
   });
-  materials.push(ladderDownMat);
-  archMaterials.push(ladderDownMat);
-  const ladderDownMesh = new THREE.Mesh(ladderDownGeom, ladderDownMat);
-  ladderDownMesh.name = 'cavern_ladder_down';
-  ladderDownMesh.visible = false;
-  ladderDownMesh.castShadow = true;
-  ladderDownMesh.receiveShadow = true;
-  assignRenderLayers(ladderDownMesh, [LAYER_OPAQUE, LAYER_OUTLINE]);
+  materials.push(emissiveMat);
+  addMesh('cavern_emissive', fixtures.glow, emissiveMat, true);
 
-  const ladderGlintB = new GeometryBuilder();
-  ladderGlintB.addTiledBox(0.24, 0.58, 0, 0.14, 0.14, 0.14, EMISSIVE_ATLAS_SPEC, EMISSIVE_SLOTS.lanternGlass, PALETTE.sunflowerGold);
-  const ladderGlintGeom = ladderGlintB.build();
-  geometries.push(ladderGlintGeom);
+  const ladderDownMesh = addMesh('cavern_ladder_down', fixtures.down, archMaterial(24));
+  ladderDownMesh.castShadow = true;
+  ladderDownMesh.visible = false;
   const ladderGlintMat = makeToonMaterial(sharedUniforms, bundle.emissiveAtlas, EMISSIVE_ATLAS_SPEC, {
     outlineObjectId: 39,
     emissive: PALETTE.warmLantern,
@@ -2316,12 +2143,14 @@ export function buildCavernScene(
     emissiveNightScaled: false,
   });
   materials.push(ladderGlintMat);
-  const ladderGlintMesh = new THREE.Mesh(ladderGlintGeom, ladderGlintMat);
+  const ladderGlintMesh = addMesh('cavern_ladder_glint', fixtures.glint, ladderGlintMat, true);
   ladderGlintMesh.visible = false;
-  assignRenderLayers(ladderGlintMesh, [LAYER_OPAQUE, LAYER_EMISSIVE]);
-  group.add(ladderDownMesh, ladderGlintMesh);
 
-  // 5. Pooled Cavern Rock, Ore, Geode & Glimmer Crystal Nodes
+  const motes = buildCavernMotes(floor, pointLights);
+  group.add(motes.mesh);
+  geometries.push(motes.mesh.geometry);
+  materials.push(motes.mesh.material);
+
   const pooledCapacity = 32;
   const pooledBuckets = createRockAndOrePools({
     group,
@@ -2334,10 +2163,21 @@ export function buildCavernScene(
     includeCavernOres: true,
   });
 
+  for (const { mesh, kind } of pooledBuckets) {
+    mesh.name = kind;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.frustumCulled = true;
+  }
+
   const dummy = new THREE.Object3D();
   const syncObstacles = (targetZone: ZoneState): boolean => {
     if (targetZone.id !== zone.id) return false;
     let changed = syncPooledObstacleBuckets(pooledBuckets, targetZone, pooledCapacity, dummy);
+
+    if (changed) {
+      for (const { mesh } of pooledBuckets) mesh.computeBoundingSphere();
+    }
 
     const ladderDownProp = targetZone.props.find((p) => p.kind === 'cavern_ladder_down');
     if (ladderDownProp) {
@@ -2391,6 +2231,7 @@ export function buildCavernScene(
     triggerTreeHit() {},
     triggerTreeFell() {},
     update(_dt: number, elapsedSeconds: number) {
+      motes.update(elapsedSeconds);
       for (let i = 0; i < lanternLights.length; i += 1) {
         lanternLights[i]!.intensity = 1.2 + Math.sin(elapsedSeconds * 4.5 + i * 1.4) * 0.1;
       }
@@ -2406,6 +2247,11 @@ export function buildCavernScene(
       for (const mat of materials) {
         mat.dispose();
       }
+      for (const { mesh } of pooledBuckets) mesh.dispose();
+      motes.mesh.dispose();
+      hoverReticle.traverse(object => {
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+      });
       hoverReticleMaterial.dispose();
     },
   };
