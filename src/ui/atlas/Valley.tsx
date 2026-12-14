@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { MapVillagerPin } from '../../game/store';
 import { t, translateKey, type Locale } from '../../i18n';
 import type { ZoneId, ZonePortal } from '../../sim/state';
@@ -204,8 +205,9 @@ export function Valley({ locale, active, selected, stage, player, pins, route, o
         })}
         <Vignettes repaired={stage >= 1} />
       </svg>
-      {Object.values(geography).map(zone => {
+      {Object.values(geography).map((zone, index) => {
         const [x, y] = sites[zone.id];
+        const number = <span className="atlas-index" aria-hidden="true">{index + 1}</span>;
         const locked = atlasRoute(active, zone.id, stage) === null;
         const position = (tile: { x: number; y: number }) => ({
           left: `${100 * (tile.x + 0.5) / zone.width}%`,
@@ -213,22 +215,28 @@ export function Valley({ locale, active, selected, stage, player, pins, route, o
         });
         return (
           <button key={zone.id} type="button" data-testid={`map-zone-${zone.id}`} className={`atlas-${zone.id}`}
-            style={{ left: `${x / 3.2}%`, top: `${y / 2.4}%` }}
+            style={{ '--site-x': x, '--site-y': y } as CSSProperties}
             aria-pressed={selected === zone.id} aria-current={active === zone.id ? 'location' : undefined}
             onClick={() => onSelect(zone.id)}>
-            <span className="atlas-pins">
-              {pins.filter(pin => pin.zone === zone.id).map(pin => (
-                <span key={pin.id} data-testid={`map-villager-pin-${pin.id}`}
-                  style={{ ...position(pin), background: pin.color }} title={translateKey(locale, pin.nameKey)} />
-              ))}
-              {active === zone.id && (
-                <span data-testid="map-player-pin" className="atlas-you" style={position(player)}
-                  title={t(locale, 'map.playerHere')} />
-              )}
+            <span className="atlas-site">
+              <span className="atlas-pins">
+                {pins.filter(pin => pin.zone === zone.id).map(pin => (
+                  <span key={pin.id} data-testid={`map-villager-pin-${pin.id}`}
+                    style={{ ...position(pin), background: pin.color }} title={translateKey(locale, pin.nameKey)} />
+                ))}
+                {active === zone.id && (
+                  <span data-testid="map-player-pin" className="atlas-you" style={position(player)}
+                    title={t(locale, 'map.playerHere')} />
+                )}
+              </span>
+              {number}
             </span>
             <span className="atlas-sign">
-              {locked && <span className="atlas-lock" aria-label={t(locale, 'map.lockedQuarry')} role="img" />}
-              {t(locale, `zones.${zone.id}`)}
+              {number}
+              <span>
+                {locked && <span className="atlas-lock" aria-label={t(locale, 'map.lockedQuarry')} role="img" />}
+                {t(locale, `zones.${zone.id}`)}
+              </span>
             </span>
           </button>
         );

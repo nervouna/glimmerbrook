@@ -252,6 +252,7 @@ import {
   resolveWallpaperConfig,
   resolveWallpaperScene,
 } from './wallpaperConfig';
+import { stagePostcard } from '../render/postcardScene';
 import {
   type ActiveHeartEventState,
   type ChestModalTarget,
@@ -1987,6 +1988,7 @@ export class GameApp {
     this.world = createInitialWorldState(1024);
     this.world.calendar = createCalendarState(1, 'spring', 1, 570);
     this.world.weather = 'sunny';
+    stagePostcard(this.world);
     this.world.activeZone = 'homestead';
     this.playerX = this.world.player.x + 0.5;
     this.playerZ = this.world.player.y + 0.5;

@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { latestByWriteTime } from '../game/Persistence';
 import { gameStore, useGameStore } from '../game/store';
 import { t, translateKey } from '../i18n';
+import { postcardText } from '../i18n/postcard';
+import { PostcardStamp } from './PostcardStamp';
 import { SaveConfirmation } from './SaveConfirmation';
-import { latestByWriteTime } from '../game/Persistence';
 import { TitleActionArt, WoodlandWordmark } from './WoodlandArt';
 import { useSaveFlow } from './saveSafety';
 import { formatSlotSummaryLine, saveText, slotLabel } from './saveText';
@@ -25,12 +27,17 @@ function SpeakerGlyph({ muted }: { muted: boolean }) {
   );
 }
 
-export function ConnectedTitleDiorama() {
-  const open = useGameStore((s) => s.titleScreenOpen);
-  return open ? <TitleMenu /> : null;
+interface TitleProps {
+  onExample?: () => void;
+  returning?: boolean;
 }
 
-function TitleMenu() {
+export function ConnectedTitleDiorama({ onExample, returning }: TitleProps) {
+  const open = useGameStore((s) => s.titleScreenOpen);
+  return open ? <TitleMenu onExample={onExample} returning={returning} /> : null;
+}
+
+function TitleMenu({ onExample, returning }: TitleProps) {
   const locale = useGameStore((s) => s.locale);
   const toggleLocale = useGameStore((s) => s.toggleLocale);
   const audioMuted = useGameStore((s) => s.audioMuted);
@@ -41,6 +48,7 @@ function TitleMenu() {
 
   const [slotsOpen, setSlotsOpen] = useState(false);
   const [newValleySlotMode, setNewValleySlotMode] = useState(false);
+  const [focusExample, setFocusExample] = useState(returning);
 
   const slotsLoading = actions !== null && saveSlots === gameStore.getInitialState().saveSlots;
   const emptySlot = saveSlots.find((slot) => slot.status === 'empty');
@@ -162,6 +170,13 @@ function TitleMenu() {
             <TitleActionArt action="slots" />
             <span>{t(locale, slotsOpen ? 'title.hideSlotsBtn' : 'title.loadSlotBtn')}</span>
           </button>
+          {!slotsOpen && (
+            <button type="button" className="title-postcard" data-testid="title-postcard"
+              autoFocus={focusExample} onFocus={() => setFocusExample(false)} onClick={onExample}>
+              <PostcardStamp season="spring" />
+              {postcardText[locale].example}
+            </button>
+          )}
         </div>
 
         {slotsOpen && (
