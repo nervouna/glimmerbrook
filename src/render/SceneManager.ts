@@ -37,6 +37,7 @@ import { PlaceableRenderer } from './PlaceableRenderer';
 import { FestivalRenderer } from './FestivalRenderer';
 import { NpcRenderer } from './NpcRenderer';
 import { SkyLanternFX } from './SkyLanternFX';
+import { ValleyHorizon } from './ValleyHorizon';
 import { WaterRenderer } from './WaterRenderer';
 import { WeatherFX } from './WeatherFX';
 import { buildCavernScene, buildQuarryScene, buildRiverbankScene, buildSquareScene } from './ZoneBuilders';
@@ -122,6 +123,7 @@ export class SceneManager {
   readonly cameraRig: CameraRig;
   readonly lightingController: LightingController;
   readonly waterRenderer: WaterRenderer;
+  private readonly horizon: ValleyHorizon;
   readonly pipeline: PixelPipeline;
   readonly pixelTextures: PixelTextures;
   readonly characterRig: CharacterRig;
@@ -225,6 +227,8 @@ export class SceneManager {
     this.waterRenderer = new WaterRenderer({
       sharedUniforms: this.lightingController.sharedUniforms,
     });
+    this.horizon = new ValleyHorizon(this.lightingController.sharedUniforms);
+    this.scene.add(this.horizon.group);
 
     this.pipeline = new PixelPipeline(this.renderer, {
       logicalHeight: this.cameraRig.logicalHeight,
@@ -544,6 +548,7 @@ export class SceneManager {
     if (season !== this.currentSeason) {
       this.currentSeason = season;
       const bundle = this.pixelTextures.getSeasonBundle(season);
+      this.horizon.setSeason(bundle);
       for (const outdoor of this.outdoorZones.values()) {
         outdoor.applySeasonBundle(bundle);
       }
@@ -1046,6 +1051,7 @@ export class SceneManager {
   }
 
   dispose(): void {
+    this.horizon.dispose();
     for (const outdoor of this.outdoorZones.values()) {
       outdoor.dispose();
     }
@@ -1173,6 +1179,7 @@ export class SceneManager {
     }
 
     const activeOutdoor = !isIndoor ? this.outdoorZones.get(activeId) : undefined;
+    this.horizon.sync(getActiveZone(world), bundle, activeOutdoor?.waterMeshes ?? []);
     this.applyRestorationStageToZones(world.restorationStage);
     this.placeableRenderer.group.visible = !isIndoor && !isCavern;
     this.animalRenderer.group.visible =
