@@ -1,7 +1,9 @@
+import { scoreZh } from './gardenScore';
 import { guestsZh } from './guests';
 import type { GardenDesign, GardenTint } from '../content/garden';
 
 export interface Dictionary {
+  score: typeof scoreZh;
   guests: typeof guestsZh;
   app: {
     title: string;
@@ -1480,6 +1482,7 @@ export interface Dictionary {
 }
 
 export const zh: Dictionary = {
+  score: scoreZh,
   guests: guestsZh,
   app: {
     title: '微光溪谷',

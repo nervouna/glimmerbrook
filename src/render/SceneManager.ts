@@ -1,3 +1,5 @@
+import { frameScore } from './ConcertRenderer';
+import type { ScorePulse } from '../sim/gardenScore';
 import { GuestRenderer } from './GuestRenderer';
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -329,9 +331,9 @@ export class SceneManager {
     return this.renderer.domElement;
   }
 
-  setGardenPreview(world: WorldState, view: GardenSnapshot | null): void {
+  setGardenPreview(world: WorldState, view: GardenSnapshot | null, reduced = false): void {
     this.gardenOpen = view !== null;
-    this.gardenRenderer.preview(view?.guide ? null : view);
+    this.gardenRenderer.preview(view);
     if (!view) return;
 
     const zone = world.zones.homestead;
@@ -344,6 +346,10 @@ export class SceneManager {
     const along = Math.abs(dx * forward.x + dz * forward.z);
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    if (view.score?.sites.length) {
+      frameScore(this.cameraRig, view.score.sites, view.score.mode === 'concert', width, height, reduced);
+      return;
+    }
     const panel = Math.min(316, width * 0.4);
     const ratio = (width - panel) / height;
     if (view.guide && view.guests.today.some((v) => v.x === view.focus.x && v.y === view.focus.y)) {
@@ -808,6 +814,7 @@ export class SceneManager {
     sitting = false,
     critters: readonly WorldCritterInstance[] = [],
     reducedMotion = false,
+    pulse: ScorePulse | null = null,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -978,8 +985,11 @@ export class SceneManager {
     );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
-    this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive,
-      this.cameraRig.currentAzimuthDeg * Math.PI / 180);
+    const { concert, performance: concertScore } = this.gardenRenderer;
+    const yaw = this.cameraRig.currentAzimuthDeg * Math.PI / 180;
+    concert.update(concertScore, pulse, world.calendar.season, reducedMotion, yaw);
+    this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive, yaw,
+      concertScore ? concert : undefined);
     this.weatherFX.update({
       zone,
       season: world.calendar.season,

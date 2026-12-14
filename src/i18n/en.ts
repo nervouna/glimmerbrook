@@ -1,7 +1,9 @@
+import { scoreEn } from './gardenScore';
 import { guestsEn } from './guests';
 import type { Dictionary } from './zh';
 
 export const en: Dictionary = {
+  score: scoreEn,
   guests: guestsEn,
   app: {
     title: 'Glimmerbrook',

@@ -55,6 +55,7 @@ export interface InputCallbacks {
   isGuestOpen?: () => boolean;
   isGuideOpen?: () => boolean;
   onGuestCommand?: (command: GuestCommand) => void;
+  isScoreOpen?: () => boolean;
   isGardenOpen?: () => boolean;
   onGardenCommand?: (command: GardenCommand) => void;
   onGardenPointer?: (action: 'aim' | 'place' | 'pin') => void;
@@ -359,12 +360,21 @@ export class InputController {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (this.isTypingTarget(event.target)) return;
-    if ((this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.()) &&
+    if ((this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.() || this.callbacks.isScoreOpen?.()) &&
         (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)) return;
     this.handleKey(event);
   };
 
   handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'>): void {
+    if (this.callbacks.isScoreOpen?.()) {
+      if (event.repeat) return;
+      if (event.code === 'KeyN') this.callbacks.onToggleMute?.();
+      if (event.code === 'KeyB' || event.code === 'KeyL' || event.code === 'Escape') {
+        event.preventDefault();
+        this.callbacks.onGardenCommand?.(event.code === 'KeyB' ? 'toggle' : 'score');
+      }
+      return;
+    }
     if (this.callbacks.isGuestOpen?.() || this.callbacks.isGuideOpen?.()) {
       if (event.repeat) return;
       if (event.code === 'KeyN') {

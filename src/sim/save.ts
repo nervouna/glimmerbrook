@@ -1,3 +1,4 @@
+import { isGardenScore } from './gardenScore';
 import { GUEST_IDS, GUESTS, type GuestId } from '../content/guests';
 import { GUEST_LIMIT, type GuestState } from './guests';
 import { HOMESTEAD_ZONE } from '../content/zones/homestead';
@@ -1287,6 +1288,10 @@ function validateWorldState(raw: unknown): WorldState {
     };
   }
 
+  if (raw.gardenScore !== undefined) {
+    world.gardenScore = validateGardenScore(world, raw.gardenScore);
+  }
+
   reconcileMissingRestBenches(world.zones);
   reconcileMissingCurioDisplay(world.zones);
   reconcileMissingBugNet(world);
@@ -1409,11 +1414,19 @@ export function migrateSaveData(raw: unknown): SaveData {
   };
 }
 
+function validateGardenScore(world: WorldState, value: unknown) {
+  if (!isGardenScore(world, value)) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Invalid garden score');
+  }
+  return { ...value, notes: [...value.notes] };
+}
+
 export function serializeSave(
   world: WorldState,
   slotName: string,
   savedAtIso = new Date().toISOString(),
 ): string {
+  if (world.gardenScore !== undefined) validateGardenScore(world, world.gardenScore);
   const payload: SaveData = {
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAtIso,
