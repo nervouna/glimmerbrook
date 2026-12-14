@@ -1,6 +1,8 @@
+import { guestsEn } from './guests';
 import type { Dictionary } from './zh';
 
 export const en: Dictionary = {
+  guests: guestsEn,
   app: {
     title: 'Glimmerbrook',
     subtitle: '45° Isometric 3D Pixel Farming RPG',

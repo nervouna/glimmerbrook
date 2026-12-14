@@ -1,3 +1,4 @@
+import { GuestRenderer } from './GuestRenderer';
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/AudioEngine';
 import { FoleySynth } from '../audio/FoleySynth';
@@ -128,6 +129,7 @@ export class SceneManager {
   readonly homesteadObjects: HomesteadSceneObjects;
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
+  private readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenOpen = false;
   readonly animalRenderer: AnimalRenderer;
@@ -254,6 +256,8 @@ export class SceneManager {
 
     this.placeableRenderer = new PlaceableRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.placeableRenderer.group);
+    this.guestRenderer = new GuestRenderer(this.lightingController.sharedUniforms);
+    this.scene.add(this.guestRenderer.group);
     this.gardenRenderer = new GardenRenderer(this.lightingController.sharedUniforms);
     this.scene.add(this.gardenRenderer.group);
 
@@ -327,7 +331,7 @@ export class SceneManager {
 
   setGardenPreview(world: WorldState, view: GardenSnapshot | null): void {
     this.gardenOpen = view !== null;
-    this.gardenRenderer.preview(view);
+    this.gardenRenderer.preview(view?.guide ? null : view);
     if (!view) return;
 
     const zone = world.zones.homestead;
@@ -342,6 +346,13 @@ export class SceneManager {
     const height = Math.max(1, this.container.clientHeight);
     const panel = Math.min(316, width * 0.4);
     const ratio = (width - panel) / height;
+    if (view.guide && view.guests.today.some((v) => v.x === view.focus.x && v.y === view.focus.y)) {
+      const zoom = 10;
+      const offset = zoom * panel / (2 * height);
+      this.cameraRig.setZoom(zoom);
+      this.cameraRig.setFocusTarget(px + dx + right.x * offset, 0.9, pz + dz + right.z * offset);
+      return;
+    }
     const diagonal = (zone.width + zone.height) * Math.SQRT1_2;
     const zoom = view.overview
       ? Math.max((diagonal + 3) / ratio, diagonal * 0.62 + 4)
@@ -640,6 +651,11 @@ export class SceneManager {
 
     for (const ev of events) {
       switch (ev.type) {
+        case 'GUEST_ECHOED': {
+          const visit = world.guests.today.find((v) => v.id === ev.id);
+          if (visit) this.guestRenderer.celebrate(visit, this.elapsedSeconds);
+          break;
+        }
         case 'GARDEN_CHANGED':
           this.gardenRenderer.sync(world.zones.homestead, world.calendar.season);
           activeOutdoor?.syncTilledTiles?.(world.zones.homestead);
@@ -791,6 +807,7 @@ export class SceneManager {
     paused = false,
     sitting = false,
     critters: readonly WorldCritterInstance[] = [],
+    reducedMotion = false,
   ): void {
     const frameStart = performance.now();
     const safeDt = Math.max(0, dt);
@@ -961,6 +978,8 @@ export class SceneManager {
     );
 
     const activeFestivalId = this.festivalRenderer.getActiveFestivalId();
+    this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive,
+      this.cameraRig.currentAzimuthDeg * Math.PI / 180);
     this.weatherFX.update({
       zone,
       season: world.calendar.season,
@@ -1053,6 +1072,7 @@ export class SceneManager {
     this.farmhouseObjects?.dispose();
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
+    this.guestRenderer.dispose();
     this.gardenRenderer.dispose();
     this.animalRenderer.dispose();
     this.critterRenderer.dispose();

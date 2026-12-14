@@ -10,6 +10,9 @@ import type { ObstacleKind, TileGround, ZoneState } from '../sim/state';
 import { addForge, addFountainGarden, addProduceStall } from './BrooksideDetails';
 import { buildCavernFixtures, buildCavernMotes } from './CavernFixtures';
 import { buildCavernFloor, buildCavernRim, buildCavernWall, buildGlimmerHeart, cavernPalette, cavernSides } from './CavernStrata';
+import { addUnderstory, buildGroves, prepareCrown } from './Groves';
+import { ScatteredInstances } from './ScatteredInstances';
+import { TreeBatch } from './TreeBatch';
 import { addFlowerSpray, addVergeGrass } from './ValleyPlantings';
 import type { PointLightSource, SharedLightingUniforms } from './LightingController';
 import {
@@ -20,7 +23,6 @@ import {
   type TrackedClutterEntry,
   VALLEY_SKIRT_MARGIN,
   addRoofRidgeSnowCap,
-  buildBroadleafCanopyGeometry,
   buildForageClusterRenderer,
   buildLowProfileFlowerGeometry,
   buildMeadowGrassTuftGeometry,
@@ -470,142 +472,14 @@ function buildOutdoorZoneFromShell(
   }
 
   // 5. Layered Trees (Pines, Broadleaf, Seasonal Accent) + Bounded Skirt Groves
-  const pineTrees: TrackedClutterEntry[] = [];
-  const leafTrees: TrackedClutterEntry[] = [];
-  const accentTrees: TrackedClutterEntry[] = [];
-
-  for (let ty = minGridY + 1; ty < maxGridY - 1; ty += 1) {
-    for (let tx = minGridX + 1; tx < maxGridX - 1; tx += 1) {
-      const inPlayable = tx >= 0 && tx < zone.width && ty >= 0 && ty < zone.height;
-      if (inPlayable) {
-        const tile = getTile(zone, tx, ty);
-        if (tile?.obstacle?.kind === 'tree') {
-          const treeRng = createRng(hashSeed(tx, ty, zone.id.charCodeAt(0), 0x54524545));
-          const scale = 0.88 + treeRng.next() * 0.24;
-          const rot = treeRng.next() * Math.PI * 2;
-          const wx = tx + 0.5 + (treeRng.next() - 0.5) * 0.16;
-          const wz = ty + 0.5 + (treeRng.next() - 0.5) * 0.16;
-          const wy = tile.elevation * ELEVATION_HEIGHT;
-          const entry: TrackedClutterEntry = { x: wx, y: wy, z: wz, scale, rot, tx, ty };
-          const roll = treeRng.next();
-          if (zone.id === 'quarry' || roll < 0.52) {
-            pineTrees.push(entry);
-          } else if (roll < 0.78) {
-            leafTrees.push(entry);
-          } else {
-            accentTrees.push(entry);
-          }
-        }
-        continue;
-      }
-
-      if ((tx + ty) % 2 !== 0) continue;
-      const dxOut = tx < 0 ? -tx : tx >= zone.width ? tx - (zone.width - 1) : 0;
-      const dzOut = ty < 0 ? -ty : ty >= zone.height ? ty - (zone.height - 1) : 0;
-      const distOut = Math.hypot(dxOut, dzOut);
-      if (distOut > 12) continue;
-
+  const { trackedTrees, applyTreeMatrix, syncTrees, applySnow } = buildGroves({
+    zone, terrainField, group, geometries, materials, archMaterials, foliageMaterials, bundle, sharedUniforms,
+    allowSkirtTree(tx, ty) {
       const cell = getCell(tx, ty);
-      if (!cell || !options.allowSkirtTree(tx, ty, cell)) continue;
-      const skirtRng = createRng(hashSeed(tx, ty, zone.id.charCodeAt(0), 0x534b5452));
-      const skirtDensity = distOut <= 4 ? 0.34 : 0.24;
-      if (skirtRng.next() > skirtDensity) continue;
-      const scale = 0.88 + skirtRng.next() * 0.34;
-      const rot = skirtRng.next() * Math.PI * 2;
-      const wx = tx + 0.5 + (skirtRng.next() - 0.5) * 0.24;
-      const wz = ty + 0.5 + (skirtRng.next() - 0.5) * 0.24;
-      const wy = terrainField.sampleTerrainY(wx, wz);
-      if (wy < -0.02) continue;
-      const roll = skirtRng.next();
-      if (zone.id === 'quarry' || roll < 0.55) {
-        pineTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      } else if (roll < 0.8) {
-        leafTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      } else {
-        accentTrees.push({ x: wx, y: wy, z: wz, scale, rot });
-      }
-    }
-  }
-
-  const allTrunks = [...pineTrees, ...leafTrees, ...accentTrees];
-  let trunkInst: THREE.InstancedMesh | null = null;
-  if (allTrunks.length > 0) {
-    const trunkGeom = buildTreeTrunkGeometry();
-    geometries.push(trunkGeom);
-    const trunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
-      outlineObjectId: 48,
-      instanceIdStride: 1,
-      occlusionCutout: true,
-      occlusionRadius: 0.095,
-      occlusionInnerRadius: 0.052,
-    });
-    materials.push(trunkMat);
-    archMaterials.push(trunkMat);
-    trunkInst = new THREE.InstancedMesh(trunkGeom, trunkMat, allTrunks.length);
-    trunkInst.castShadow = true;
-    trunkInst.receiveShadow = true;
-    assignRenderLayers(trunkInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    allTrunks.forEach((tr, idx) => {
-      dummy.position.set(tr.x, tr.y, tr.z);
-      dummy.rotation.set(0, tr.rot, 0);
-      dummy.scale.setScalar(tr.scale);
-      dummy.updateMatrix();
-      trunkInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    trunkInst.instanceMatrix.needsUpdate = true;
-    group.add(trunkInst);
-  }
-
-  const buildCanopyGroup = (
-    trees: TrackedClutterEntry[],
-    geom: THREE.BufferGeometry,
-    outlineIdBase: number,
-  ): THREE.InstancedMesh | null => {
-    if (trees.length === 0) return null;
-    geometries.push(geom);
-    const mat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
-      outlineObjectId: outlineIdBase,
-      instanceIdStride: 1,
-      windAmp: 0.045,
-      windFreq: 1.75,
-      useWindAttribute: true,
-      occlusionCutout: true,
-      occlusionRadius: 0.095,
-      occlusionInnerRadius: 0.052,
-    });
-    materials.push(mat);
-    foliageMaterials.push(mat);
-    const inst = new THREE.InstancedMesh(geom, mat, trees.length);
-    inst.castShadow = true;
-    inst.receiveShadow = true;
-    assignRenderLayers(inst, [LAYER_OPAQUE, LAYER_OUTLINE]);
-    const colorTint = new THREE.Color();
-    trees.forEach((tr, idx) => {
-      dummy.position.set(tr.x, tr.y, tr.z);
-      dummy.rotation.set(0, tr.rot, 0);
-      dummy.scale.setScalar(tr.scale);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-      const shade = 0.94 + ((idx * 17) % 11) * 0.01;
-      colorTint.setRGB(shade, shade, shade);
-      inst.setColorAt(idx, colorTint);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    group.add(inst);
-    return inst;
-  };
-
-  const pineInst =
-    pineTrees.length > 0 ? buildCanopyGroup(pineTrees, buildPineCanopyGeometry(), 108) : null;
-  const leafInst =
-    leafTrees.length > 0
-      ? buildCanopyGroup(leafTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.leafCanopy), 145)
-      : null;
-  const accentInst =
-    accentTrees.length > 0
-      ? buildCanopyGroup(accentTrees, buildBroadleafCanopyGeometry(FOLIAGE_SLOTS.accentCanopy), 175)
-      : null;
+      return !!cell && options.allowSkirtTree(tx, ty, cell);
+    },
+  });
+  seasonHandlers.push(applySnow);
 
   // 6. Clutter: Grass Tufts, Low-Profile Wildflowers, Shoreline Reeds & Lily Pads (castShadow = false!)
   const grassPositions: TrackedClutterEntry[] = [];
@@ -631,6 +505,7 @@ function buildOutdoorZoneFromShell(
       );
       if (blocked) continue;
       if (zone.id === 'square') addVergeGrass(zone, terrainField, grassPositions, tx, ty);
+      if (addUnderstory(zone, terrainField, grassPositions, flowerPositions, tx, ty)) continue;
       const roll = scatterRng.next();
       if (roll < 0.45) {
         const gx = tx + 0.2 + scatterRng.next() * 0.6;
@@ -871,9 +746,7 @@ function buildOutdoorZoneFromShell(
     );
 
     // Tall Hardwood Pines (1 trunk + 1 crown pool)
-    const hwB = new GeometryBuilder();
-    hwB.addHexPrism(0, 0, 1.85, 0, 0.38, 0.2, ARCH_ATLAS_SPEC, ARCH_SLOTS.treeBark, '#8c563a');
-    const hwTrunkGeom = hwB.build();
+    const hwTrunkGeom = buildTreeTrunkGeometry().scale(1.16, 1.18, 1.16);
     geometries.push(hwTrunkGeom);
     const hwTrunkMat = makeToonMaterial(sharedUniforms, bundle.archAtlas, ARCH_ATLAS_SPEC, {
       outlineObjectId: 52,
@@ -882,29 +755,15 @@ function buildOutdoorZoneFromShell(
     });
     materials.push(hwTrunkMat);
     archMaterials.push(hwTrunkMat);
-    const hwTrunkInst = new THREE.InstancedMesh(hwTrunkGeom, hwTrunkMat, pooledNodeCapacity);
+    const hwTrunkInst = new ScatteredInstances(hwTrunkGeom, hwTrunkMat, pooledNodeCapacity);
+    hwTrunkInst.count = 0;
+    hwTrunkInst.visible = false;
     hwTrunkInst.castShadow = true;
     hwTrunkInst.receiveShadow = true;
     assignRenderLayers(hwTrunkInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
     group.add(hwTrunkInst);
 
-    const hwCrownB = new GeometryBuilder();
-    hwCrownB.addHexPrism(0, 1.35, 2.35, 0, 1.15, 0.45, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#82b66c', {
-      capTop: true,
-      capBottom: true,
-      windBaseY: 1.3,
-    });
-    hwCrownB.addHexPrism(0, 2.05, 3.05, 0, 0.9, 0.3, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#92c478', {
-      capTop: true,
-      capBottom: false,
-      windBaseY: 1.3,
-    });
-    hwCrownB.addHexPrism(0, 2.75, 3.65, 0, 0.56, 0.14, FOLIAGE_ATLAS_SPEC, FOLIAGE_SLOTS.pineNeedles, '#a2d288', {
-      capTop: true,
-      capBottom: false,
-      windBaseY: 1.3,
-    });
-    const hwCrownGeom = hwCrownB.build();
+    const hwCrownGeom = buildPineCanopyGeometry().scale(1.1, 1.18, 1.1);
     geometries.push(hwCrownGeom);
     const hwCrownMat = makeToonMaterial(sharedUniforms, bundle.foliageAtlas, FOLIAGE_ATLAS_SPEC, {
       outlineObjectId: 120,
@@ -916,7 +775,11 @@ function buildOutdoorZoneFromShell(
     });
     materials.push(hwCrownMat);
     foliageMaterials.push(hwCrownMat);
-    const hwCrownInst = new THREE.InstancedMesh(hwCrownGeom, hwCrownMat, pooledNodeCapacity);
+    const hwCrownInst = new ScatteredInstances(hwCrownGeom, hwCrownMat, pooledNodeCapacity, 0.2);
+    hwCrownInst.count = 0;
+    hwCrownInst.visible = false;
+    seasonHandlers.push(prepareCrown(hwCrownInst, hwCrownMat, bundle));
+    materials.push(hwCrownInst.customDepthMaterial!);
     hwCrownInst.castShadow = true;
     hwCrownInst.receiveShadow = true;
     assignRenderLayers(hwCrownInst, [LAYER_OPAQUE, LAYER_OUTLINE]);
@@ -1002,106 +865,9 @@ function buildOutdoorZoneFromShell(
     pooledBuckets.push({ kind: 'twig', mesh: twigInst, lastSignature: '' });
   }
 
-  // Track playable trees for hit/fell sync
-  interface TrackedTree {
-    tx: number;
-    ty: number;
-    x: number;
-    y: number;
-    z: number;
-    scale: number;
-    rot: number;
-    trunkIndex: number;
-    canopyMesh: THREE.InstancedMesh | null;
-    canopyIndex: number;
-    hidden: boolean;
-    animMode: 'idle' | 'hit' | 'falling' | 'felled';
-    animAge: number;
-    animDuration: number;
-    dirX: number;
-    dirZ: number;
-  }
-  const trackedTrees = new Map<string, TrackedTree>();
-  const registerTrees = (trees: TrackedClutterEntry[], offset: number, canopyMesh: THREE.InstancedMesh | null) => {
-    for (let i = 0; i < trees.length; i += 1) {
-      const tr = trees[i]!;
-      if (tr.tx === undefined || tr.ty === undefined) continue;
-      trackedTrees.set(`${tr.tx},${tr.ty}`, {
-        tx: tr.tx,
-        ty: tr.ty,
-        x: tr.x,
-        y: tr.y,
-        z: tr.z,
-        scale: tr.scale,
-        rot: tr.rot,
-        trunkIndex: offset + i,
-        canopyMesh,
-        canopyIndex: i,
-        hidden: false,
-        animMode: 'idle',
-        animAge: 0,
-        animDuration: 0,
-        dirX: 1,
-        dirZ: 0,
-      });
-    }
-  };
-  registerTrees(pineTrees, 0, pineInst);
-  registerTrees(leafTrees, pineTrees.length, leafInst);
-  registerTrees(accentTrees, pineTrees.length + leafTrees.length, accentInst);
-
-  const tmpAxis = new THREE.Vector3();
-  const tmpUp = new THREE.Vector3(0, 1, 0);
-  const tmpPosVec = new THREE.Vector3();
-  const tmpScaleVec = new THREE.Vector3();
-  const tmpTiltQuat = new THREE.Quaternion();
-  const tmpBaseQuat = new THREE.Quaternion();
-  const tmpCompositeQuat = new THREE.Quaternion();
-  const tmpMatrix = new THREE.Matrix4();
-
-  const applyTreeMatrix = (tr: TrackedTree, tiltAngle: number, scaleMult: number) => {
-    if (scaleMult <= 0.001) {
-      tmpMatrix.compose(tmpPosVec.set(0, -100, 0), tmpBaseQuat.identity(), tmpScaleVec.setScalar(0));
-    } else {
-      tmpAxis.set(-tr.dirZ, 0, tr.dirX);
-      if (tmpAxis.lengthSq() < 1e-6) tmpAxis.set(0, 0, 1);
-      tmpAxis.normalize();
-      tmpTiltQuat.setFromAxisAngle(tmpAxis, tiltAngle);
-      tmpBaseQuat.setFromAxisAngle(tmpUp, tr.rot);
-      tmpCompositeQuat.multiplyQuaternions(tmpTiltQuat, tmpBaseQuat);
-      tmpMatrix.compose(tmpPosVec.set(tr.x, tr.y, tr.z), tmpCompositeQuat, tmpScaleVec.setScalar(tr.scale * scaleMult));
-    }
-    if (trunkInst) {
-      trunkInst.setMatrixAt(tr.trunkIndex, tmpMatrix);
-      trunkInst.instanceMatrix.needsUpdate = true;
-    }
-    if (tr.canopyMesh) {
-      tr.canopyMesh.setMatrixAt(tr.canopyIndex, tmpMatrix);
-      tr.canopyMesh.instanceMatrix.needsUpdate = true;
-    }
-  };
-
   const syncObstacles = (targetZone: ZoneState): boolean => {
     if (targetZone.id !== zone.id) return false;
-    let changed = false;
-
-    for (const tr of trackedTrees.values()) {
-      if (tr.animMode === 'falling') continue;
-      const tile = getTile(targetZone, tr.tx, tr.ty);
-      const present = tile?.obstacle?.kind === 'tree';
-      if (!present && !tr.hidden) {
-        tr.hidden = true;
-        tr.animMode = 'felled';
-        applyTreeMatrix(tr, 0, 0);
-        changed = true;
-      } else if (present && tr.hidden) {
-        tr.hidden = false;
-        tr.animMode = 'idle';
-        applyTreeMatrix(tr, 0, 1);
-        changed = true;
-      }
-    }
-
+    let changed = syncTrees(targetZone);
     if (syncPooledObstacleBuckets(pooledBuckets, targetZone, pooledNodeCapacity, dummy)) {
       changed = true;
     }
@@ -1117,6 +883,7 @@ function buildOutdoorZoneFromShell(
   const { group: hoverReticle, material: hoverReticleMaterial } = createHoverReticle();
   group.add(hoverReticle);
   group.traverse((obj) => {
+    if (obj instanceof TreeBatch || obj instanceof ScatteredInstances) return;
     if (obj instanceof THREE.InstancedMesh) {
       obj.frustumCulled = false;
     }
@@ -1233,6 +1000,9 @@ function buildOutdoorZoneFromShell(
       updateTileHoverReticle(hoverReticle, hoverReticleMaterial, targetZone, hovered, time);
     },
     dispose() {
+      for (const mesh of group.children) {
+        if (mesh instanceof TreeBatch || mesh instanceof ScatteredInstances) mesh.dispose();
+      }
       forageRenderer.dispose();
       for (const geom of geometries) {
         geom.dispose();

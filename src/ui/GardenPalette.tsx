@@ -1,3 +1,5 @@
+import { GuestGuide } from './GuestSong';
+import { GUEST_LIMIT } from '../sim/guests';
 import { GARDEN_COLORS, GARDEN_DESIGNS, GARDEN_TINTS } from '../content/garden';
 import { useGameStore } from '../game/store';
 import { DICTIONARIES, translateKey } from '../i18n';
@@ -9,6 +11,10 @@ export function GardenPalette() {
   const send = useGameStore((s) => s.actions?.gardenCommand);
   const locale = useGameStore((s) => s.locale);
   if (!view || !send) return null;
+  const guests = DICTIONARIES[locale].guests;
+  if (view.guide) return <GuestGuide view={view} send={send} copy={guests} />;
+  const tomorrow = view.forecast.slice(0, GUEST_LIMIT);
+  const names = tomorrow.map(({ id }) => guests.species[id].name);
   const copy = DICTIONARIES[locale].garden;
   const { piece, issue, existing, feedback, canUndo, progress } = view;
   const { used, capacity, next } = progress;
@@ -33,6 +39,13 @@ export function GardenPalette() {
           {copy.done} <kbd>B</kbd>
         </button>
       </header>
+      <button
+        className="garden-guide-toggle" type="button" onClick={() => send('guide')}
+        title={names.join(locale === 'en' ? ', ' : '、')}
+      >
+        <span>♪ {guests.guide} <kbd>H</kbd></span>
+        <span>{guests.next} {tomorrow.length}/{GUEST_LIMIT}</span>
+      </button>
       <section className="garden-progress">
         <strong>{copy.capacity} {used}/{capacity}</strong>
         <span>{hint}</span>
