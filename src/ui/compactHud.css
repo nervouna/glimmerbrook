@@ -587,7 +587,7 @@
       "held prompt" auto
       "energy energy" var(--controls)
       "tools tools" var(--tool-height)
-      / repeat(2, minmax(0, 1fr));
+      / minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .glimmer-ui-overlay .field-cue {

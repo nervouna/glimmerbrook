@@ -11,6 +11,20 @@ import { ConnectedTouchControls, releaseTouchInputs } from '../ui/TouchControls'
 
 afterEach(() => vi.restoreAllMocks());
 
+it('uses explicit tracks for every compact grid template with named areas', async () => {
+  const moduleName = 'node:fs';
+  const fs: { readFileSync(path: URL, encoding: 'utf8'): string } = await import(moduleName);
+  const compactHud = fs.readFileSync(new URL('../ui/compactHud.css', import.meta.url), 'utf8');
+  const templates = compactHud.match(/\bgrid-template\s*:[^;{}]*["'][^;{}]*;/g) ?? [];
+  expect(templates).toEqual(expect.arrayContaining([
+    expect.stringMatching(/["']header header["']/),
+    expect.stringMatching(/["']header header header["']/),
+  ]));
+  for (const template of templates) {
+    expect(template).not.toMatch(/\brepeat\s*\(/i);
+  }
+});
+
 function morning(locale: Locale) {
   const world = createInitialWorldState();
   world.weather = 'sunny';
