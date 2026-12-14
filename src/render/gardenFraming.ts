@@ -41,8 +41,8 @@ export function frameGarden(
     rig.setZoom(zoom, true);
     const scale = rig.worldHeight / height;
     const tilt = Math.sin(rig.elevationRad);
-    const x = view.x < 0 ? fx : view.x + 0.5;
-    const z = view.y < 0 ? fz : view.y + 0.5;
+    const x = view.selection.x < 0 ? fx : view.selection.x + 0.5;
+    const z = view.selection.y < 0 ? fz : view.selection.y + 0.5;
     const dx = (overview ? zone.width / 2 : fx) - x;
     const dz = (overview ? zone.height / 2 : fz) - z;
     const across = limit(dx * right.x + dz * right.z, stageWidth * scale / 2 - 1.2);
