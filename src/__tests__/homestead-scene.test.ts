@@ -126,6 +126,7 @@ describe('QA query param and preset parsing', () => {
       'cavern_strata',
       'ranch_barn_showcase',
       'wildsong_garden',
+      'wildsong_score',
       'winter_automation',
       'mastery_showcase',
     ];
@@ -135,6 +136,7 @@ describe('QA query param and preset parsing', () => {
     expect(QA_PRESETS.winter_snow.weather).toBe('rainy');
     expect(QA_PRESETS.farming_showcase.minuteOfDay).toBe(570);
     expect(QA_PRESETS.farmhouse_interior.activeZone).toBe('farmhouse');
+    expect(QA_PRESETS.wildsong_score.minuteOfDay).toBe(1170);
     expect(QA_PRESETS.ledger_preview.activeZone).toBe('farmhouse');
   });
 

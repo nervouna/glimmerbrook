@@ -1,8 +1,11 @@
+import { GardenPlayer } from '../audio/GardenPlayer';
+import { isGardenScore, saveFavorite } from '../sim/gardenScore';
+import { openScore, runScore, type ScoreCommand, type ScoreView } from './ScoreStudio';
 import { GuestVoice } from '../audio/GuestVoice';
 import { GUEST_IDS, GUESTS } from '../content/guests';
 import { canGreet, type GuestVisit } from '../sim/guests';
 import { beginCall, playCall, type GuestCommand, type GuestView } from './GuestCall';
-import { setupGuestGarden } from './guestPreset';
+import { setupGuestGarden, setupScoreGarden } from './guestPreset';
 import { COOKING_RECIPES } from '../content/cooking';
 import { getCritterDef, getEligibleCritters } from '../content/critters';
 import { CROP_LIST, type CropId, getCropDef } from '../content/crops';
@@ -216,6 +219,7 @@ import {
 import { getCrossedStaminaWarning } from '../sim/stamina';
 import {
   estimateToolActionStaminaCost,
+  getFacingTile,
   getToolFootprint,
   isWithinToolReach,
   refillWateringCan,
@@ -276,13 +280,6 @@ type ContextualTarget =
 
 const AOE_CHARGE_COPPER_SEC = 0.32;
 const AOE_CHARGE_GOLD_SEC = 0.62;
-
-const FACING_DELTAS: Record<Direction, { dx: number; dy: number }> = {
-  north: { dx: 0, dy: -1 },
-  south: { dx: 0, dy: 1 },
-  east: { dx: 1, dy: 0 },
-  west: { dx: -1, dy: 0 },
-};
 
 function facingToYawRad(facing: Direction): number {
   switch (facing) {
@@ -385,6 +382,7 @@ export class GameApp {
   private photoModeOpen = false;
   private guest: GuestView | null = null;
   private readonly guestVoice: GuestVoice;
+  private readonly scorePlayer: GardenPlayer;
   private garden: GardenStudio | null = null;
   private gardenTargetPinned = false;
   private savedPrePhotoZoom = DEFAULT_CAMERA_WORLD_HEIGHT;
@@ -473,6 +471,8 @@ export class GameApp {
         : {},
     );
     this.guestVoice = new GuestVoice(this.sceneManager.audioEngine);
+    this.scorePlayer = new GardenPlayer(this.sceneManager.audioEngine, this.sceneManager.musicSequencer);
+    document.addEventListener('visibilitychange', this.onScoreVisibility);
     this.inputController = new InputController(
       this.sceneManager.domElement,
       this.sceneManager.cameraRig,
@@ -482,6 +482,7 @@ export class GameApp {
         onGuestCommand: (command) => {
           if (this.guest) this.handleGuestCommand(this.guest, command);
         },
+        isScoreOpen: () => !!this.garden?.score,
         isGuideOpen: () => this.garden?.guide === true,
         isGardenOpen: () => this.garden !== null,
         onGardenCommand: (command) => this.handleGardenCommand(command),
@@ -501,6 +502,7 @@ export class GameApp {
         onGiftNpc: () => this.handleGiftNpc(),
         onDialogueAdvance: () => this.handleDialogueAdvance(),
         onDismissArrivalLetter: () => this.dismissArrivalLetter(),
+        onCycleView: () => this.cycleView(),
         onTogglePhotoMode: () => this.togglePhotoMode(),
         onSelectSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
         onCycleSlot: (delta) => this.cycleHotbarSlot(delta),
@@ -673,7 +675,7 @@ export class GameApp {
   }
 
   private handleGardenPointer(action: 'aim' | 'place' | 'pin'): void {
-    if (!this.garden || this.garden.guide || (action === 'aim' && this.gardenTargetPinned)) return;
+    if (!this.garden || this.garden.guide || this.garden.score || (action === 'aim' && this.gardenTargetPinned)) return;
     const zone = this.world.zones.homestead;
     const hit = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
     const x = hit?.x ?? -1;
@@ -712,6 +714,18 @@ export class GameApp {
       this.sceneManager.foleySynth.playUiClick();
       this.syncStore(null);
     } else if (this.garden) {
+      if (command === 'score' && !this.garden.guide) {
+        if (this.garden.score?.mode === 'concert') {
+          this.stopScore();
+          return;
+        }
+        this.scorePlayer.stop();
+        this.inputController.clearHeldKeys();
+        this.garden.score = this.garden.score ? null : openScore(this.world);
+        this.syncGarden();
+        return;
+      }
+      if (this.garden.score) return;
       if (this.garden.guide) {
         this.guestVoice.stop();
         if (typeof command === 'object' && 'listen' in command) {
@@ -735,15 +749,72 @@ export class GameApp {
     this.syncGarden();
   }
 
+  private readonly onScoreVisibility = (): void => {
+    if (document.hidden) this.stopScore();
+  };
+
+  private stopScore(): void {
+    this.scorePlayer.stop();
+    if (!this.garden?.score?.mode) return;
+    this.garden.score = { ...this.garden.score, mode: null, step: -1 };
+    this.syncGarden();
+  }
+
+  private async handleScoreCommand(view: ScoreView, command: ScoreCommand): Promise<void> {
+    const garden = this.garden;
+    if (garden?.score !== view || view.saving || this.paused || document.hidden) return;
+    void this.sceneManager.audioEngine.unlock();
+    const next = runScore(this.world, view, command, this.scorePlayer);
+    garden.score = next;
+    this.syncGarden();
+    if (!next.saving) return;
+
+    const world = this.world;
+    const slot = this.activeSaveSlot;
+    this.syncPlayerPositionToWorld();
+    const snapshot = { ...world, gardenScore: next.draft };
+    const saved = isGardenScore(world, next.draft) &&
+      (await this.persistence.saveSlot(slot, snapshot, { isMidDay: true })).ok;
+    if (this.disposed || this.world !== world || this.activeSaveSlot !== slot) return;
+    if (saved) {
+      const change = saveFavorite(world, next.draft);
+      this.sceneManager.handleSimEvents(change.events, world);
+    }
+    if (this.garden === garden && garden.score === next) {
+      garden.score = {
+        ...next, saving: false, failed: !saved, hasFavorite: !!world.gardenScore,
+        source: saved ? 'favorite' : next.source,
+      };
+      this.syncGarden();
+    }
+    const slots = await this.persistence.listSlots();
+    if (!this.disposed && this.world === world) gameStore.getState().setSaveSlots(slots);
+  }
+
+  private updateScore(dt: number): void {
+    const view = this.garden?.score;
+    if (!view || !this.garden) return;
+    const pulse = this.scorePlayer.update(dt);
+    if (!view.mode) return;
+    if (!pulse) {
+      this.stopScore();
+    } else if (pulse.step !== view.step) {
+      this.garden.score = { ...view, step: pulse.step };
+      const garden = gameStore.getState().garden;
+      if (garden) gameStore.setState({ garden: { ...garden, score: this.garden.score } });
+    }
+  }
+
   private syncGarden(): void {
     if (!this.garden) return;
     const garden = this.garden.snapshot(this.world);
     gameStore.setState({ garden });
-    this.sceneManager.setGardenPreview(this.world, garden);
+    this.sceneManager.setGardenPreview(this.world, garden, this.accessibility.reducedMotion);
   }
 
   private closeGarden(): void {
     if (!this.garden) return;
+    this.scorePlayer.stop();
     const { savedZoom, savedYaw } = this.garden;
     this.garden = null;
     this.gardenTargetPinned = false;
@@ -786,6 +857,10 @@ export class GameApp {
     for (const id of GUEST_IDS) {
       const record = records[id];
       if (record && record.lastVisit > totalDay) delete records[id];
+    }
+    const favorite = this.world.gardenScore;
+    if (favorite?.voice && !records[favorite.voice]) {
+      saveFavorite(this.world, { ...favorite, voice: null });
     }
   }
 
@@ -845,6 +920,7 @@ export class GameApp {
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
+      this.stopScore();
       if (this.guest) this.closeWildsong();
       this.guestVoice.stop();
       this.primaryHoldRepeat = null;
@@ -1029,7 +1105,8 @@ export class GameApp {
     gameStore.getState().setToast(null);
     delete this.world.morningNoteKey;
 
-    if (name === 'wildsong_garden') this.world = createInitialWorldState(1024);
+    const wildsong = name === 'wildsong_garden' || name === 'wildsong_score';
+    if (wildsong) this.world = createInitialWorldState(1024);
     const targetZone = preset.activeZone ?? 'homestead';
     this.world.calendar = createCalendarState(
       preset.year ?? this.world.calendar.year,
@@ -1050,8 +1127,9 @@ export class GameApp {
     this.resetLateNightWarnState();
     gameStore.getState().setPaused(preset.paused);
 
-    if (name === 'wildsong_garden') {
-      setupGuestGarden(this.world);
+    if (wildsong) {
+      if (name === 'wildsong_score') setupScoreGarden(this.world);
+      else setupGuestGarden(this.world);
       this.world.player.facing = 'south';
       this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
     } else if (name === 'farming_showcase') {
@@ -1332,6 +1410,8 @@ export class GameApp {
     if (this.disposed) return;
     this.closeWildsong();
     this.disposed = true;
+    document.removeEventListener('visibilitychange', this.onScoreVisibility);
+    this.scorePlayer.dispose();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -1421,7 +1501,9 @@ export class GameApp {
   private registerStoreActions(): void {
     gameStore.getState().setActions({
       guestCommand: (view, command) => this.handleGuestCommand(view, command),
+      cycleView: () => this.cycleView(),
       gardenCommand: (command) => this.handleGardenCommand(command),
+      scoreCommand: (view, command) => this.handleScoreCommand(view, command),
       selectHotbarSlot: (slotIndex) => this.selectHotbarSlot(slotIndex),
       cycleHotbarRow: (direction = 1) => this.cycleHotbarRow(direction),
       togglePauseModal: () => this.togglePauseModal(),
@@ -1999,6 +2081,15 @@ export class GameApp {
     this.syncQATelemetry(true);
   }
 
+  private cycleView(): void {
+    if (this.isGameplayPaused() || this.restingBench || this.fishingState.phase !== 'idle') return;
+    const rig = this.sceneManager.cameraRig;
+    const views = [DEFAULT_CAMERA_WORLD_HEIGHT, 10, 21];
+    const next = views[views.indexOf(rig.targetWorldHeight) + 1] ?? DEFAULT_CAMERA_WORLD_HEIGHT;
+    rig.setZoom(next, this.accessibility.reducedMotion);
+    this.sceneManager.foleySynth.playUiClick();
+  }
+
   togglePhotoMode(): void {
     if (this.garden || this.guest) return;
     if (this.photoModeOpen) {
@@ -2046,7 +2137,7 @@ export class GameApp {
     this.primaryHoldRepeat = null;
     this.inputController.clearHeldKeys();
     this.sceneManager.setPhotoModeActive(true);
-    const targetZoom = initialZoom ?? this.sceneManager.cameraRig.worldHeight;
+    const targetZoom = initialZoom ?? this.savedPrePhotoZoom;
     if (initialZoom !== undefined) {
       this.sceneManager.cameraRig.setZoom(initialZoom, true);
     }
@@ -2062,7 +2153,7 @@ export class GameApp {
     }
     this.photoModeOpen = false;
     this.sceneManager.setPhotoModeActive(false);
-    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, false);
+    this.sceneManager.cameraRig.setZoom(this.savedPrePhotoZoom, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoMode(false, this.savedPrePhotoZoom);
     this.syncStore(null);
     this.syncQATelemetry(true);
@@ -2070,7 +2161,7 @@ export class GameApp {
 
   private setPhotoZoom(zoom: number): void {
     const clamped = Math.max(9, Math.min(22, zoom));
-    this.sceneManager.cameraRig.setZoom(clamped, false);
+    this.sceneManager.cameraRig.setZoom(clamped, this.accessibility.reducedMotion);
     gameStore.getState().setPhotoZoom(clamped);
   }
 
@@ -3073,13 +3164,6 @@ export class GameApp {
     this.world.player.subY = this.playerZ;
   }
 
-  private getFacingTile(zone: ZoneState): { x: number; y: number } {
-    const delta = FACING_DELTAS[this.world.player.facing];
-    const tx = Math.max(0, Math.min(zone.width - 1, this.world.player.x + delta.dx));
-    const ty = Math.max(0, Math.min(zone.height - 1, this.world.player.y + delta.dy));
-    return { x: tx, y: ty };
-  }
-
   private facePlayerTowardTile(tx: number, ty: number): void {
     const dx = tx + 0.5 - this.playerX;
     const dz = ty + 0.5 - this.playerZ;
@@ -3143,6 +3227,7 @@ export class GameApp {
     void this.sceneManager.audioEngine.unlock();
     this.guestVoice.stop();
     this.sceneManager.audioEngine.toggleMute();
+    this.updateScore(0);
     this.sceneManager.foleySynth.playUiClick();
     this.syncAudioToStore();
   }
@@ -3366,7 +3451,7 @@ export class GameApp {
 
     const savedZoom = this.sceneManager.cameraRig.targetWorldHeight;
     const benchZoom = Math.max(9, savedZoom - 2.5);
-    this.sceneManager.cameraRig.setZoom(benchZoom, false);
+    this.sceneManager.cameraRig.setZoom(benchZoom, this.accessibility.reducedMotion);
     this.world.player.facing = 'south';
     this.sceneManager.characterRig.snapFacingYaw(facingToYawRad('south'));
 
@@ -3387,7 +3472,7 @@ export class GameApp {
     if (!this.restingBench) return;
     const savedZoom = this.restingBench.savedZoom;
     this.restingBench = null;
-    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom);
+    this.sceneManager.cameraRig.setZoom(savedZoom, immediateZoom || this.accessibility.reducedMotion);
     gameStore.getState().setRestBench(false);
     if (playClick) {
       this.sceneManager.foleySynth.playUiClick();
@@ -4042,10 +4127,10 @@ export class GameApp {
         if (source === 'pointer' || (hoveredTile?.ground === 'water' && dist <= 5.0)) {
           castTarget = { x: hovered.x, y: hovered.y };
         } else {
-          castTarget = this.getFacingTile(zone);
+          castTarget = getFacingTile(this.world.player, zone);
         }
       } else {
-        castTarget = this.getFacingTile(zone);
+        castTarget = getFacingTile(this.world.player, zone);
       }
       if (getTile(zone, castTarget.x, castTarget.y)?.placeable?.id === 'garden') {
         this.showToast('garden.editHint');
@@ -4059,7 +4144,7 @@ export class GameApp {
       return;
     }
 
-    const target = hovered && hovered.inRange ? hovered : this.getFacingTile(zone);
+    const target = hovered && hovered.inRange ? hovered : getFacingTile(this.world.player, zone);
     if (getTile(zone, target.x, target.y)?.placeable?.id === 'garden') {
       this.primaryHoldRepeat = null;
       this.showToast('garden.editHint');
@@ -4693,7 +4778,7 @@ export class GameApp {
     if (hovered && hovered.inRange) {
       cropCandidates.push({ x: hovered.x, y: hovered.y });
     }
-    cropCandidates.push(this.getFacingTile(zone));
+    cropCandidates.push(getFacingTile(this.world.player, zone));
     cropCandidates.push({ x: this.world.player.x, y: this.world.player.y });
 
     for (const pos of cropCandidates) {
@@ -4951,7 +5036,7 @@ export class GameApp {
       }
     }
 
-    const facing = this.getFacingTile(zone);
+    const facing = getFacingTile(this.world.player, zone);
     const facingTile = getTile(zone, facing.x, facing.y);
     if (
       facingTile?.placeable &&
@@ -5768,6 +5853,7 @@ export class GameApp {
   }
 
   private stepSimulation(dt: number, renderDt = dt): void {
+    this.updateScore(renderDt);
     if (this.guest && !canGreet(this.world, this.guest.visit)) this.closeWildsong();
     this.gamepadController.poll(dt, this.garden !== null || this.guest !== null);
     this.zonePortalCooldown = Math.max(0, this.zonePortalCooldown - dt);
@@ -5962,10 +6048,11 @@ export class GameApp {
       renderDt,
       this.fishingState,
       aoePreviewTiles,
-      this.paused || this.garden !== null,
+      this.paused,
       sitting,
       this.zoneCritters,
       this.accessibility.reducedMotion,
+      this.scorePlayer.pulse,
     );
     this.syncStore(renderHovered);
     this.syncQATelemetry(false);
@@ -6097,10 +6184,11 @@ export class GameApp {
       dt,
       this.fishingState,
       undefined,
-      this.paused || this.garden !== null,
+      this.paused,
       sitting,
       this.zoneCritters,
       this.accessibility.reducedMotion,
+      this.scorePlayer.pulse,
     );
     this.syncStore(hovered);
     this.syncQATelemetry(true);
