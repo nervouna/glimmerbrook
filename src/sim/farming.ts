@@ -1,3 +1,4 @@
+import { gardenHint } from './garden';
 import { getCropDef } from '../content/crops';
 import { getItemDef } from '../content/items';
 import { getBuffStarChanceBonus } from './buffs';
@@ -104,6 +105,7 @@ export function plantSeedOnTile(
   }
 
   const tile = getTile(zone, targetX, targetY);
+  if (tile?.placeable?.id === 'garden') return gardenHint();
   if (!tile || !tile.tilled || tile.crop || tile.obstacle || tile.placeable || tile.forage) {
     return { changed: false, events: [], toastKey: 'toasts.needTilledSoil' };
   }
@@ -158,6 +160,7 @@ export function applyRichCompost(
   }
 
   const tile = getTile(zone, targetX, targetY);
+  if (tile?.placeable?.id === 'garden') return gardenHint();
   if (!tile || !tile.tilled || tile.obstacle || tile.placeable || tile.forage || tile.crop?.withered) {
     return { changed: false, events: [], toastKey: 'toasts.needTilledSoil' };
   }

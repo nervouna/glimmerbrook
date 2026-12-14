@@ -3,6 +3,7 @@ import { RIVERBANK_ZONE } from '../content/zones/riverbank';
 import { SQUARE_ZONE } from '../content/zones/square';
 import { MASTERY_PILLAR_IDS } from '../content/mastery';
 import { SKETCH_PROMPT_IDS } from '../content/sketches';
+import { gardenProgress, gardenSiteIssue, isGardenPiece } from './garden';
 import { INVENTORY_SIZE } from './inventory';
 import { MAX_FRIENDSHIP_POINTS, createInitialNpcStates } from './npc';
 import { generateDailyBulletinRequests } from './quests';
@@ -230,6 +231,13 @@ function validateTileState(raw: unknown, label: string): TileState {
         ? { colorTag: raw.placeable.colorTag }
         : {}),
     };
+    if (tile.placeable.id === 'garden' || raw.placeable.garden !== undefined) {
+      if (tile.placeable.id !== 'garden' || Object.keys(raw.placeable).length !== 2 ||
+          !isGardenPiece(raw.placeable.garden)) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid garden furnishing at ${label}`);
+      }
+      tile.placeable.garden = { ...raw.placeable.garden };
+    }
     if (raw.placeable.processing !== undefined) {
       if (!isPlainObject(raw.placeable.processing)) {
         throw new SaveValidationError('CORRUPT_WORLD', `Invalid processing at ${label}`);
@@ -1231,6 +1239,21 @@ function validateWorldState(raw: unknown): WorldState {
   reconcileMissingRestBenches(world.zones);
   reconcileMissingCurioDisplay(world.zones);
   reconcileMissingBugNet(world);
+
+  for (const zone of Object.values(zones)) {
+    zone.tiles.forEach((tile, index) => {
+      if (!tile.placeable?.garden) return;
+      const x = index % zone.width;
+      const y = Math.floor(index / zone.width);
+      if (gardenSiteIssue(zone, x, y)) {
+        throw new SaveValidationError('CORRUPT_WORLD', `Invalid garden site in ${zone.id} at ${x},${y}`);
+      }
+    });
+  }
+  const { used, capacity } = gardenProgress(world);
+  if (used > capacity) {
+    throw new SaveValidationError('CORRUPT_WORLD', 'Garden exceeds unlocked capacity');
+  }
 
   return world;
 }
