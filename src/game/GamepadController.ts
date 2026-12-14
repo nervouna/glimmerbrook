@@ -157,6 +157,7 @@ export class GamepadController {
   private readonly callbacks: GamepadControllerCallbacks;
   private prevButtons: boolean[] = new Array<boolean>(16).fill(false);
   private wasMoving = false;
+  private waitForNeutral = false;
   private primaryHeld = false;
   private rightStickCooldown = 0;
   private connected = false;
@@ -172,7 +173,7 @@ export class GamepadController {
     }
   }
 
-  poll(dt: number): void {
+  poll(dt: number, suspended = false): void {
     if (this.disposed) return;
     const safeDt = Math.max(0, dt);
     this.rightStickCooldown = Math.max(0, this.rightStickCooldown - safeDt);
@@ -197,6 +198,13 @@ export class GamepadController {
     this.prevButtons = snap.buttons;
 
     const hasMovement = Math.hypot(snap.moveX, snap.moveY) > 1e-4;
+    if (suspended || this.waitForNeutral) {
+      this.wasMoving = false;
+      this.primaryHeld = false;
+      this.waitForNeutral = hasMovement || snap.buttons.some(Boolean) ||
+        Math.abs(snap.rightStickX) >= GAMEPAD_RIGHT_STICK_FLICK_THRESHOLD;
+      return;
+    }
     if (hasMovement) {
       this.wasMoving = true;
       this.callbacks.onMoveVector(snap.moveX, snap.moveY, snap.isStrolling);

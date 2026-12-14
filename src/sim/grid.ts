@@ -66,7 +66,7 @@ export function setTile(zone: ZoneState, x: number, y: number, tile: TileState):
   return true;
 }
 
-export const WALKABLE_PLACEABLE_IDS = new Set(['path_stone', 'path_wood']);
+export const WALKABLE_PLACEABLE_IDS = new Set(['path_stone', 'path_wood', 'garden']);
 
 export interface StairRunSpec {
   readonly zoneId: ZoneId;
@@ -235,6 +235,7 @@ export function cloneZoneDefinition(definition: ZoneDefinition): ZoneState {
         ? {
             placeable: {
               ...tile.placeable,
+              ...(tile.placeable.garden ? { garden: { ...tile.placeable.garden } } : {}),
               ...(tile.placeable.processing
                 ? { processing: { ...tile.placeable.processing } }
                 : {}),

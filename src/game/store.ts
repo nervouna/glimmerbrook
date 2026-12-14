@@ -1,3 +1,4 @@
+import type { GardenCommand, GardenSnapshot } from './GardenStudio';
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { CurioId } from '../content/curios';
@@ -146,6 +147,7 @@ export interface ChestModalTarget {
 }
 
 export interface GameUIActions {
+  gardenCommand: (command: GardenCommand) => void;
   selectHotbarSlot: (slotIndex: number) => void;
   cycleHotbarRow: (direction?: 1 | -1) => void;
   togglePauseModal: () => void;
@@ -254,6 +256,7 @@ export interface GameUIActions {
 }
 
 export interface GameUIState {
+  garden: GardenSnapshot | null;
   locale: Locale;
   hudVisible: boolean;
   paused: boolean;
@@ -701,6 +704,7 @@ function areFishingSnapshotsEqual(
 export function createGameStore() {
   return createStore<GameUIState>((set) => ({
     locale: DEFAULT_LOCALE,
+    garden: null,
     hudVisible: true,
     paused: false,
     year: 1,

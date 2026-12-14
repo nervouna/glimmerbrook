@@ -1,3 +1,4 @@
+import type { GardenPiece } from '../content/garden';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'sunny' | 'breezy' | 'rainy';
 export type ZoneId = 'homestead' | 'farmhouse' | 'square' | 'riverbank' | 'quarry' | 'cavern';
@@ -178,6 +179,7 @@ export interface PlaceableProcessing {
 }
 
 export interface PlaceableState {
+  garden?: GardenPiece;
   id: string;
   colorTag?: string;
   processing?: PlaceableProcessing;
