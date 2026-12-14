@@ -1,3 +1,4 @@
+import type { GuestState } from './guests';
 import type { GardenPiece } from '../content/garden';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'sunny' | 'breezy' | 'rainy';
@@ -454,6 +455,7 @@ export interface ActiveBuff {
 }
 
 export interface WorldState {
+  guests: GuestState;
   seed: number;
   calendar: CalendarState;
   weather: Weather;
