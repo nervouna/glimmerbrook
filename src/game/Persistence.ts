@@ -24,6 +24,7 @@ export interface SaveSlotMetadata {
   slotId: SaveSlotId;
   slotName: string;
   savedAtIso: string;
+  writtenAt?: number;
   year: number;
   season: Season;
   day: number;
@@ -84,6 +85,26 @@ type Checkpoint = {
 };
 
 type SlotRead = Checkpoint | Extract<LoadSlotResult, { ok: false }>;
+
+function slotWriteTime(meta: SaveSlotMetadata): number {
+  return meta.writtenAt ?? (Date.parse(meta.savedAtIso) || 0);
+}
+
+export function latestByWriteTime<T extends { meta: SaveSlotMetadata }>(
+  slots: readonly T[],
+): T | null {
+  let latest: T | null = null;
+  let latestTime = -Infinity;
+  for (const slot of slots) {
+    const time = slotWriteTime(slot.meta);
+    const winsTie = latest && time === latestTime && slot.meta.slotId < latest.meta.slotId;
+    if (time > latestTime || winsTie) {
+      latest = slot;
+      latestTime = time;
+    }
+  }
+  return latest;
+}
 
 function selectSlot(primary: SlotRead, fallback: SlotRead): SlotRead {
   if (!('value' in primary)) {
@@ -293,16 +314,8 @@ export class PersistenceDriver {
   }
 
   async loadLatestValidSave(): Promise<Extract<LoadSlotResult, { ok: true }> | null> {
-    const slots = await Promise.all(SAVE_SLOT_IDS.map((id) => this.readSlot(id)));
-    let latest: Extract<LoadSlotResult, { ok: true }> | null = null;
-    let latestTime = -Infinity;
-    for (const slot of slots) {
-      if ('value' in slot && slot.value.ok && slot.writtenAt > latestTime) {
-        latest = slot.value;
-        latestTime = slot.writtenAt;
-      }
-    }
-    return latest;
+    const slots = await Promise.all(SAVE_SLOT_IDS.map((id) => this.loadSlot(id)));
+    return latestByWriteTime(slots.filter((slot) => slot.ok));
   }
 
   async deleteSlot(slotId: SaveSlotId): Promise<void> {
@@ -538,8 +551,9 @@ export class PersistenceDriver {
         isMidDay,
       };
 
+      if (writtenAt !== null) meta.writtenAt = writtenAt;
       return {
-        writtenAt: writtenAt ?? (Date.parse(meta.savedAtIso) || 0),
+        writtenAt: slotWriteTime(meta),
         value: { ok: true, slotId, meta, saveData },
       };
     } catch (err) {
