@@ -14,6 +14,7 @@ import { getFestivalParticipationKey } from '../sim/festivals';
 import { findBestHotbarEdible, getStaminaWarningTier } from '../sim/stamina';
 import type { ActiveBuff, Season, ToolTier, ToolTiers, Weather } from '../sim/state';
 import { formatClock } from '../sim/time';
+import { GardenIcon } from './GardenIcon';
 import { ItemIcon } from './ItemIcon';
 import { getBuffBadgeToneClass } from './KitchenModal';
 import { detectCoarsePointerEnvironment, shouldShowTouchControls } from './TouchControls';
@@ -371,6 +372,9 @@ export function HUD() {
   const sleepConfirmOpen = useGameStore((s) => s.sleepConfirmOpen);
   const audioMuted = useGameStore((s) => s.audioMuted);
   const touchControlsMode = useGameStore((s) => s.accessibility.touchControlsMode);
+  const gardenAvailable = useGameStore((s) =>
+    s.fishing.phase === 'idle' && !s.curioDisplayModalOpen && !s.activeHeartEvent,
+  );
   const actions = useGameStore((s) => s.actions);
   const qaTelemetryEnabled = useGameStore((s) => s.qaTelemetryEnabled);
   const qaTelemetry = useGameStore((s) => s.qaTelemetry);
@@ -627,6 +631,19 @@ export function HUD() {
                 </button>
               </div>
             </div>
+
+            {zone === 'homestead' && gardenAvailable && !modalOpen && (
+              <button
+                type="button"
+                className="garden-toggle"
+                data-testid="hud-garden-btn"
+                aria-keyshortcuts="B"
+                onClick={() => actions?.gardenCommand('toggle')}
+              >
+                <GardenIcon design="trellis" tint="honey" />
+                {t(locale, 'garden.title')} <kbd>B</kbd>
+              </button>
+            )}
 
             {zone === 'cavern' && (
               <CavernHudBadge locale={locale} floor={cavernCurrentFloor} />
