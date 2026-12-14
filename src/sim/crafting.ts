@@ -1,3 +1,4 @@
+import { gardenHint } from './garden';
 import { getItemDef } from '../content/items';
 import {
   CHEESE_PRESS_RECIPES,
@@ -173,6 +174,7 @@ export function placeCraftableOnTile(
   }
 
   const tile = getTile(zone, targetX, targetY);
+  if (tile?.placeable?.id === 'garden') return gardenHint();
   if (
     !tile ||
     (tile.ground !== 'grass' && tile.ground !== 'dirt' && tile.ground !== 'stone') ||
@@ -217,6 +219,7 @@ export function pickupEmptyPlaceable(
 ): SimActionResult {
   const zone = getActiveZone(world);
   const tile = getTile(zone, targetX, targetY);
+  if (tile?.placeable?.id === 'garden') return gardenHint();
   if (!tile?.placeable) {
     return { changed: false, events: [] };
   }
@@ -259,6 +262,7 @@ export function interactPlaceableAt(
 
   const zone = getActiveZone(world);
   const tile = getTile(zone, targetX, targetY);
+  if (tile?.placeable?.id === 'garden') return gardenHint();
   const placeable = tile?.placeable;
   if (!placeable) {
     return { changed: false, events: [] };

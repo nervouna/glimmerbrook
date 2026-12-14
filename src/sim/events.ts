@@ -1,3 +1,4 @@
+import type { GardenPiece } from '../content/garden';
 import type {
   BarnAnimalSpecies,
   BuffKind,
@@ -21,6 +22,7 @@ export type RockKind = Extract<
 export type TreeKind = Extract<ObstacleKind, 'tree' | 'hardwood'>;
 
 export type SimEvent =
+  | { type: 'GARDEN_CHANGED'; zone: 'homestead'; x: number; y: number; piece: GardenPiece | null }
   | { type: 'TILE_TILLED'; zone: ZoneId; x: number; y: number }
   | { type: 'TILE_UNTILLED'; zone: ZoneId; x: number; y: number }
   | { type: 'TILE_FERTILIZED'; zone: ZoneId; x: number; y: number }

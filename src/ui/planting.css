@@ -1,0 +1,297 @@
+.seed-preview {
+  display: grid;
+  gap: 2px;
+  color: #264c30;
+  font-size: calc(12px * var(--glimmer-font-scale, 1));
+}
+
+.seed-preview span {
+  color: #6e442c;
+}
+
+.planting-late {
+  color: #4f3222;
+  background: #ffd8e2;
+  border-left: 3px solid #b84a39;
+  padding: 1px 5px;
+}
+
+.planting {
+  color: #4f3222;
+  font-size: calc(13px * var(--glimmer-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.35;
+  container-type: inline-size;
+}
+
+.planting [data-season='spring'], .planting[data-season='spring'] {
+  --paper: #ffd8e2;
+}
+
+.planting [data-season='summer'], .planting[data-season='summer'] {
+  --paper: #8ec05a;
+}
+
+.planting [data-season='autumn'], .planting[data-season='autumn'] {
+  --paper: #ffb84d;
+}
+
+.planting [data-season='winter'], .planting[data-season='winter'] {
+  --paper: #bfd3e6;
+}
+
+.planting button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: #efe4cf;
+  border: 1px solid #a86a3d;
+  border-radius: 5px;
+  box-shadow: 0 2px #6e442c;
+  min-height: 36px;
+  padding: 4px 7px;
+}
+
+.planting button[aria-pressed='true'] {
+  background: var(--paper);
+  border-color: #264c30;
+  box-shadow: inset 0 0 0 2px #264c30;
+}
+
+.planting button:hover {
+  border-color: #264c30;
+  box-shadow: inset 0 0 0 1px #264c30, 0 2px #264c30;
+}
+
+.planting button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.planting button:focus-visible {
+  outline: 3px solid #215375;
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.planting .planting-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  width: 100%;
+  background: var(--paper);
+  padding: 6px 12px;
+}
+
+.planting-toggle strong {
+  margin-right: auto;
+  font-size: 1.12em;
+}
+
+.planting-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 4px 8px;
+}
+
+.planting-seasons,
+.planting-legend,
+.planting-legend span,
+.planting-portrait {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.planting-seasons button {
+  flex: 1 0 auto;
+  border-top: 5px solid var(--paper);
+  font-weight: 800;
+}
+
+.planting-seasons button:last-child {
+  border: 2px dashed #215375;
+  color: #215375;
+}
+
+.planting-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.planting-month {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.planting-month strong {
+  padding: 1px 9px;
+  border-radius: 4px;
+  background: var(--paper);
+}
+
+.planting-days {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  padding-bottom: 3px;
+}
+
+.planting-days button {
+  display: grid;
+  grid-template-rows: auto 18px;
+  justify-items: center;
+  position: relative;
+  font-weight: 800;
+  padding: 3px 0;
+}
+
+.planting-days button[aria-current='date'] {
+  color: #215375;
+  text-decoration: underline 3px;
+  text-underline-offset: 1px;
+  background-color: #e8f8fa;
+}
+
+.planting-days .planting-ripe {
+  background: #f2c144;
+  border-color: #6e442c;
+}
+
+.planting-flag {
+  display: inline-block;
+  width: 10px;
+  height: 13px;
+  background: #b84a39;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+}
+
+.planting-days .planting-flag {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  width: 7px;
+}
+
+.planting-legend {
+  justify-content: space-evenly;
+}
+
+.planting-packet {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 2px solid #6e442c;
+  border-radius: 4px;
+  background: #efe4cf;
+  box-shadow: inset 0 0 0 3px #dec28c, 2px 3px #a86a3d;
+}
+
+.planting-packet::before,
+.planting-packet::after {
+  content: '';
+  height: 6px;
+  background: repeating-linear-gradient(90deg, #a86a3d 0 2px, #dec28c 2px 5px);
+}
+
+.planting-portrait {
+  background: var(--paper);
+  padding: 6px;
+  border: 1px dashed #6e442c;
+  border-radius: 4px;
+}
+
+.planting-portrait svg {
+  background: #efe4cf;
+  border-radius: 50%;
+  padding: 4px;
+}
+
+.planting-packet dl {
+  border-top: 1px dashed #a86a3d;
+  padding-top: 4px;
+}
+
+.planting-packet dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 6px;
+}
+
+.planting-packet dd {
+  font-weight: 800;
+}
+
+.planting-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 7px;
+}
+
+.planting-options button {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px;
+}
+
+.planting-options span {
+  font-size: 0.93em;
+}
+
+@container (max-width: 560px) {
+  .planting-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planting-days {
+    gap: 5px 3px;
+  }
+
+  .planting-days .planting-flag {
+    top: auto;
+    bottom: 2px;
+    width: 5px;
+  }
+
+  .planting-seasons button {
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 560px), (max-height: 500px) {
+  .glimmer-journal-card:has(.planting),
+  .glimmer-shop-card:has(.seed-preview) {
+    padding: 10px;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .glimmer-journal-card:has(.planting) .glimmer-pause-header {
+    flex-wrap: wrap;
+  }
+
+  .glimmer-journal-body:has(.planting),
+  .glimmer-shop-body:has(.seed-preview) {
+    flex: 1 1 auto;
+    min-height: 140px;
+  }
+
+  .glimmer-shop-row:has(.seed-preview) .glimmer-shop-row-actions {
+    max-width: 100%;
+  }
+}

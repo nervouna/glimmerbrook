@@ -16,7 +16,7 @@ import {
 } from './accessibility';
 import { getBuffFishingBarBonus } from './buffs';
 import type { SimActionResult, SimEvent } from './events';
-import { getActiveZone, getTile, isBlockedByProp } from './grid';
+import { WALKABLE_PLACEABLE_IDS, getActiveZone, getTile, isBlockedByProp } from './grid';
 import { deliverDropToPlayer, getSelectedItem } from './inventory';
 import { createRng, hashSeed } from './rng';
 import type { Direction, Quality, ToolTier, WorldState, ZoneId } from './state';
@@ -186,7 +186,7 @@ function traceCastWaterRay(
     if (tile.obstacle) {
       break;
     }
-    if (tile.placeable && tile.placeable.id !== 'path_stone' && tile.placeable.id !== 'path_wood') {
+    if (tile.placeable && !WALKABLE_PLACEABLE_IDS.has(tile.placeable.id)) {
       break;
     }
     if (isBlockedByProp(zone, tx, ty)) {
