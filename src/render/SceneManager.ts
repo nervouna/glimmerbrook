@@ -1129,6 +1129,9 @@ export class SceneManager {
     this.pipeline.dispose();
 
     this.renderer.dispose();
+    if (this.renderer.extensions.has('WEBGL_lose_context')) {
+      this.renderer.forceContextLoss();
+    }
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

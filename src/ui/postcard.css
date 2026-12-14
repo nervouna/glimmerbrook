@@ -268,6 +268,22 @@
   .postcard-share { gap: 7px; padding-top: 6px; margin-top: 3px; }
 }
 
+@media (min-width: 541px) and (max-height: 520px) {
+  .postcard[open]:has(.postcard-share) {
+    grid-template-rows: auto minmax(min(145px, 32vh), 1fr) auto;
+  }
+
+  .postcard-guests span {
+    max-width: 6em;
+    text-align: end;
+  }
+
+  .postcard-copy {
+    flex: 1 1 0;
+    max-width: 32em;
+  }
+}
+
 @media (max-width: 540px) {
   .postcard header {
     display: grid;

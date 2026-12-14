@@ -245,4 +245,15 @@ describe('Postcard isolation', () => {
       expect(viewer).not.toContain('score-box');
     }
   });
+
+  it('returns focus to the example while the title holds new valleys until slots are ready', () => {
+    const game = new GameApp(host);
+    const loading = gameStore.getState();
+    vi.spyOn(gameStore, 'getInitialState').mockReturnValue(loading);
+    const title = renderToStaticMarkup(<ConnectedTitleDiorama returning onExample={vi.fn()} />);
+    expect(title).toMatch(/data-testid="title-new-valley-btn"[^>]*disabled=""/);
+    expect(title).toMatch(/data-testid="title-postcard"[^>]*autoFocus=""/i);
+    expect(title).not.toContain('title-slots-drawer');
+    game.dispose();
+  });
 });
