@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ELEVATION_HEIGHT } from '../game/collision';
 import { LightingController } from '../render/LightingController';
 import { TerrainSplatMaterial } from '../render/TerrainSplatMaterial';
@@ -15,13 +15,11 @@ function field(ground: TileGround, elevation = 0): ZoneState {
   };
 }
 
-afterEach(() => vi.unstubAllGlobals());
-
 function fixture(zone: ZoneState, season: WeatherFXUpdateParams['season'] = 'spring') {
   const fx = new WeatherFX();
   const params: WeatherFXUpdateParams = {
     zone, season, weather: 'rainy', playerX: 15.5, playerZ: 15.5,
-    dt: 1 / 30, elapsedSeconds: 0, nightFactor: 0, chimneyOrigins: [new THREE.Vector3()],
+    dt: 1 / 30, elapsedSeconds: 0, nightFactor: 0, reducedMotion: false, chimneyOrigins: [new THREE.Vector3()],
   };
   function frame(dx = 0, dz = 0) {
     params.playerX += dx;
@@ -218,9 +216,41 @@ describe('Weather at ground level', () => {
     fx.dispose();
   });
 
+  it('applies the current motion setting independently on each frame and restores rain impacts', () => {
+    const first = fixture(field('stone'));
+    const second = fixture(field('stone'));
+    for (let i = 0; i < 12; i++) {
+      first.frame(0.1);
+      second.frame(0.1);
+    }
+    const fullRain = first.rain.count;
+    const tracks = first.prints().map(mark => mark.position);
+    expect(tracks).toHaveLength(2);
+    expect(first.marks.count).toBeGreaterThan(tracks.length);
+    first.params.reducedMotion = true;
+    first.frame();
+    second.frame();
+    expect(first.rain.count).toBe(fullRain / 3);
+    expect(first.samples().map(mark => mark.position)).toEqual(tracks);
+    expect(second.rain.count).toBe(fullRain);
+    expect(second.marks.count).toBeGreaterThan(tracks.length);
+    first.params.reducedMotion = false;
+    second.params.reducedMotion = true;
+    first.frame();
+    second.frame();
+    expect(first.rain.count).toBe(fullRain);
+    expect(second.rain.count).toBe(fullRain / 3);
+    for (let i = 0; i < 12; i++) {
+      first.frame();
+      second.frame();
+      expect(second.marks.count).toBe(second.prints().length);
+    }
+    expect(first.marks.count).toBeGreaterThan(first.prints().length);
+    first.fx.dispose();
+    second.fx.dispose();
+  });
+
   it('reuses one depth-tested FX batch for rings and tracks within the fauna budget', () => {
-    const dataset = { reducedMotion: 'false' };
-    vi.stubGlobal('document', { querySelector: () => ({ dataset }) });
     const { marks, rain, fx, frame, params, prints } = fixture(field('stone'));
     const buffer = marks.instanceMatrix;
     expect(buffer.count).toBeLessThanOrEqual(36);
@@ -236,7 +266,7 @@ describe('Weather at ground level', () => {
     expect(prints().length).toBeLessThanOrEqual(12);
     expect(marks.count).toBeLessThanOrEqual(buffer.count);
     const fullRain = rain.count;
-    dataset.reducedMotion = 'true';
+    params.reducedMotion = true;
     frame();
     expect(rain.count).toBeLessThan(fullRain);
     expect(rain.count).toBeGreaterThan(0);

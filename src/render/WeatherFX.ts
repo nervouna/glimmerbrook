@@ -93,6 +93,7 @@ interface SongbirdAgent {
 
 export interface WeatherFXUpdateParams {
   zone: ZoneState;
+  reducedMotion?: boolean;
   season: Season;
   weather: Weather;
   nightFactor: number;

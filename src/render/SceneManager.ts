@@ -982,6 +982,7 @@ export class SceneManager {
       this.cameraRig.currentAzimuthDeg * Math.PI / 180);
     this.weatherFX.update({
       zone,
+      reducedMotion,
       season: world.calendar.season,
       weather: world.weather,
       nightFactor: this.lightingController.sharedUniforms.uNightFactor.value,

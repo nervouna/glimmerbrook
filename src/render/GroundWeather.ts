@@ -119,7 +119,6 @@ function supportedHeight(zone: ZoneState, mark: Mark): number {
 }
 
 export class GroundWeather {
-  private readonly viewport = globalThis.document?.querySelector<HTMLElement>('.glimmer-viewport[data-reduced-motion]');
   private readonly rng = createRng(0x7261696e);
   private readonly drops = Array.from({ length: DROPS }, () => ({
     x: 0, y: 0, z: 0, scale: 0.75 + this.rng.next() * 0.55,
@@ -180,7 +179,7 @@ export class GroundWeather {
     const outdoor = zone.id !== 'farmhouse' && zone.id !== 'cavern';
     const rainy = outdoor && season !== 'winter' && weather === 'rainy';
     const snowy = outdoor && season === 'winter';
-    const reduced = this.viewport?.dataset.reducedMotion === 'true';
+    const reduced = params.reducedMotion ?? false;
     this.rain.visible = rainy;
     this.rain.count = 0;
     this.marks.visible = false;
