@@ -71,3 +71,25 @@
 .glimmer-import-actions-right {
   flex-wrap: wrap;
 }
+
+.save-warning {
+  padding: 8px 12px;
+  border: 2px solid #b84a39;
+  border-radius: 6px;
+  background: #efe4cf;
+  color: #4f3222;
+  font-size: calc(14px * var(--glimmer-font-scale));
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.glimmer-viewport > .save-warning {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(28em, 100% - 32px);
+  z-index: 20;
+  box-shadow: 0 3px #4f3222;
+  pointer-events: none;
+}

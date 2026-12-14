@@ -162,8 +162,8 @@ export interface GameUIActions {
   toggleWorldMap: () => void;
   closeWorldMap: () => void;
   resumeGame: () => void;
-  saveNow: () => Promise<void>;
-  saveToSlot: (slotId: SaveSlotId) => Promise<void>;
+  saveNow: () => Promise<boolean>;
+  saveToSlot: (slotId: SaveSlotId) => Promise<boolean>;
   loadFromSlot: (slotId: SaveSlotId) => Promise<void>;
   beginNewDay: () => Promise<void>;
   confirmSleep: () => void;
@@ -234,7 +234,7 @@ export interface GameUIActions {
   continueFromTitle: () => Promise<void>;
   startNewValley: (slotId?: SaveSlotId) => Promise<void>;
   loadSlotFromTitle: (slotId: SaveSlotId) => Promise<void>;
-  deleteSaveSlot: (slotId: SaveSlotId) => Promise<void>;
+  deleteSaveSlot: (slotId: SaveSlotId) => Promise<boolean>;
   returnToTitle: () => void;
   dismissArrivalLetter: () => void;
   togglePhotoMode: () => void;
@@ -377,6 +377,7 @@ export interface GameUIState {
 
   activeSaveSlot: SaveSlotId;
   saveSlots: SaveSlotSummary[];
+  saveFailure: { slotId: SaveSlotId; kind: 'manual' | 'overnight' | 'delete' } | null;
   hasValidSave: boolean;
 
   audioMuted: boolean;
@@ -838,6 +839,7 @@ export function createGameStore() {
 
     activeSaveSlot: 'slot-1',
     saveSlots: emptySlotSummaries(),
+    saveFailure: null,
     hasValidSave: false,
 
     audioMuted: false,
@@ -921,6 +923,7 @@ export function createGameStore() {
         saveSlots,
         hasValidSave: saveSlots.some((slot) => slot.status === 'valid'),
         activeSaveSlot: activeSlot ?? state.activeSaveSlot,
+        saveFailure: activeSlot ? null : state.saveFailure,
       })),
     syncFishing: (fishing, playerScreenPos) =>
       set((state) => {

@@ -20,6 +20,10 @@ const en = {
   review: 'Review backup',
   reading: 'Reading backup…',
   unreadable: 'Could not read this file. Choose another backup or paste its JSON.',
+  manualFailed: 'save failed.',
+  overnightFailed: 'overnight save failed.',
+  saveRecovery: 'Free up space and retry, or use Pause (Esc) to export a JSON backup before leaving.',
+  deleteFailed: 'deletion was not confirmed. Check the slot and try again.',
   failed: 'Could not complete the action. Check the slot and try again.',
 };
 
@@ -42,6 +46,10 @@ export const saveText: Record<Locale, typeof en> = {
     review: '核对备份',
     reading: '正在读取备份…',
     unreadable: '无法读取文件，请另选备份或粘贴 JSON。',
+    manualFailed: '保存失败。',
+    overnightFailed: '过夜自动保存失败。',
+    saveRecovery: '请腾出空间后重试，或在离开前从暂停菜单（Esc）导出 JSON 备份。',
+    deleteFailed: '删除未确认，请检查存档后重试。',
     failed: '操作未完成，请核对存档槽后重试。',
   },
 };

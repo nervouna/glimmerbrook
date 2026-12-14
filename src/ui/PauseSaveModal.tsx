@@ -207,6 +207,8 @@ export function PauseAccessibilitySection({
 export function PauseSaveModal() {
   const open = useGameStore((s) => s.pauseModalOpen);
   const dayEndOpen = useGameStore((s) => s.dayEndLedgerOpen);
+  const titleOpen = useGameStore((s) => s.titleScreenOpen);
+  const failure = useGameStore((s) => s.saveFailure);
   const locale = useGameStore((s) => s.locale);
   const setLocale = useGameStore((s) => s.setLocale);
   const saveSlots = useGameStore((s) => s.saveSlots);
@@ -224,13 +226,19 @@ export function PauseSaveModal() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importButton = useRef<HTMLButtonElement>(null);
 
-  if (!open || dayEndOpen) {
-    return null;
-  }
+  const copy = saveText[locale];
+  const warning = failure && failure.kind !== 'delete' && !titleOpen && (
+    <p role="alert" className="save-warning" data-testid="save-warning">
+      {slotLabel(locale, failure.slotId)}{' '}
+      {failure.kind === 'overnight' ? copy.overnightFailed : copy.manualFailed}{' '}
+      {copy.saveRecovery}
+    </p>
+  );
+  if (dayEndOpen) return null;
+  if (!open) return warning || null;
 
   const active = saveSlots.find((slot) => slot.slotId === activeSaveSlot);
   const slotsLoading = saveSlots === gameStore.getInitialState().saveSlots;
-  const copy = saveText[locale];
   const errors = {
     empty: t(locale, 'pause.importEmpty'),
     invalid: t(locale, 'pause.importInvalid'),
@@ -308,7 +316,8 @@ export function PauseSaveModal() {
           </div>
         </header>
 
-        {failed && !draft && <p className="glimmer-import-error" role="alert">{copy.failed}</p>}
+        {warning}
+        {failed && !warning && !draft && <p className="glimmer-import-error" role="alert">{copy.failed}</p>}
         <div className="glimmer-pause-body">
           <section className="glimmer-pause-section">
             <h3 className="glimmer-section-heading">{t(locale, 'pause.slotsSection')}</h3>

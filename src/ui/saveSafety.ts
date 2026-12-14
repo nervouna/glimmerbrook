@@ -73,13 +73,13 @@ export function createSaveFlow(screen: Screen, game = gameStore) {
     return state.pauseModalOpen && !state.titleScreenOpen;
   }
 
-  async function submit(action: () => Promise<void | { ok: boolean }>) {
+  async function submit(action: () => Promise<void | boolean | { ok: boolean }>) {
     update({ busy: true, failed: false });
     const pending = current();
     let failed: boolean;
     try {
       const result = await action();
-      failed = result?.ok === false;
+      failed = result === false || (typeof result === 'object' && !result.ok);
     } catch {
       failed = true;
     }

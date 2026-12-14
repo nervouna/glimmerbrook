@@ -207,11 +207,16 @@ interface TitleSlotsDrawerProps {
 export function TitleSlotsDrawer({ newValleySlotMode, onClose }: TitleSlotsDrawerProps) {
   const locale = useGameStore((s) => s.locale);
   const saveSlots = useGameStore((s) => s.saveSlots);
+  const failure = useGameStore((s) => s.saveFailure);
   const { flow, prompt, busy, failed } = useSaveFlow('title');
 
   return (
     <div className="glimmer-title-slots-drawer" data-testid="title-slots-drawer">
-      {failed && <p className="glimmer-import-error" role="alert">{saveText[locale].failed}</p>}
+      {failure?.kind === 'delete' ? (
+        <p className="save-warning" role="alert">
+          {slotLabel(locale, failure.slotId)} {saveText[locale].deleteFailed}
+        </p>
+      ) : failed && <p className="glimmer-import-error" role="alert">{saveText[locale].failed}</p>}
       {prompt && (
         <SaveConfirmation locale={locale} prompt={prompt} busy={busy}
           onCancel={flow.cancel} onConfirm={flow.confirm} />
