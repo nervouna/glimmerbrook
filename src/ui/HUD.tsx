@@ -437,8 +437,8 @@ export function HUD() {
         />
       )}
       <div className="glimmer-ui-overlay" data-touch={touchControls} inert={modalOpen}>
-        {showGameplayHud && (
-        <>
+      {showGameplayHud && (
+        <div className="hud-updates">
           {/* Top-Left Dismissible Day 1 Objective Pill */}
           {showObjectivePill && <FirstMorning touch={touchControls} />}
 
@@ -495,7 +495,11 @@ export function HUD() {
               </div>
             )}
           </div>
+        </div>
+      )}
 
+      {showGameplayHud && (
+        <>
           {/* Top-Right Cozy Pastoral Dial */}
           <aside className="glimmer-hud-top-right" aria-label={t(locale, `zones.${zone}`)}>
             <div className="glimmer-hud-pill">
@@ -754,13 +758,15 @@ export function HUD() {
 
             {selectedStack && selectedDef && !dialogueOpen && (
               <div className="glimmer-item-tooltip" data-testid="hotbar-tooltip">
-                <span>{translateKey(locale, selectedDef.nameKey)}</span>
+                <span className="hud-item-name">{translateKey(locale, selectedDef.nameKey)}</span>
                 {selectedStack.quality === 1 && (
                   <span className="glimmer-star-badge">★ {t(locale, 'hud.starQuality')}</span>
                 )}
                 {selectedDef.toolKind === 'watering_can' && (
                   <span className="glimmer-tooltip-meta">
-                    {t(locale, 'hud.waterCan')}: {wateringCanWater}/{wateringCanMax}
+                    <span className="hud-water-count">
+                      {t(locale, 'hud.waterCan')}: {wateringCanWater}/{wateringCanMax}
+                    </span>
                   </span>
                 )}
                 {typeof selectedDef.edibleStamina === 'number' && selectedDef.edibleStamina > 0 && (

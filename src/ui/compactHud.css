@@ -1,4 +1,5 @@
-.hud-readings {
+.hud-readings,
+.hud-updates {
   display: contents;
 }
 
@@ -30,9 +31,10 @@
     --action: clamp(46px, min(12.8vw, 6.5vh), 56px);
     --cluster: calc(3 * var(--action) + 12px);
     --grip: calc(2 * var(--action) + 6px);
+    --safe-bottom: max(10px, env(safe-area-inset-bottom));
     inset: max(8px, env(safe-area-inset-top))
       max(8px, env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom))
+      var(--safe-bottom)
       max(8px, env(safe-area-inset-left));
   }
 
@@ -578,25 +580,62 @@
 
 @media (max-width: 619px) and (min-height: 520px), (max-width: 519px) {
   .glimmer-ui-overlay {
+    --feedback-height: 44px;
+    --farmer-radius: 46px;
+    --world-height: calc(2 * var(--farmer-radius));
     grid-template:
       "header header" auto
-      "guide guide" auto
-      "notice notice" auto
+      "guide guide" minmax(0, max-content)
       "crop crop" auto
-      "world world" minmax(0, 1fr)
-      "held prompt" auto
+      "world world" minmax(var(--world-height), 1fr)
+      "held prompt" var(--feedback-height)
       "energy energy" var(--controls)
       "tools tools" var(--tool-height)
-      / minmax(0, 1fr) minmax(0, 1fr);
+      / minmax(0, 1fr) minmax(0, 1.85fr);
+  }
+
+  .glimmer-ui-overlay[data-touch='true'] {
+    --dock-height: calc(var(--safe-bottom) + var(--tool-height) + var(--controls) + var(--feedback-height));
+    --world-height: max(2 * var(--farmer-radius), 50dvh + var(--farmer-radius) - var(--dock-height));
+  }
+
+  .glimmer-ui-overlay .glimmer-hud-top-right {
+    flex-direction: row;
+  }
+
+  .glimmer-ui-overlay .hud-updates {
+    display: block;
+    grid-area: guide;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
   }
 
   .glimmer-ui-overlay .field-cue {
     justify-self: center;
   }
 
-  .glimmer-ui-overlay .glimmer-context-prompt {
-    margin-bottom: 10px;
+  .glimmer-ui-overlay .glimmer-context-prompt,
+  .glimmer-ui-overlay .glimmer-item-tooltip {
+    margin-bottom: 6px;
+    padding: 0 5px;
+    min-height: 32px;
+    max-height: calc(var(--feedback-height) - 6px);
+    line-height: 1.05;
+    row-gap: 0;
     align-self: end;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+
+  .glimmer-ui-overlay .glimmer-item-tooltip:has(.hud-water-count) .hud-item-name {
+    display: none;
+  }
+
+  .glimmer-ui-overlay .hud-water-count {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   .glimmer-ui-overlay:not(:has(.glimmer-context-prompt)) .glimmer-item-tooltip,
@@ -614,6 +653,16 @@
     padding: 4px 2px;
   }
 
+}
+
+@media (max-width: 519px) and (max-height: 739px) {
+  .glimmer-ui-overlay:has(.field-cue) .field-side-trip {
+    display: none;
+  }
+
+  .glimmer-ui-overlay:has(.field-cue) .field-brief .field-bed {
+    margin-top: 0;
+  }
 }
 
 @media (max-width: 379px), (min-width: 740px) and (max-width: 799px) {

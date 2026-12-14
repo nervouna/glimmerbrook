@@ -55,7 +55,7 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
       </div>}
       <span className="field-bed">{translateKey(locale, 'field.bed', { key })}</span>
       <div className="field-brief">
-        {late || basket ? title : brief}
+        <span className="field-side-trip">{late || basket ? title : brief}</span>
         <div className="field-bed">{translateKey(locale, 'field.rest', { key })}</div>
       </div>
     </>

@@ -5,16 +5,21 @@ import { t, translateKey, type Locale } from '../i18n';
 import { plantSeedOnTile } from '../sim/farming';
 import { createInitialWorldState } from '../sim/grid';
 import { rotateInventoryRows } from '../sim/inventory';
+import { createCalendarState } from '../sim/time';
 import { useToolOnFootprint } from '../sim/tools';
 import { HUD } from '../ui/HUD';
 import { ConnectedTouchControls, releaseTouchInputs } from '../ui/TouchControls';
 
 afterEach(() => vi.restoreAllMocks());
 
-it('uses explicit tracks for every compact grid template with named areas', async () => {
+async function readCompactHud() {
   const moduleName = 'node:fs';
   const fs: { readFileSync(path: URL, encoding: 'utf8'): string } = await import(moduleName);
-  const compactHud = fs.readFileSync(new URL('../ui/compactHud.css', import.meta.url), 'utf8');
+  return fs.readFileSync(new URL('../ui/compactHud.css', import.meta.url), 'utf8');
+}
+
+it('uses explicit tracks for every compact grid template with named areas', async () => {
+  const compactHud = await readCompactHud();
   const templates = compactHud.match(/\bgrid-template\s*:[^;{}]*["'][^;{}]*;/g) ?? [];
   expect(templates).toEqual(expect.arrayContaining([
     expect.stringMatching(/["']header header["']/),
@@ -23,6 +28,45 @@ it('uses explicit tracks for every compact grid template with named areas', asyn
   for (const template of templates) {
     expect(template).not.toMatch(/\brepeat\s*\(/i);
   }
+});
+
+it('lets updates scroll while the portrait controls stay anchored below the farmer', async () => {
+  const css = await readCompactHud();
+  const portrait = css.slice(css.indexOf('@media (max-width: 619px)'));
+  expect(portrait).toContain('flex-direction: row');
+  expect(portrait).toContain('"guide guide" minmax(0, max-content)');
+  expect(portrait).toContain('"world world" minmax(var(--world-height), 1fr)');
+  expect(portrait).toContain('"held prompt" var(--feedback-height)');
+  expect(portrait).toContain('"energy energy" var(--controls)');
+  expect(portrait).toContain('"tools tools" var(--tool-height)');
+  expect(portrait).toMatch(/\.hud-updates\s*\{[^}]*overflow-y: auto/);
+  expect(portrait).toContain('50dvh + var(--farmer-radius) - var(--dock-height)');
+  expect(portrait).toContain('var(--safe-bottom) + var(--tool-height) + var(--controls) + var(--feedback-height)');
+  expect(portrait).toMatch(/:has\(\.field-cue\) \.field-side-trip\s*\{\s*display: none/);
+});
+
+it.each([
+  [360, 640, 8, 10],
+  [375, 667, 8, 10],
+  [390, 844, 47, 34],
+  [414, 896, 44, 34],
+])('reserves the center and dock at %i × %i with portrait insets', async (width, height, top, bottom) => {
+  const portrait = await readCompactHud();
+  const feedback = Number(portrait.match(/--feedback-height: (\d+)px/)?.[1]);
+  const clearance = Number(portrait.match(/--farmer-radius: (\d+)px/)?.[1]);
+  expect(clearance).toBeGreaterThanOrEqual(45);
+  expect(feedback).toBeGreaterThanOrEqual(40);
+  expect(7 * 44 + 6 * 5).toBeLessThanOrEqual(width - 16);
+  const slot = Math.min(52, Math.max(44, height * 0.06));
+  const action = Math.max(46, Math.min(width * 0.128, height * 0.065, 56));
+  const tools = 2 * (slot + 6) + 10;
+  const controls = 2 * action + 6 + 10;
+  const feedbackTop = height - bottom - tools - controls - feedback;
+  expect(feedbackTop).toBeGreaterThanOrEqual(height / 2 + clearance);
+  const header = 40 + 6 + 44 + 10;
+  const crop = 59 + 9;
+  const guideBudget = height / 2 - clearance - top - header - crop;
+  expect(guideBudget).toBeGreaterThanOrEqual(96);
 });
 
 function morning(locale: Locale) {
@@ -84,6 +128,9 @@ describe.each(['en', 'zh-CN'] as const)('pocket play in %s', (locale) => {
     world.player.selectedSlot = 1;
     useToolOnFootprint(world, 17, 8, 0);
     const watered = render({ contextualPrompt: { actionKey: 'prompts.enterFarmhouse' } });
+    expect(watered).toContain('class="field-side-trip"');
+    expect(watered).toContain(translateKey(locale, 'field.rest', { key: t(locale, 'touch.interact') }));
+    expect(watered).toContain('class="hud-water-count"');
     expect(watered).toContain('23/24');
     expect(watered).toContain(t(locale, 'field.wet'));
     expect(watered).toContain(t(locale, 'prompts.enterFarmhouse'));
@@ -91,6 +138,25 @@ describe.each(['en', 'zh-CN'] as const)('pocket play in %s', (locale) => {
     expect(watered).not.toContain('R-Click');
     expect(button(watered, 'hotbar-slot-1')).toContain('aria-pressed="true"');
     expect(render({ objectiveDismissed: true })).not.toContain('objective-pill');
+  });
+
+  it('contains morning letters and changing toasts separately from the controls', () => {
+    const { world, render } = morning(locale);
+    world.calendar = createCalendarState(1, 'spring', 2, 360);
+    for (const messageKey of [null, 'toasts.yearTwoWelcome', 'toasts.lateNightUrgent'] as const) {
+      const html = render({
+        morningNoteKey: 'notes.orenPassOut',
+        toast: messageKey && { id: 1, messageKey },
+      });
+      const updates = html.indexOf('class="hud-updates"');
+      const note = html.indexOf('data-testid="morning-note-banner"');
+      expect(updates).toBeGreaterThan(-1);
+      expect(note).toBeGreaterThan(updates);
+      if (messageKey) expect(html.slice(updates, note)).toContain(t(locale, messageKey));
+      expect(html.slice(note)).toContain(t(locale, 'notes.orenPassOut'));
+      expect(html.slice(note)).toContain('data-testid="touch-action-primary"');
+      expect(html.slice(note)).toContain('data-testid="hotbar-cycle-row-btn"');
+    }
   });
 
   it('uses illustrated virtual actions and preserves the keyboard layout when disabled', () => {
