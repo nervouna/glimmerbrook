@@ -28,9 +28,9 @@ export const TERRAIN_ATLAS_SPEC: AtlasSpec = {
 };
 
 export const ARCH_ATLAS_SPEC: AtlasSpec = {
-  cols: 4,
+  cols: 5,
   rows: 2,
-  width: 4 * SLOT_STRIDE_PX,
+  width: 5 * SLOT_STRIDE_PX,
   height: 2 * SLOT_STRIDE_PX,
 };
 
@@ -70,6 +70,8 @@ export const ARCH_SLOTS = {
   timberDoor: { col: 1, row: 1 },
   treeBark: { col: 2, row: 1 },
   bridgeStone: { col: 3, row: 1 },
+  canvas: { col: 4, row: 0 },
+  tradeSigns: { col: 4, row: 1 },
 } as const satisfies Record<string, AtlasSlot>;
 
 export const FOLIAGE_SLOTS = {
@@ -737,6 +739,78 @@ function buildArchAtlas(season: Season): THREE.Texture {
       }
     }
   });
+
+  surface.paintSlot(ARCH_SLOTS.canvas, (set) => {
+    const thread = mixRgb(C.cream, C.sand, 0.28);
+    for (let y = 0; y < SLOT_INNER_SIZE; y += 1) {
+      for (let x = 0; x < SLOT_INNER_SIZE; x += 1) {
+        const stitch = (x + 3 * y) % 11 === 0;
+        set(x, y, stitch ? thread : C.cream);
+      }
+    }
+  });
+
+  surface.paintSlot(ARCH_SLOTS.tradeSigns, (set) => {
+    const inks: Record<string, Rgb> = {
+      '.': C.cream, '#': C.slate, '+': C.sand, 'o': C.sunflower,
+      'g': C.springLight, 'G': C.summerDark, 'b': C.warmBark, 'r': C.terracotta,
+    };
+    const paint = (x: number, y: number, rows: string[]) => {
+      rows.forEach((row, dy) => {
+        for (let dx = 0; dx < row.length; dx += 1) {
+          set(x + dx, y + dy, inks[row[dx]!]!);
+        }
+      });
+    };
+    paint(0, 0, [
+      'GGGGGGGGGGGGGGGG',
+      'Go............oG',
+      'G..............G',
+      'G.........GGGG.G',
+      'G.GGGG...GgggG.G',
+      'G.GgggG.GgggG..G',
+      'G..GGggGGGGG...G',
+      'G....GGGG......G',
+      'G......GG......G',
+      'G......GG......G',
+      'G....+bbbb+....G',
+      'G...+boooobb...G',
+      'G....bbbbbb....G',
+      'G..............G',
+      'Go............oG',
+      'GGGGGGGGGGGGGGGG',
+    ]);
+    paint(16, 0, [
+      'bbbbbbbbbbbbbbbb',
+      'bo############ob',
+      'b######o####o##b',
+      'b###o#####o####b',
+      'b######o#######b',
+      'b#####........#b',
+      'b#....++++++++#b',
+      'b##++++++++++##b',
+      'b####+++++++###b',
+      'b######+++#####b',
+      'b######+++#####b',
+      'b#####+++++####b',
+      'b####+++++++###b',
+      'b##############b',
+      'bo############ob',
+      'bbbbbbbbbbbbbbbb',
+    ]);
+    paint(0, 16, [
+      'rrrrrrrrrrrr',
+      'r..........r',
+      'r.bbboobbb.r',
+      'r.b++oo++b.r',
+      'r.boooooob.r',
+      'r.b++oo++b.r',
+      'r.b++oo++b.r',
+      'r.bbbbbbbb.r',
+      'r..........r',
+      'rrrrrrrrrrrr',
+    ]);
+  }, false);
 
   return surface.toThreeTexture();
 }
