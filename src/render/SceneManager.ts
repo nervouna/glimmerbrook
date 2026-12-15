@@ -139,7 +139,7 @@ export class SceneManager {
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
   private readonly brookside: BrooksideProjects;
-  private readonly guestRenderer: GuestRenderer;
+  readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenView: GardenSnapshot | null = null;
   readonly animalRenderer: AnimalRenderer;

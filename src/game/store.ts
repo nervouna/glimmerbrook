@@ -89,6 +89,7 @@ export interface ActiveToast {
 }
 
 export interface ContextualPromptState {
+  pointer?: 'click' | 'approach';
   actionKey: string;
   itemKey?: string;
 }
@@ -718,7 +719,7 @@ function arePromptsEqual(
 ): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.actionKey === b.actionKey && a.itemKey === b.itemKey;
+  return a.actionKey === b.actionKey && a.itemKey === b.itemKey && a.pointer === b.pointer;
 }
 
 function createIdleFishingSnapshot(): FishingOverlaySnapshot {

@@ -231,6 +231,7 @@ import {
 } from '../sim/tools';
 import { GardenStudio, type GardenCommand } from './GardenStudio';
 import { GamepadController } from './GamepadController';
+import { pickFieldTarget, type PointerTarget } from './pointerTarget';
 import { type GardenPointerAction, type HoveredTileResult, InputController } from './InputController';
 import { getPrimaryHoldRepeatInterval } from './holdRepeat';
 import { PersistenceDriver, SAVE_SLOT_IDS, type SaveSlotId, type SaveSlotSummary } from './Persistence';
@@ -506,6 +507,13 @@ export class GameApp {
           !this.dayEndLedgerOpen,
         onPrimaryAction: (shiftHeld, source) => this.handlePrimaryAction(source, false, shiftHeld),
         onPrimaryRelease: () => this.handlePrimaryRelease(),
+        onPointerInteract: () => {
+          const target = this.pickMouseTarget();
+          if (!target) return false;
+          if (target.inRange) this.handleSecondaryInteract(false, target);
+          else this.showToast('field.closer', undefined, this.pointerLabel(target));
+          return true;
+        },
         onSecondaryInteract: (shiftHeld) => this.handleSecondaryInteract(shiftHeld),
         onGiftNpc: () => this.handleGiftNpc(),
         onDialogueAdvance: () => this.handleDialogueAdvance(),
@@ -4488,7 +4496,23 @@ export class GameApp {
     }
   }
 
-  private handleSecondaryInteract(shiftHeld = false): void {
+  private pickMouseTarget(): PointerTarget | null {
+    if (this.world.activeZone !== 'farmhouse') {
+      if (this.world.activeZone !== 'homestead' || !this.world.guests.today.length) return null;
+    }
+    const ray = this.inputController.getMouseRay();
+    if (!ray || this.restingBench || this.fishingState.phase !== 'idle' || this.isGameplayPaused()) {
+      return null;
+    }
+    return pickFieldTarget(this.world, ray, this.sceneManager.guestRenderer);
+  }
+
+  private pointerLabel(target: PointerTarget): string {
+    if (target.kind === 'guest') return `guests.species.${target.visit.id}.name`;
+    return 'farmhouse.bed';
+  }
+
+  private handleSecondaryInteract(shiftHeld = false, direct?: PointerTarget): void {
     if (this.isGameplayPaused()) return;
     if (this.restingBench !== null) {
       this.exitRestBench();
@@ -4500,7 +4524,7 @@ export class GameApp {
 
     const zone = getActiveZone(this.world);
     const hovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
-    const target = this.findContextualTarget(zone, hovered);
+    const target = direct ?? this.findContextualTarget(zone, hovered);
     if (!target) {
       return;
     }
@@ -6133,7 +6157,8 @@ export class GameApp {
     this.syncAudioEnvironment();
     const renderPlayerX = this.restingBench ? this.restingBench.seatX : this.playerX;
     const renderPlayerZ = this.restingBench ? this.restingBench.seatZ : this.playerZ;
-    const renderHovered = this.restingBench !== null ? null : hovered;
+    const direct = this.pickMouseTarget();
+    const renderHovered = this.restingBench !== null || direct ? null : hovered;
     const sitting = this.restingBench !== null;
     this.sceneManager.updateAndRender(
       this.world,
@@ -6152,7 +6177,7 @@ export class GameApp {
       this.accessibility.reducedMotion,
       this.scorePlayer.pulse,
     );
-    this.syncStore(renderHovered);
+    this.syncStore(renderHovered, direct);
     this.syncQATelemetry(false);
   }
 
@@ -6266,7 +6291,8 @@ export class GameApp {
   private renderSingleFrame(dt: number): void {
     const zone = getActiveZone(this.world);
     const rawHovered = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
-    const hovered = this.restingBench !== null ? null : rawHovered;
+    const direct = this.pickMouseTarget();
+    const hovered = this.restingBench !== null || direct ? null : rawHovered;
     const renderPlayerX = this.restingBench ? this.restingBench.seatX : this.playerX;
     const renderPlayerZ = this.restingBench ? this.restingBench.seatZ : this.playerZ;
     const sitting = this.restingBench !== null;
@@ -6288,7 +6314,7 @@ export class GameApp {
       this.accessibility.reducedMotion,
       this.scorePlayer.pulse,
     );
-    this.syncStore(hovered);
+    this.syncStore(hovered, direct);
     this.syncQATelemetry(true);
   }
 
@@ -6308,13 +6334,25 @@ export class GameApp {
     }
   }
 
-  private syncStore(hovered: HoveredTileResult | null): void {
+  private syncStore(hovered: HoveredTileResult | null, direct = this.pickMouseTarget()): void {
     if (gameStore.getState().wardrobeDraft && !this.canUseWardrobe()) {
       gameStore.setState({ wardrobeDraft: null });
     }
     const yaw = (((this.sceneManager.cameraRig.azimuthIndex % 4) + 4) % 4) as CameraYawIndex;
     const zone = getActiveZone(this.world);
-    const prompt = this.garden || this.guest ? null : this.buildContextualPrompt(zone, hovered);
+    const canvas = this.sceneManager.domElement;
+    const cursor = direct ? 'pointer' : '';
+    if (canvas.style && canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
+    let prompt: ContextualPromptState | null = null;
+    if (direct) {
+      hovered = null;
+      prompt = {
+        actionKey: this.pointerLabel(direct),
+        pointer: direct.inRange ? 'click' : 'approach',
+      };
+    } else if (!this.garden && !this.guest) {
+      prompt = this.buildContextualPrompt(zone, hovered);
+    }
     const focus = this.sceneManager.cameraRig.getFocusTarget();
     gameStore
       .getState()

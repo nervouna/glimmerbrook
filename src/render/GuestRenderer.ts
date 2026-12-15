@@ -49,6 +49,9 @@ export class GuestRenderer {
     eyes: new THREE.Matrix4(), nose: new THREE.Matrix4(), ears: new THREE.Matrix4(),
     wingL: new THREE.Matrix4(), wingR: new THREE.Matrix4(),
   };
+  private readonly animalOwners: GuestVisit[] = [];
+  private readonly signOwners: GuestVisit[] = [];
+  private readonly picker = new THREE.Raycaster();
   private reply?: GuestVisit;
   private replyTime = 0;
 
@@ -65,6 +68,20 @@ export class GuestRenderer {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
       this.group.add(mesh);
+    }
+  }
+
+  pick(ray: THREE.Ray): GuestVisit | undefined {
+    if (!this.group.visible) return;
+    this.picker.ray.copy(ray);
+    this.picker.layers.enableAll();
+    for (const mesh of [this.signs, this.animals]) {
+      if (!mesh.visible) continue;
+      mesh.boundingSphere = null;
+      const hit = this.picker.intersectObject(mesh, false)[0];
+      if (hit?.instanceId === undefined) continue;
+      const owners = mesh === this.signs ? this.signOwners : this.animalOwners;
+      return owners[hit.instanceId];
     }
   }
 
@@ -167,13 +184,16 @@ export class GuestRenderer {
         this.local.premultiply(this.parts[block.part]).premultiply(this.frame);
         this.animals.setMatrixAt(this.animals.count, this.local);
         this.animals.setColorAt(this.animals.count, this.color.set(block.color));
+        this.animalOwners[this.animals.count] = visit;
         this.animals.count++;
         top = Math.max(top, block.y + block.h / 2);
       }
       if (!photo && !concert) {
         const rise = (top + happy * 5 + Math.sin(t * 2)) / 16;
+        const firstSign = this.signs.count;
         this.sign(px, py + rise + 1.05, pz, yaw, celebrating ||
           record.lastGreeting === world.calendar.totalDay, record.firstDay === world.calendar.totalDay);
+        for (let i = firstSign; i < this.signs.count; i++) this.signOwners[i] = visit;
       }
     }
     for (const mesh of [this.animals, this.signs]) {
