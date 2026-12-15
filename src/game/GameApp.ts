@@ -264,6 +264,7 @@ import {
   type ShopModalKind,
   type ToastTone,
   gameStore,
+  ledgerSummary,
 } from './store';
 
 type ContextualTarget =
@@ -5859,7 +5860,7 @@ export class GameApp {
     gameStore.getState().setPauseModalOpen(false);
     gameStore.getState().setMorningNoteKey(null);
     gameStore.getState().setToast(null);
-    gameStore.getState().setDayEndLedger(true, summary, passedOut);
+    gameStore.getState().setDayEndLedger(true, ledgerSummary(this.world, summary), passedOut);
     gameStore.getState().setPaused(true);
     this.syncStore(null);
     this.syncQATelemetry(true);

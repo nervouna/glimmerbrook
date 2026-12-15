@@ -1,8 +1,46 @@
 import { useEffect, useState } from 'react';
 import { getItemDef } from '../content/items';
-import { useGameStore } from '../game/store';
-import { t, translateKey } from '../i18n';
+import { type FirstNight, useGameStore } from '../game/store';
+import { DICTIONARIES, type Locale, t, translateKey } from '../i18n';
 import { ItemIcon } from './ItemIcon';
+import { GardenIcon } from './GardenIcon';
+import { GuestPortrait } from './GuestPortrait';
+import { PostcardStamp } from './PostcardStamp';
+
+function Keepsake({ night, locale }: { night: FirstNight; locale: Locale }) {
+  const { crops, pieces, guests } = night;
+  const crop = crops[0];
+  const piece = pieces[0];
+  const copy = DICTIONARIES[locale];
+  return (
+    <section className="first-night">
+      {!crop && !piece && !guests.length && <p>{copy.shipping.goodnight}</p>}
+      {crop && (
+        <div>
+          <ItemIcon itemId={crop} size={32} />
+          {copy.shipping.cropsPlanted} ×{crops.length}
+        </div>
+      )}
+      {piece && (
+        <div>
+          <GardenIcon design={piece.design} tint={piece.tint} />
+          {copy.shipping.gardenPieces} ×{pieces.length}
+        </div>
+      )}
+      {guests.length > 0 && (
+        <div className="first-night-guests">
+          <strong>{copy.shipping.morningGuests}</strong>
+          {guests.map((id) => (
+            <span key={id}>
+              <GuestPortrait id={id} />
+              {copy.guests.species[id].name}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function DayEndLedger() {
   const open = useGameStore((s) => s.dayEndLedgerOpen);
@@ -50,6 +88,9 @@ export function DayEndLedger() {
     return null;
   }
 
+  const night = summary.firstNight;
+  const showSales = !night || summary.items.length > 0;
+
   return (
     <div
       className="glimmer-modal-backdrop"
@@ -58,16 +99,17 @@ export function DayEndLedger() {
       aria-labelledby="glimmer-ledger-title"
       data-testid="day-end-ledger"
     >
-      <div className="glimmer-wood-frame glimmer-ledger-card">
+      <div className="glimmer-wood-frame glimmer-ledger-card" data-first-night={!!night}>
         <header className="glimmer-ledger-header">
           <div className="glimmer-ledger-title-group">
             <h2 id="glimmer-ledger-title" className="glimmer-ledger-title">
-              {t(locale, 'shipping.title')}
+              {t(locale, night ? 'shipping.firstNight' : 'shipping.title')}
             </h2>
             <span className="glimmer-ledger-subtitle">
               {translateKey(locale, 'shipping.daySummary', { day: summary.totalDay })}
             </span>
           </div>
+          {night && !passedOut && <PostcardStamp season="spring" />}
           {passedOut && (
             <span className="glimmer-badge-alert">{t(locale, 'shipping.passedOutBadge')}</span>
           )}
@@ -81,9 +123,11 @@ export function DayEndLedger() {
         )}
 
         <div className="glimmer-ledger-body">
-          {summary.items.length === 0 ? (
+          {night && <Keepsake night={night} locale={locale} />}
+          {!night && summary.items.length === 0 && (
             <div className="glimmer-ledger-empty">{t(locale, 'shipping.emptyBin')}</div>
-          ) : (
+          )}
+          {summary.items.length > 0 && (
             <div className="glimmer-ledger-table" role="table">
               <div className="glimmer-ledger-row glimmer-ledger-row-head" role="row">
                 <span role="columnheader">{t(locale, 'shipping.itemHeader')}</span>
@@ -138,13 +182,15 @@ export function DayEndLedger() {
         </div>
 
         <footer className="glimmer-ledger-footer">
-          <div className="glimmer-ledger-total-row">
-            <span className="glimmer-ledger-total-label">{t(locale, 'shipping.totalEarned')}</span>
-            <span className="glimmer-ledger-total-amount" data-testid="ledger-total-gold">
-              <span className="glimmer-coin-dot" aria-hidden="true" />
-              <span>+{displayedGold} g</span>
-            </span>
-          </div>
+          {showSales && (
+            <div className="glimmer-ledger-total-row">
+              <span className="glimmer-ledger-total-label">{t(locale, 'shipping.totalEarned')}</span>
+              <span className="glimmer-ledger-total-amount" data-testid="ledger-total-gold">
+                <span className="glimmer-coin-dot" aria-hidden="true" />
+                <span>+{displayedGold} g</span>
+              </span>
+            </div>
+          )}
 
           <button
             type="button"
