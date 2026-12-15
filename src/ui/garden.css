@@ -431,3 +431,8 @@
   color: #1f2747;
   box-shadow: inset 0 0 0 2px #1f2747;
 }
+
+.garden-compact .garden-invite {
+  align-content: center;
+  overflow: auto;
+}

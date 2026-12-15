@@ -34,9 +34,15 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
   let key = 'F';
   if (input === 'touch') key = t(locale, 'touch.interact');
   if (input === 'gamepad') key = 'X';
+  const visiting = useGameStore((s) => s.guestVisits.some((v) => v.id === 'hare'));
+  const learned = useGameStore((s) => s.learnedCalls > 0);
+  if (visiting) {
+    if (learned) return <>{t(locale, 'field.encore')}</>;
+    return <strong>{translateKey(locale, 'field.reply', { key })}</strong>;
+  }
   const evening = minute >= 16 * 60;
   const late = minute >= LATE_NIGHT_WARN_MINUTE;
-  const garden = input === 'keyboard' ? t(locale, 'field.gardenKey') : t(locale, 'garden.title');
+  const garden = input !== 'touch' && input !== 'gamepad' ? t(locale, 'field.gardenKey') : t(locale, 'garden.title');
   let idea = translateKey(locale, 'field.basket', { garden });
   if (evening || basket) idea = t(locale, 'field.fishing');
   if (late) idea = '';
@@ -104,14 +110,19 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
   if (input === 'gamepad') select = 'LB/RB';
   if (input === 'touch') select = translateKey(locale, 'field.tap', { slot: slot + 1 });
   return (
-    <div className="field-action">
-      <ItemIcon itemId={stack.itemId} size={28} />
-      <span>{action}</span>
-      <span className="field-steps">
-        {slot !== selected && <><kbd>{select}</kbd> → </>}
-        <kbd>{primaryKey(locale, input)}</kbd>
-      </span>
-    </div>
+    <>
+      {hint?.followWren && <strong className="field-follow">
+        {input === 'touch' || input === 'gamepad' ? t(locale, 'field.follow') : t(locale, 'field.walk')}
+      </strong>}
+      <div className="field-action">
+        <ItemIcon itemId={stack.itemId} size={28} />
+        <span>{action}</span>
+        <span className="field-steps">
+          {slot !== selected && <><kbd>{select}</kbd> → </>}
+          <kbd>{primaryKey(locale, input)}</kbd>
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -119,7 +130,7 @@ export function FirstMorning({ touch }: { touch: boolean }) {
   const locale = useGameStore((s) => s.locale);
   const step = useGameStore((s) => s.objectiveStep);
   const hint = useGameStore((s) => s.fieldHint);
-  const pointer = useGameStore((s) => s.hoveredTile !== null);
+  const pointer = useGameStore((s) => s.hoveredTile?.inRange === true);
   const gamepad = useGameStore((s) => s.gamepadConnected);
   const actions = useGameStore((s) => s.actions);
   let input: Input = 'keyboard';
@@ -128,7 +139,7 @@ export function FirstMorning({ touch }: { touch: boolean }) {
   if (touch) input = 'touch';
   const headlines = ['field.begin', 'field.tilled', 'field.planted', 'field.watered'] as const;
   return (
-    <aside className="glimmer-hud-top-left" data-testid="objective-pill">
+    <aside className="glimmer-hud-top-left field-morning" data-testid="objective-pill">
       <div className="glimmer-objective-pill">
         <div className="glimmer-objective-header">
           <span className="glimmer-objective-title">

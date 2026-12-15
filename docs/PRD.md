@@ -2,7 +2,7 @@
 
 ## 1. Wildsong Gardens
 
-Glimmerbrook is a single-player farming RPG in a 45° orthographic pixel-art valley. A turnip can feed the farmer, help Mina build a planter and change the tune of a nearby garden. Players can hear their first piece on the first morning and answer a visitor the next day.
+Glimmerbrook is a single-player farming RPG in a 45° orthographic pixel-art valley. A turnip can feed the farmer, help Mina build a planter and change the tune of a nearby garden. Players can answer a Root Hare and perform with the guiding wren on their first morning.
 
 The static game runs in a WebGL2 browser with keyboard and mouse, field gamepad controls and touch layouts. Simplified Chinese is the default. The title and pause menu switch between Chinese and English. The [illustrated guide](../README.md) includes four playable postcards.
 
@@ -86,6 +86,8 @@ Day 14 festivals run from 10:00 through 18:00. Play the Blossom Picnic petal cat
 ### Garden and guests
 
 Open **B** outdoors on the homestead. All eight designs, three tints and four rotations are available immediately without crafting. Start with six spaces. Each milestone adds three, up to 24. Milestones are 1 and 12 crops harvested, 5 and 20 distinct items discovered, and restoration stages 1 and 3. Leave fields, water, stairs, buildings and access routes clear.
+
+On the first day, watering a seed enables a shortcut to set out berries beside it. The first qualifying basket placed in the studio brings a Root Hare immediately, once per valley. Its call offers a short optional concert, then returns to the field. Dismiss the hints or choose **Arrange freely** for the full palette.
 
 **H** opens the Field guide. Count horizontal and vertical steps from the perch. At bedtime up to three eligible species are chosen for the next morning, with new faces first. The guide shows the forecast and waiting habitats. Turning or recoloring a perch keeps its guest. Removing it or changing its design sends the guest home.
 

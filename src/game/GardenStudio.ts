@@ -1,6 +1,6 @@
 import type { ScoreView } from './ScoreStudio';
 import type { GuestId } from '../content/guests';
-import { guestForecast } from '../sim/guests';
+import { guestForecast, inviteFirstHare } from '../sim/guests';
 import {
   GARDEN_DESIGNS, GARDEN_TINTS, type GardenDesign, type GardenPiece, type GardenTint,
 } from '../content/garden';
@@ -15,7 +15,30 @@ const STEPS = {
   up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0],
 } as const;
 
+function basketSite(world: WorldState): Tile | undefined {
+  if (world.calendar.totalDay !== 1 || world.objectiveDismissed ||
+      world.guests.records.hare || world.objectiveStep !== 3) return;
+  const zone = world.zones.homestead;
+  let closest: Tile | undefined;
+  let distance = Infinity;
+  const px = world.player.subX ?? world.player.x + 0.5;
+  const py = world.player.subY ?? world.player.y + 0.5;
+  for (const [index, tile] of zone.tiles.entries()) {
+    if (!tile.watered || !tile.crop || tile.crop.withered) continue;
+    for (const [dx, dy] of Object.values(STEPS)) {
+      const x = index % zone.width + dx;
+      const y = Math.floor(index / zone.width) + dy;
+      const d = Math.abs(Math.hypot(x + 0.5 - px, y + 0.5 - py) - 1.2);
+      if (d >= distance || getTile(zone, x, y)?.placeable || gardenPlacementIssue(world, x, y)) continue;
+      closest = { x, y };
+      distance = d;
+    }
+  }
+  return closest;
+}
+
 export type GardenCommand =
+  | 'customize'
   | 'score' | 'guide' | { locate: GuestId } | { listen: GuestId }
   | 'toggle' | 'place' | 'remove' | 'undo' | 'rotate' | 'tint' | 'sample' | 'view'
   | 'ccw' | 'cw' | keyof typeof STEPS
@@ -46,6 +69,8 @@ export class GardenStudio {
   private hover: Tile | null = null;
   private focus: Tile;
   private overview = false;
+  invitation = false;
+  openingConcert = false;
   guide = false;
   score: ScoreView | null = null;
   private feedback: 'placed' | 'removed' | 'undone' | null = null;
@@ -58,6 +83,12 @@ export class GardenStudio {
     this.savedZoom = zoom;
     const { x, y } = world.player;
     this.selection = { x, y: Math.min(y + 2, world.zones.homestead.height - 1) };
+    const site = basketSite(world);
+    if (site) {
+      this.invitation = true;
+      this.selection = site;
+      this.piece = { design: 'berry_basket', tint: 'rose', rotation: 0 };
+    }
     this.focus = this.selection;
   }
 
@@ -71,7 +102,7 @@ export class GardenStudio {
     const { x, y } = this.hover ?? this.selection;
     const existing = getTile(world.zones.homestead, x, y)?.placeable?.garden;
     return {
-      score: this.score,
+      invitation: this.invitation, score: this.score,
       guests: world.guests, forecast: guestForecast(world), guide: this.guide, day: world.calendar.totalDay,
       x, y, existing, selection: this.selection, focus: this.focus, overview: this.overview, piece: this.piece,
       issue: gardenPlacementIssue(world, x, y),
@@ -82,6 +113,9 @@ export class GardenStudio {
   }
 
   run(world: WorldState, command: GardenCommand, yaw: number): SimActionResult | undefined {
+    if (this.invitation && typeof command === 'object' && 'x' in command) return;
+    this.invitation = false;
+    if (command === 'customize') return;
     this.feedback = null;
     const target = this.hover ?? this.selection;
     const { x, y } = target;
@@ -146,6 +180,9 @@ export class GardenStudio {
       case 'place':
       case 'remove': {
         const result = this.edits.apply(world, x, y, command === 'remove' ? null : this.piece);
+        if (result.changed && command === 'place' && this.piece.design === 'berry_basket') {
+          result.events.push(...inviteFirstHare(world, x, y));
+        }
         if (result.changed) this.feedback = command === 'remove' ? 'removed' : 'placed';
         return result;
       }

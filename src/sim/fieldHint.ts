@@ -2,7 +2,8 @@ import { getCropDef, type CropDefinition, type CropId } from '../content/crops';
 import { GUESTS } from '../content/guests';
 import { getItemDef } from '../content/items';
 import { canSowOnTile, isTileWarmedByBrazier } from './farming';
-import { getActiveZone, getTile } from './grid';
+import { STARTER_PATCH } from '../content/starterPatch';
+import { getActiveZone, getTile, isWithinTileReach } from './grid';
 import { getSelectedItem } from './inventory';
 import type { CalendarState, CropState, WorldState } from './state';
 import { advanceToNextDay } from './time';
@@ -20,6 +21,7 @@ export interface FieldHint {
   sowable: boolean;
   inRange: boolean;
   basket: boolean;
+  followWren: boolean;
 }
 
 function stageOf(crop: CropState | undefined, definition: CropDefinition | undefined) {
@@ -30,13 +32,35 @@ function stageOf(crop: CropState | undefined, definition: CropDefinition | undef
   return 'growing';
 }
 
+export function fieldTarget(world: WorldState) {
+  const zone = getActiveZone(world);
+  const facing = getFacingTile(world.player, zone);
+  if (zone.id !== 'homestead' || world.calendar.totalDay !== 1 ||
+      world.objectiveDismissed || world.objectiveStep > 2) return facing;
+  const { x, y } = STARTER_PATCH;
+  if (!isWithinTileReach(world.player, x, y)) return facing;
+  const patch = getTile(zone, x, y);
+  if (world.objectiveStep === 0 && isTillableTile(zone, x, y)) {
+    return STARTER_PATCH;
+  }
+  if (world.objectiveStep === 1 && patch?.tilled) {
+    return STARTER_PATCH;
+  }
+  if (world.objectiveStep === 2 && patch?.crop) {
+    return STARTER_PATCH;
+  }
+  return facing;
+}
+
 export function inspectField(
   world: WorldState,
   hover: { x: number; y: number; inRange: boolean } | null,
 ): FieldHint | null {
   const zone = getActiveZone(world);
   if (zone.id === 'farmhouse') return null;
-  const { x, y } = hover ?? getFacingTile(world.player, zone);
+  const guiding = zone.id === 'homestead' && world.calendar.totalDay === 1 && !world.objectiveDismissed;
+  const target = guiding && !hover?.inRange ? null : hover;
+  const { x, y } = target ?? fieldTarget(world);
   const tile = getTile(zone, x, y);
   if (!tile) return null;
 
@@ -44,7 +68,6 @@ export function inspectField(
   const item = selected && getItemDef(selected.itemId);
   const seed = item?.category === 'seed' ? item.cropId : undefined;
   const id = tile.crop?.id ?? seed;
-  const guiding = zone.id === 'homestead' && world.calendar.totalDay === 1 && !world.objectiveDismissed;
   if (!id && !guiding) return null;
 
   const def = id ? getCropDef(id) : undefined;
@@ -63,8 +86,11 @@ export function inspectField(
     warmed: (!!def || world.objectiveStep === 1) && isTileWarmedByBrazier(zone, x, y),
     tillable: (seed !== undefined || world.objectiveStep === 0) && isTillableTile(zone, x, y),
     sowable: canSowOnTile(tile),
-    inRange: hover?.inRange ?? true,
+    inRange: target?.inRange ?? true,
     basket,
+    followWren: guiding && world.objectiveStep === 0 &&
+      world.player.x >= 16 && world.player.x <= 19 && world.player.y >= 7 && world.player.y <= 9 &&
+      !isWithinTileReach(world.player, STARTER_PATCH.x, STARTER_PATCH.y),
   };
 }
 

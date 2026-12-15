@@ -22,10 +22,33 @@ export function GardenPalette() {
   if (!view || !send) return null;
   if (view.score) return <ScoreBox view={view.score} />;
 
-  const { guests, garden: copy, score } = DICTIONARIES[locale];
+  const { guests, garden: copy, score, field } = DICTIONARIES[locale];
   const touch = gardenTouch[locale];
   const { compact, right, bottom } = gardenLayout(window.innerWidth, window.innerHeight);
   const size = { width: right || '100%', height: bottom || '100%' };
+  if (view.invitation) {
+    return (
+      <div className={compact ? 'garden-workbench garden-compact' : 'garden-workbench'}
+        ref={focusWorkbench} tabIndex={-1} style={compact ? size : undefined}
+        onKeyDown={(event) => {
+          if (event.target instanceof HTMLButtonElement && ['Enter', ' '].includes(event.key)) {
+            event.stopPropagation();
+          }
+        }}>
+        <aside className="glimmer-wood-frame garden-palette garden-invite" aria-label={copy.title}>
+          <header>
+            <GardenIcon design="berry_basket" tint="rose" />
+            <h2>{copy.designs.berry_basket}</h2>
+            <button type="button" onClick={() => send('toggle')}>{copy.done} <kbd>B</kbd></button>
+          </header>
+          <button type="button" className="garden-primary" onClick={() => send('place')}>
+            {field.placeNow} <kbd>Space</kbd>
+          </button>
+          <button type="button" onClick={() => send('customize')}>{field.arrange}</button>
+        </aside>
+      </div>
+    );
+  }
   const tomorrow = view.forecast.slice(0, GUEST_LIMIT);
   const names = tomorrow.map(({ id }) => guests.species[id].name);
   const { piece, issue, existing, feedback, canUndo, progress } = view;
