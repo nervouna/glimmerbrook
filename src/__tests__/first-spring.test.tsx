@@ -102,6 +102,7 @@ describe('first morning', () => {
     expect(soil(world).watered).toBe(true);
     expect(world.objectiveStep).toBe(3);
     expect(guide(world)).toContain('Berry Basket');
+    expect(guide(world)).toContain('confirm the Berry Basket');
     expect(guide(world)).toContain('Root Hare');
     expect(guide(world)).toContain('tomorrow');
     expect(guide(world)).toContain('bed');
