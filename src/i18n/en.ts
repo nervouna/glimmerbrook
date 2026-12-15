@@ -1235,10 +1235,8 @@ export const en: Dictionary = {
     eyebrow: 'Glimmerbrook Arrival Letter',
     title: 'To the New Caretaker of Glimmer Homestead',
     salutation: 'Dear New Neighbor,',
-    body1:
-      'Welcome to Glimmerbrook! Step onto the porch and you will hear spring breezes waking the old terraces and sparkling pond. Everyone in the valley is delighted to welcome you home.',
-    body2:
-      'I tucked 10 heirloom Turnip Seeds and a full set of starter tools (Hoe, Watering Can, Axe, Pickaxe, Sickle, Fishing Rod, and Bug Net) into your satchel. Take your time: till a sunlit patch out front, sow your first turnips, or hold Shift to sneak quietly with your Bug Net whenever valley butterflies pass by. Press B on the farm to start a Wildsong Garden. The finches would love a bath!',
+    body1: 'The wren in a red scarf has been waiting for you! Follow it and plant a turnip.',
+    body2: 'After watering, press B to set out berries. Guess who’ll come to sing?',
     signature: 'Warmly, Elder Oren',
     signatureRole: 'Retired Millwright & Valley Historian',
     starterPackLabel: 'Starter Satchel Gift',

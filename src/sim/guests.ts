@@ -64,6 +64,18 @@ export function guestForecast(world: WorldState): GuestVisit[] {
   return candidates.sort((a, b) => priority(a) - priority(b));
 }
 
+export function inviteFirstHare(world: WorldState, x: number, y: number): SimEvent[] {
+  if (world.calendar.totalDay !== 1 || world.guests.records.hare ||
+      world.guests.today.length >= GUEST_LIMIT || world.activeZone !== 'homestead') return [];
+  const zone = world.zones.homestead;
+  if (getTile(zone, x, y)?.placeable?.garden?.design !== GUESTS.hare.perch ||
+      !nearby(zone, x, y, 'watered', 1)) return [];
+  const visit: GuestVisit = { id: 'hare', x, y };
+  world.guests.today = [...world.guests.today, visit];
+  world.guests.records.hare = { firstDay: 1, lastVisit: 1, lastGreeting: null, trust: 0 };
+  return [{ type: 'GUEST_ARRIVED', ...visit, totalDay: 1 }];
+}
+
 export function welcomeGuests(world: WorldState): SimEvent[] {
   const { totalDay } = world.calendar;
   const { records } = world.guests;

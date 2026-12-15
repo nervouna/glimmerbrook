@@ -29,14 +29,21 @@ function firstSeed(inventory: Array<ItemStack | null>, selected: number, warmed:
   return inventory.findIndex(usable);
 }
 
-function Invitation({ locale, input, basket }: { locale: Locale; input: Input; basket: boolean }) {
+function Invitation({ locale, input, hint }: { locale: Locale; input: Input; hint: FieldHint | null }) {
+  const basket = hint?.basket;
   const minute = useGameStore((s) => s.minuteOfDay);
   let key = 'F';
   if (input === 'touch') key = t(locale, 'touch.interact');
   if (input === 'gamepad') key = 'X';
+  if (hint?.arrival === 'bathReady') return <>{t(locale, 'field.morningVisit')}</>;
+  if (hint?.arrival === 'away') return <>{t(locale, 'field.returnVisit')}</>;
+  if (hint?.arrival === 'firstDuet') return <>{t(locale, 'field.encore')}</>;
+  if (hint?.arrival === 'visitor') {
+    return <strong>{translateKey(locale, 'field.reply', { key })}</strong>;
+  }
   const evening = minute >= 16 * 60;
   const late = minute >= LATE_NIGHT_WARN_MINUTE;
-  const garden = input === 'keyboard' ? t(locale, 'field.gardenKey') : t(locale, 'garden.title');
+  const garden = input !== 'touch' && input !== 'gamepad' ? t(locale, 'field.gardenKey') : t(locale, 'garden.title');
   let idea = translateKey(locale, 'field.basket', { garden });
   if (evening || basket) idea = t(locale, 'field.fishing');
   if (late) idea = '';
@@ -46,7 +53,7 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
   const brief = evening ? t(locale, 'field.fishing') : t(locale, 'field.invite');
   return (
     <>
-      <strong>{title}</strong>
+      <strong className="field-outlook">{title}</strong>
       {idea && <div className="field-idea">
         {evening || basket
           ? <ItemIcon itemId="tool_fishing_rod" size={24} />
@@ -55,8 +62,8 @@ function Invitation({ locale, input, basket }: { locale: Locale; input: Input; b
       </div>}
       <span className="field-bed">{translateKey(locale, 'field.bed', { key })}</span>
       <div className="field-brief">
-        <span className="field-side-trip">{late || basket ? title : brief}</span>
-        <div className="field-bed">{translateKey(locale, 'field.rest', { key })}</div>
+        <span>{late || basket ? title : brief}</span>
+        <div className="field-bed"><span className="field-side-trip">{translateKey(locale, 'field.rest', { key })}</span></div>
       </div>
     </>
   );
@@ -70,7 +77,7 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
   if (step >= 4) return <>{t(locale, 'objectives.completed')}</>;
   const alreadyWatered = step === 2 && hint?.watered && hint.stage === 'growing';
   if (step === 3 || alreadyWatered) {
-    return <Invitation locale={locale} input={input} basket={!!hint?.basket} />;
+    return <Invitation locale={locale} input={input} hint={hint} />;
   }
 
   const tool = step === 0 ? 'tool_hoe' : 'tool_watering_can';
@@ -104,14 +111,19 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
   if (input === 'gamepad') select = 'LB/RB';
   if (input === 'touch') select = translateKey(locale, 'field.tap', { slot: slot + 1 });
   return (
-    <div className="field-action">
-      <ItemIcon itemId={stack.itemId} size={28} />
-      <span>{action}</span>
-      <span className="field-steps">
-        {slot !== selected && <><kbd>{select}</kbd> → </>}
-        <kbd>{primaryKey(locale, input)}</kbd>
-      </span>
-    </div>
+    <>
+      {hint?.followWren && <strong className="field-follow">
+        {input === 'touch' || input === 'gamepad' ? t(locale, 'field.follow') : t(locale, 'field.walk')}
+      </strong>}
+      <div className="field-action">
+        <ItemIcon itemId={stack.itemId} size={28} />
+        <span>{action}</span>
+        <span className="field-steps">
+          {slot !== selected && <><kbd>{select}</kbd> → </>}
+          <kbd>{primaryKey(locale, input)}</kbd>
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -119,7 +131,7 @@ export function FirstMorning({ touch }: { touch: boolean }) {
   const locale = useGameStore((s) => s.locale);
   const step = useGameStore((s) => s.objectiveStep);
   const hint = useGameStore((s) => s.fieldHint);
-  const pointer = useGameStore((s) => s.hoveredTile !== null);
+  const pointer = useGameStore((s) => s.hoveredTile?.inRange === true);
   const gamepad = useGameStore((s) => s.gamepadConnected);
   const actions = useGameStore((s) => s.actions);
   let input: Input = 'keyboard';
@@ -127,12 +139,14 @@ export function FirstMorning({ touch }: { touch: boolean }) {
   if (gamepad) input = 'gamepad';
   if (touch) input = 'touch';
   const headlines = ['field.begin', 'field.tilled', 'field.planted', 'field.watered'] as const;
+  const title = hint?.arrival ? t(locale, `field.${hint.arrival}`) : t(locale, headlines[step] ?? 'objectives.title');
+  const complete = hint?.arrival === 'bathReady' || hint?.arrival === 'away';
   return (
-    <aside className="glimmer-hud-top-left" data-testid="objective-pill">
+    <aside className={complete ? 'glimmer-hud-top-left' : 'glimmer-hud-top-left field-morning'} data-testid="objective-pill">
       <div className="glimmer-objective-pill">
         <div className="glimmer-objective-header">
           <span className="glimmer-objective-title">
-            {t(locale, headlines[step] ?? 'objectives.title')}
+            {title}
           </span>
           <div className="glimmer-objective-meta">
             <span className="glimmer-objective-step-badge">{Math.min(4, step + 1)}/4</span>

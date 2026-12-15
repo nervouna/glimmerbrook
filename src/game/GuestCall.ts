@@ -4,7 +4,7 @@ import type { SimActionResult } from '../sim/events';
 import { answerGuest, type GuestVisit } from '../sim/guests';
 import type { WorldState } from '../sim/state';
 
-export type GuestCommand = GuestNote | 'replay' | 'join' | 'close' | 'undo';
+export type GuestCommand = GuestNote | 'replay' | 'join' | 'close' | 'undo' | 'concert';
 
 export function guestKey(code: string): GuestCommand | undefined {
   switch (code) {
@@ -13,6 +13,7 @@ export function guestKey(code: string): GuestCommand | undefined {
     case 'Digit3': return 3;
     case 'Digit4': return 4;
     case 'Digit5': return 5;
+    case 'Enter': return 'concert';
     case 'KeyR': return 'replay';
     case 'KeyJ': return 'join';
     case 'Backspace': return 'undo';
@@ -21,6 +22,7 @@ export function guestKey(code: string): GuestCommand | undefined {
 }
 
 export interface GuestView {
+  opening: boolean;
   visit: GuestVisit;
   matched: number;
   trust: number;
@@ -34,13 +36,14 @@ export interface GuestView {
 export function beginCall(world: WorldState, visit: GuestVisit): GuestView {
   const record = world.guests.records[visit.id]!;
   return {
+    opening: world.calendar.totalDay === 1 && visit.id === 'hare',
     visit, matched: 0, trust: record.trust, wrong: false, success: false, reward: 0,
     playback: 1, greeted: record.lastGreeting === world.calendar.totalDay,
   };
 }
 
 export function playCall(
-  world: WorldState, view: GuestView, command: Exclude<GuestCommand, 'close'>, voice: GuestVoice,
+  world: WorldState, view: GuestView, command: Exclude<GuestCommand, 'close' | 'concert'>, voice: GuestVoice,
 ): SimActionResult | undefined {
   const { visit } = view;
   const call = GUESTS[visit.id].call;

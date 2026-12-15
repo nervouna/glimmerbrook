@@ -486,7 +486,7 @@ export function HUD() {
               </div>
             )}
 
-            {reminder && showField && !toast && (zone === 'farmhouse' || zone === 'homestead') && (
+            {reminder && !showObjectivePill && showField && !toast && (zone === 'farmhouse' || zone === 'homestead') && (
               <div
                 className="guest-arrival"
                 key={reminder.key}

@@ -72,6 +72,11 @@ export function GuestSong() {
             </button>
           ))}
         </div>
+        {view.opening && view.greeted && (
+          <button type="button" className="guest-join" onClick={() => send('concert')}>
+            ♪ {DICTIONARIES[locale].field.duet} <kbd>Enter</kbd>
+          </button>
+        )}
         <footer>
           <button type="button" onClick={() => send('replay')}>{copy.replay} <kbd>R</kbd></button>
           <button type="button" onClick={() => send('undo')} disabled={!matched || success}>

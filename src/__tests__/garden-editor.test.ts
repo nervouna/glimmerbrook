@@ -177,6 +177,23 @@ describe('Garden editor input boundaries', () => {
     expect(gameStore.getState().garden?.overview).toBe(true);
   });
 
+  it('plays the arrival song from a fresh garden and returns to field controls', () => {
+    game.setWeather('sunny');
+    for (const code of ['Space', 'Digit8', 'Space', 'Digit2', 'Space', 'KeyB', 'Space']) key(code);
+    expect(gameStore.getState().garden).toBeNull();
+    expect(game.world.guests.today[0]?.id).toBe('hare');
+    key('KeyF');
+    key('KeyJ');
+    expect(gameStore.getState().guest?.success).toBe(true);
+    key('Enter');
+    expect(gameStore.getState().garden?.score?.mode).toBe('concert');
+    game.stepFrames(600);
+    expect(gameStore.getState().garden).toBeNull();
+    expect(gameStore.getState().guest).toBeNull();
+    key('KeyB');
+    expect(gameStore.getState().garden?.invitation).toBe(false);
+  });
+
   it('walks the first keyboard sequence from the letter to a watered seed', () => {
     game.setWeather('sunny');
     game.openArrivalLetter();

@@ -1,3 +1,4 @@
+import { fieldTarget } from '../sim/fieldHint';
 import { GardenPlayer } from '../audio/GardenPlayer';
 import { DEFAULT_APPEARANCE } from '../content/appearance';
 import { applyAppearance, canWear, hasGuestBond } from '../sim/appearance';
@@ -673,6 +674,18 @@ export class GameApp {
       this.syncStore(null);
       return;
     }
+    if (command === 'concert') {
+      if (!view.opening || !view.greeted) return;
+      this.closeWildsong();
+      this.handleGardenCommand('toggle');
+      if (!this.garden) return;
+      this.garden.openingConcert = true;
+      const score = openScore(this.world);
+      const duet = runScore(this.world, score, { voice: 'hare' }, this.scorePlayer);
+      this.garden.score = runScore(this.world, duet, 'concert', this.scorePlayer);
+      this.syncGarden();
+      return;
+    }
     const next = { ...view };
     const result = playCall(this.world, next, command, this.guestVoice);
     this.guest = next;
@@ -692,6 +705,7 @@ export class GameApp {
 
   private handleGardenPointer(action: GardenPointerAction): void {
     if (!this.garden || this.garden.guide || this.garden.score) return;
+    if (this.garden.invitation) return;
     if (action === 'hover' && this.gardenTargetPinned) return;
     const zone = this.world.zones.homestead;
     const hit = this.inputController.computeHoveredTile(zone, this.playerX, this.playerZ);
@@ -761,10 +775,17 @@ export class GameApp {
       }
       if (command === 'ccw') rig.rotateCCW();
       if (command === 'cw') rig.rotateCW();
+      const guided = this.garden.invitation;
       const result = this.garden.run(this.world, command, rig.azimuthIndex);
       if (result?.changed) {
         this.sceneManager.handleSimEvents(result.events, this.world);
         this.sceneManager.foleySynth.playPlaceablePlace();
+        if (guided && result.events.some((event) => event.type === 'GUEST_ARRIVED')) {
+          this.closeGarden();
+          this.guestVoice.play(GUESTS.hare.call);
+          this.syncStore(null);
+          return;
+        }
       } else if (typeof command !== 'object' || !('x' in command)) {
         this.sceneManager.foleySynth.playUiClick();
       }
@@ -779,6 +800,11 @@ export class GameApp {
   private stopScore(curtainCall = false): void {
     this.scorePlayer.stop();
     if (!this.garden?.score?.mode) return;
+    if (this.garden.openingConcert) {
+      this.closeWildsong();
+      this.syncStore(null);
+      return;
+    }
     this.garden.score = { ...this.garden.score, mode: null, step: -1, curtainCall };
     this.syncGarden();
   }
@@ -786,6 +812,10 @@ export class GameApp {
   private async handleScoreCommand(view: ScoreView, command: ScoreCommand): Promise<void> {
     const garden = this.garden;
     if (garden?.score !== view || view.saving || this.paused || document.hidden) return;
+    if (garden.openingConcert && command === 'stop') {
+      this.stopScore();
+      return;
+    }
     void this.sceneManager.audioEngine.unlock();
     const next = runScore(this.world, view, command, this.scorePlayer);
     garden.score = next;
@@ -826,6 +856,9 @@ export class GameApp {
       }
       this.stopScore(view.mode === 'concert' && view.parts.length === NPC_IDS.length);
     } else if (pulse.step !== view.step) {
+      if (this.garden.openingConcert && view.step < 8 && pulse.step >= 8) {
+        this.guestVoice.play(GUESTS.wren.call);
+      }
       this.garden.score = { ...view, step: pulse.step };
       const garden = gameStore.getState().garden;
       if (garden) gameStore.setState({ garden: { ...garden, score: this.garden.score } });
@@ -4216,7 +4249,9 @@ export class GameApp {
       return;
     }
 
-    const target = hovered && hovered.inRange ? hovered : getFacingTile(this.world.player, zone);
+    const planting = itemDef.category === 'seed' || itemDef.toolKind === 'hoe' || itemDef.toolKind === 'watering_can';
+    const fallback = planting ? fieldTarget(this.world) : getFacingTile(this.world.player, zone);
+    const target = hovered?.inRange ? hovered : fallback;
     if (getTile(zone, target.x, target.y)?.placeable?.id === 'garden') {
       this.primaryHoldRepeat = null;
       this.showToast('garden.editHint');
@@ -4860,6 +4895,10 @@ export class GameApp {
     }
 
     const visits = this.world.guests.today;
+    if (this.world.calendar.totalDay === 1 && !this.world.guests.records.hare?.lastGreeting) {
+      const hare = visits.find((visit) => visit.id === 'hare');
+      if (hare && canGreet(this.world, hare)) return { kind: 'guest', visit: hare };
+    }
     let hoveredGuest: GuestVisit | undefined;
     if (hovered?.inRange && getTile(zone, hovered.x, hovered.y)?.placeable?.id === 'garden') {
       hoveredGuest = visits.find((v) => v.x === hovered.x && v.y === hovered.y);

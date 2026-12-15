@@ -175,3 +175,22 @@
     min-height: 44px;
   }
 }
+
+.field-follow {
+  display: block;
+  color: #264c30;
+  margin-bottom: 4px;
+}
+
+@media (min-width: 960px) and (min-height: 681px) {
+  .glimmer-ui-overlay .field-morning {
+    left: 50%;
+    top: 32%;
+    transform: translate(-50%, -100%);
+    max-width: 345px;
+  }
+
+  .field-morning .glimmer-objective-desc {
+    font-size: calc(15px * var(--glimmer-font-scale, 1));
+  }
+}
