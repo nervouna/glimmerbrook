@@ -626,6 +626,11 @@ export interface Dictionary {
   };
   shipping: {
     title: string;
+    firstNight: string;
+    goodnight: string;
+    cropsPlanted: string;
+    gardenPieces: string;
+    morningGuests: string;
     daySummary: string;
     emptyBin: string;
     itemHeader: string;
@@ -2120,6 +2125,11 @@ export const zh: Dictionary = {
   },
   shipping: {
     title: '今日农庄出货清单',
+    firstNight: '农庄的第一个夜晚',
+    goodnight: '晚安，明早推开门，去看看春天吧！',
+    cropsPlanted: '种下的作物',
+    gardenPieces: '花园里的摆件',
+    morningGuests: '明早来作客',
     daySummary: '第 {day} 天农庄结算',
     emptyBin: '昨晚没有寄出农作物',
     itemHeader: '物品',

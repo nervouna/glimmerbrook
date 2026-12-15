@@ -1,3 +1,4 @@
+import { STARTER_PATCH } from '../starterPatch';
 import { createRng } from '../../sim/rng';
 import type {
   ObstacleKind,
@@ -60,6 +61,12 @@ function setFence(tiles: TileState[], x: number, y: number): void {
   if (tile && tile.ground !== 'water' && !tile.obstacle) {
     tile.placeable = { id: 'fence' };
   }
+}
+
+function inStarterPatch(x: number, y: number): boolean {
+  const dx = x - STARTER_PATCH.x;
+  const dy = y - STARTER_PATCH.y;
+  return dx >= -1 && dx <= 2 && dy >= -1 && dy <= 2;
 }
 
 function isProtectedFromScatter(x: number, y: number): boolean {
@@ -163,6 +170,7 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
     for (let x = 10; x <= 23; x += 1) {
       if (isProtectedFromScatter(x, y)) continue;
       const roll = rng.next();
+      if (inStarterPatch(x, y)) continue;
       if (roll < 0.08) {
         setObstacle(tiles, x, y, 'weed', 1);
       } else if (roll < 0.13) {
@@ -234,6 +242,7 @@ export function buildHomesteadZone(seed = 1024): ZoneDefinition {
   }
   for (const spot of stoneCandidates) {
     if (initialStoneCount >= 16) break;
+    if (inStarterPatch(spot.x, spot.y)) continue;
     setObstacle(tiles, spot.x, spot.y, 'stone', 3);
     initialStoneCount += 1;
   }

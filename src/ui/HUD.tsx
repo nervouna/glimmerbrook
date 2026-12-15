@@ -743,9 +743,11 @@ export function HUD() {
             {showField && <CropCue />}
             {contextualPrompt && !modalOpen && (
               <div className="glimmer-context-prompt" data-testid="contextual-prompt">
-                {touchControls && <kbd className="glimmer-kbd">{t(locale, 'touch.interact')}</kbd>}
-                {!touchControls && gamepad && <kbd className="glimmer-kbd">X</kbd>}
-                {!touchControls && !gamepad && (
+                {contextualPrompt.pointer === 'click' && <kbd className="glimmer-kbd">L-Click / R-Click</kbd>}
+                {contextualPrompt.pointer === 'approach' && <span>{t(locale, 'field.closer')}</span>}
+                {!contextualPrompt.pointer && touchControls && <kbd className="glimmer-kbd">{t(locale, 'touch.interact')}</kbd>}
+                {!contextualPrompt.pointer && !touchControls && gamepad && <kbd className="glimmer-kbd">X</kbd>}
+                {!contextualPrompt.pointer && !touchControls && !gamepad && (
                   <>
                     <kbd className="glimmer-kbd">F</kbd>
                     <span>/</span>

@@ -639,6 +639,11 @@ export const en: Dictionary = {
   },
   shipping: {
     title: 'Daily Shipping Ledger',
+    firstNight: 'First night on the farm',
+    goodnight: 'Sleep well. Spring is waiting outside your door.',
+    cropsPlanted: 'Crops planted',
+    gardenPieces: 'Garden pieces',
+    morningGuests: 'Morning guests',
     daySummary: 'Day {day} Summary',
     emptyBin: 'Nothing was shipped last night',
     itemHeader: 'Item',

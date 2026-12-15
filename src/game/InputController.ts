@@ -68,6 +68,7 @@ export interface InputCallbacks {
   isDialogueOpen?: () => boolean;
   onPrimaryAction?: (shiftHeld: boolean, source?: 'pointer' | 'keyboard') => void;
   onPrimaryRelease?: (source: 'pointer' | 'keyboard') => void;
+  onPointerInteract?: () => boolean;
   onSecondaryInteract?: (shiftHeld: boolean) => void;
   onGiftNpc?: () => void;
   onDialogueAdvance?: () => void;
@@ -98,6 +99,7 @@ export class InputController {
 
   private pointerClientX: number | null = null;
   private pointerClientY: number | null = null;
+  private mouseActive = false;
   private pointerPrimaryHeld = false;
   private spacePrimaryHeld = false;
   private virtualPrimaryHeld = false;
@@ -260,11 +262,11 @@ export class InputController {
     };
   }
 
-  computeHoveredTile(
-    zone: ZoneState,
-    playerX: number,
-    playerZ: number,
-  ): HoveredTileResult | null {
+  getMouseRay(): THREE.Ray | null {
+    return this.mouseActive ? this.computePointerRay() : null;
+  }
+
+  private computePointerRay(): THREE.Ray | null {
     if (this.pointerClientX === null || this.pointerClientY === null) {
       return null;
     }
@@ -291,6 +293,15 @@ export class InputController {
     this.pointerNdc.set(bufU * 2 - 1, bufV * 2 - 1);
     this.raycaster.setFromCamera(this.pointerNdc, this.cameraRig.camera);
 
+    return this.raycaster.ray;
+  }
+
+  computeHoveredTile(
+    zone: ZoneState,
+    playerX: number,
+    playerZ: number,
+  ): HoveredTileResult | null {
+    if (!this.computePointerRay()) return null;
     if (this.raycaster.ray.intersectPlane(this.planeHigh, this.hitPoint)) {
       const tx = Math.floor(this.hitPoint.x);
       const ty = Math.floor(this.hitPoint.z);
@@ -370,6 +381,7 @@ export class InputController {
   handleKey(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'preventDefault'> & {
     target?: EventTarget | null;
   }): void {
+    this.mouseActive = false;
     const target = event.target;
     if (target && this.isTypingTarget(target)) {
       const photoRange = this.callbacks.isPhotoModeOpen?.() &&
@@ -568,10 +580,12 @@ export class InputController {
   };
 
   private readonly onWindowBlur = (): void => {
+    this.onPointerLeave();
     this.clearHeldKeys();
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
+    this.mouseActive = event.pointerType === 'mouse';
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
     if (this.callbacks.isGardenOpen?.()) {
@@ -585,6 +599,7 @@ export class InputController {
   };
 
   private readonly onPointerDown = (event: PointerEvent): void => {
+    this.mouseActive = event.pointerType === 'mouse';
     this.pointerClientX = event.clientX;
     this.pointerClientY = event.clientY;
     if (this.callbacks.isGardenOpen?.()) {
@@ -595,6 +610,10 @@ export class InputController {
       return;
     }
     if (this.callbacks.isPaused?.()) {
+      return;
+    }
+    if (this.mouseActive && (event.button === 0 || event.button === 2) && this.callbacks.onPointerInteract?.()) {
+      event.preventDefault();
       return;
     }
     if (event.button === 0) {
