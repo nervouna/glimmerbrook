@@ -53,7 +53,7 @@ function Invitation({ locale, input, hint }: { locale: Locale; input: Input; hin
   const brief = evening ? t(locale, 'field.fishing') : t(locale, 'field.invite');
   return (
     <>
-      <strong>{title}</strong>
+      <strong className="field-outlook">{title}</strong>
       {idea && <div className="field-idea">
         {evening || basket
           ? <ItemIcon itemId="tool_fishing_rod" size={24} />
@@ -62,8 +62,8 @@ function Invitation({ locale, input, hint }: { locale: Locale; input: Input; hin
       </div>}
       <span className="field-bed">{translateKey(locale, 'field.bed', { key })}</span>
       <div className="field-brief">
-        <span className="field-side-trip">{late || basket ? title : brief}</span>
-        <div className="field-bed">{translateKey(locale, 'field.rest', { key })}</div>
+        <span>{late || basket ? title : brief}</span>
+        <div className="field-bed"><span className="field-side-trip">{translateKey(locale, 'field.rest', { key })}</span></div>
       </div>
     </>
   );

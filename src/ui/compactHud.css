@@ -310,7 +310,7 @@
     line-height: 1.25;
   }
 
-  .glimmer-objective-desc > strong,
+  .glimmer-objective-desc > .field-outlook,
   .glimmer-objective-desc > .field-idea,
   .glimmer-objective-desc > .field-bed {
     display: none;
