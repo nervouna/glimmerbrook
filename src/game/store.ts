@@ -5,6 +5,7 @@ import type { Contribution, Projects } from '../sim/projects';
 import { knownVoices } from '../sim/gardenScore';
 import type { ScoreCommand, ScoreView } from './ScoreStudio';
 import type { GuestCommand, GuestView } from './GuestCall';
+import type { GardenPiece } from '../content/garden';
 import type { GuestId } from '../content/guests';
 import type { GuestVisit } from '../sim/guests';
 import type { GardenCommand, GardenSnapshot } from './GardenStudio';
@@ -88,6 +89,7 @@ export interface ActiveToast {
 }
 
 export interface ContextualPromptState {
+  pointer?: 'click' | 'approach';
   actionKey: string;
   itemKey?: string;
 }
@@ -280,6 +282,29 @@ interface GuestReminder {
   key: number;
 }
 
+export interface FirstNight {
+  crops: string[];
+  pieces: GardenPiece[];
+  guests: GuestId[];
+}
+
+interface LedgerSummary extends ShippingSummary {
+  firstNight?: FirstNight;
+}
+
+export function ledgerSummary(world: WorldState, summary: ShippingSummary): LedgerSummary {
+  if (summary.totalDay !== 1) return summary;
+
+  const crops: string[] = [];
+  const pieces: GardenPiece[] = [];
+  for (const tile of world.zones.homestead.tiles) {
+    if (tile.crop && !tile.crop.withered) crops.push(tile.crop.id);
+    if (tile.placeable?.garden) pieces.push(tile.placeable.garden);
+  }
+  const guests = world.guests.today.map((visit) => visit.id);
+  return { ...summary, firstNight: { crops, pieces, guests } };
+}
+
 export interface GameUIState {
   guest: GuestView | null;
   projects: Projects;
@@ -383,7 +408,7 @@ export interface GameUIState {
   villagerPins: MapVillagerPin[];
   dialogue: DialogueSnapshot | null;
   dayEndLedgerOpen: boolean;
-  dayEndSummary: ShippingSummary | null;
+  dayEndSummary: LedgerSummary | null;
   dayEndPassedOut: boolean;
   sleepConfirmOpen: boolean;
   cavernCurrentFloor: number;
@@ -449,7 +474,7 @@ export interface GameUIState {
   setFestivalModal: (open: boolean, result?: FestivalParticipationResult | null) => void;
   setActiveHeartEvent: (activeHeartEvent: ActiveHeartEventState | null) => void;
   setDialogue: (dialogue: DialogueSnapshot | null) => void;
-  setDayEndLedger: (open: boolean, summary: ShippingSummary | null, passedOut: boolean) => void;
+  setDayEndLedger: (open: boolean, summary: LedgerSummary | null, passedOut: boolean) => void;
   setSleepConfirmOpen: (open: boolean) => void;
   setCavernElevatorOpen: (open: boolean) => void;
   setLastCrackedGeode: (result: { itemId: string; count: number; seq: number } | null) => void;
@@ -694,7 +719,7 @@ function arePromptsEqual(
 ): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.actionKey === b.actionKey && a.itemKey === b.itemKey;
+  return a.actionKey === b.actionKey && a.itemKey === b.itemKey && a.pointer === b.pointer;
 }
 
 function createIdleFishingSnapshot(): FishingOverlaySnapshot {

@@ -145,7 +145,7 @@ export class SceneManager {
   private readonly meadowGuide: MeadowGuide;
   private readonly guideVoice: GuestVoice;
   private arrivalTime: number | null = null;
-  private readonly guestRenderer: GuestRenderer;
+  readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenView: GardenSnapshot | null = null;
   readonly animalRenderer: AnimalRenderer;

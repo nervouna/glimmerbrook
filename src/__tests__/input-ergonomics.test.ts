@@ -159,6 +159,28 @@ describe('InputController contextmenu suppression & primary hold tracking', () =
     expect(dispatchCtx(new MockHTMLElement('DIV') as unknown as EventTarget)).toBe(false);
   });
 
+  it('consumes mouse clicks on direct targets before tool holds and nearby doors', () => {
+    const callbacks = {
+      onPointerInteract: vi.fn(() => true),
+      onPrimaryAction: vi.fn(),
+      onSecondaryInteract: vi.fn(),
+    };
+    const controller = new InputController(mockDomElement as unknown as HTMLElement, {} as CameraRig, callbacks);
+    for (const button of [0, 2]) {
+      mockDomElement.dispatch('pointerdown', { button, pointerType: 'mouse', preventDefault: vi.fn() });
+    }
+    expect(controller.getHeldPrimarySource()).toBeNull();
+    expect(callbacks.onPrimaryAction).not.toHaveBeenCalled();
+    expect(callbacks.onSecondaryInteract).not.toHaveBeenCalled();
+    callbacks.onPointerInteract.mockReturnValue(false);
+    mockDomElement.dispatch('pointerdown', { button: 2, pointerType: 'mouse', preventDefault: vi.fn() });
+    expect(callbacks.onSecondaryInteract).toHaveBeenCalledOnce();
+    mockDomElement.dispatch('pointerdown', { button: 0, pointerType: 'touch' });
+    expect(callbacks.onPrimaryAction).toHaveBeenCalledOnce();
+    expect(callbacks.onPointerInteract).toHaveBeenCalledTimes(3);
+    controller.dispose();
+  });
+
   it('tracks getHeldPrimarySource across pointer, keyboard, virtual input, blur, and clearHeldKeys', () => {
     const { controller, callbacks } = createController(false);
 
