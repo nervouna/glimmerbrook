@@ -1,3 +1,6 @@
+import { MeadowGuide } from './MeadowGuide';
+import { GuestVoice } from '../audio/GuestVoice';
+import { GUESTS } from '../content/guests';
 import { BrooksideProjects } from './BrooksideProjects';
 import { frameGarden } from './gardenFraming';
 import { frameScore } from './ConcertRenderer';
@@ -139,6 +142,9 @@ export class SceneManager {
   readonly cropRenderer: CropBatchRenderer;
   readonly placeableRenderer: PlaceableRenderer;
   private readonly brookside: BrooksideProjects;
+  private readonly meadowGuide: MeadowGuide;
+  private readonly guideVoice: GuestVoice;
+  private arrivalTime: number | null = null;
   private readonly guestRenderer: GuestRenderer;
   private readonly gardenRenderer: GardenRenderer;
   private gardenView: GardenSnapshot | null = null;
@@ -322,6 +328,9 @@ export class SceneManager {
     this.scene.add(this.festivalRenderer.group);
 
     this.audioEngine = new AudioEngine();
+    this.guideVoice = new GuestVoice(this.audioEngine);
+    this.meadowGuide = new MeadowGuide(this.lightingController.sharedUniforms);
+    this.scene.add(this.meadowGuide.mesh);
     this.foleySynth = new FoleySynth(this.audioEngine);
     this.foleySynth.setSeason(this.currentSeason);
     this.musicSequencer = new MusicSequencer(this.audioEngine);
@@ -365,6 +374,8 @@ export class SceneManager {
   setTitleScreenActive(active: boolean): void {
     this.titleScreenActive = active;
     if (active) {
+      this.arrivalTime = null;
+      this.guideVoice.stop();
       this.photoModeActive = false;
       this.cameraRig.setAzimuthIndex(0, true);
       this.cameraRig.setZoom(TITLE_DIORAMA_WORLD_HEIGHT, true);
@@ -402,6 +413,10 @@ export class SceneManager {
     overviewZoom?: number,
   ): void {
     this.titleScreenActive = false;
+    if (world.calendar.totalDay === 1) {
+      this.arrivalTime = this.elapsedSeconds;
+      if (!world.arrivalLetterRead) this.guideVoice.play(GUESTS.wren.call);
+    }
     const zone = world.zones[world.activeZone] ?? world.zones.homestead;
     const playerY = samplePlayerGroundY(zone, playerX, playerZ);
     this.characterRig.setPosition(playerX, playerY, playerZ);
@@ -947,6 +962,7 @@ export class SceneManager {
       focusTarget: this.focusPos,
       elapsedSeconds: this.elapsedSeconds,
       indoor: isIndoor,
+      meadow: this.arrivalTime !== null && world.activeZone === 'homestead',
       ...(isCavern ? { cavernStratum: getCavernStratum(world.cavern.currentFloor) } : {}),
     });
 
@@ -995,6 +1011,15 @@ export class SceneManager {
     concert.update(concertScore, pulse, world.calendar.season, reducedMotion, yaw);
     this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive, yaw,
       concertScore ? concert : undefined);
+    if (world.calendar.totalDay !== 1) this.arrivalTime = null;
+    if (this.arrivalTime !== null && !world.arrivalLetterRead) this.arrivalTime = this.elapsedSeconds;
+    if (this.arrivalTime !== null && !this.photoModeActive && !this.cinematicCameraActive) {
+      if (world.activeZone !== 'homestead') this.guideVoice.stop();
+      this.meadowGuide.update(world, this.elapsedSeconds - this.arrivalTime, reducedMotion, yaw,
+        concertScore ? pulse : null);
+    } else {
+      this.meadowGuide.mesh.visible = false;
+    }
     this.weatherFX.update({
       zone,
       reducedMotion,
@@ -1090,6 +1115,8 @@ export class SceneManager {
     this.cropRenderer.dispose();
     this.placeableRenderer.dispose();
     this.brookside.dispose();
+    this.guideVoice.stop();
+    this.meadowGuide.dispose();
     this.guestRenderer.dispose();
     this.gardenRenderer.dispose();
     this.animalRenderer.dispose();

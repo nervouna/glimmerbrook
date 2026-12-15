@@ -86,6 +86,7 @@ export interface LightingUpdateParams {
   elapsedSeconds?: number;
   pointLights?: readonly PointLightSource[];
   indoor?: boolean;
+  meadow?: boolean;
   cavernStratum?: CavernStratum;
 }
 
@@ -358,6 +359,12 @@ export class LightingController {
     const dawn = THREE.MathUtils.smoothstep(minute, 270, 360)
       * (1 - THREE.MathUtils.smoothstep(minute, 360, 540));
     u.uLowMist.value = dawn * 0.065 + (isRainy ? 0.016 : 0);
+    if (params.meadow && params.season === 'spring' && !isRainy) {
+      u.uLowMist.value *= 0.34;
+      u.uFogDensity.value *= 1 - 0.28 * dawn;
+      u.uSunIntensity.value *= 1 + 0.22 * dawn;
+      u.uAmbientIntensity.value *= 1 + 0.08 * dawn;
+    }
     u.uGradeStrength.value = 0.18 + 0.08 * nightFactor;
     u.uContactStrength.value = 0.3 - 0.1 * nightFactor;
     const cloudNightFade = 1 - THREE.MathUtils.smoothstep(nightFactor, 0.35, 0.55);
