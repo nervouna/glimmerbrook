@@ -4,6 +4,7 @@ import { App } from '../App';
 import { createGameStore, gameStore, type GameUIState } from '../game/store';
 import { GardenStudio } from '../game/GardenStudio';
 import { advanceCropsForNewDay, harvestCropOnTile, plantSeedOnTile } from '../sim/farming';
+import { answerGuest } from '../sim/guests';
 import { GardenEdits } from '../sim/garden';
 import { createInitialWorldState, getTile } from '../sim/grid';
 import { rotateInventoryRows } from '../sim/inventory';
@@ -119,6 +120,29 @@ describe('first morning', () => {
     world.objectiveDismissed = false;
     world.calendar = createCalendarState(1, 'spring', 2, 360);
     expect(guide(world)).toBe('');
+  });
+
+  it('updates the opening cue on the first call, bath placement, undo and departure', () => {
+    const world = farm();
+    till(world);
+    sow(world);
+    water(world);
+    const studio = new GardenStudio(world, 0, 15);
+    studio.run(world, 'place', 0);
+    expect(guide(world)).toContain('A visitor');
+    answerGuest(world, world.guests.today[0]!, 'join');
+    expect(guide(world)).toContain('First duet');
+    expect(guide(world)).toContain('Set out a Finch Bath');
+    const garden = new GardenEdits(world);
+    const bath = { design: 'birdbath', tint: 'brook', rotation: 0 } as const;
+    expect(garden.apply(world, 16, 13, bath).changed).toBe(true);
+    expect(guide(world)).toContain('Bath ready');
+    expect(hud(world)).not.toContain('glimmer-hud-top-left field-morning');
+    garden.undo(world);
+    expect(guide(world)).toContain('Set out a Finch Bath');
+    studio.run(world, 'undo', 0);
+    expect(guide(world)).not.toContain('right away');
+    expect(guide(world)).toContain('tomorrow');
   });
 
   it('does not complete watering on an empty neighboring patch', () => {

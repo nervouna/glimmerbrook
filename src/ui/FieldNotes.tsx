@@ -29,15 +29,16 @@ function firstSeed(inventory: Array<ItemStack | null>, selected: number, warmed:
   return inventory.findIndex(usable);
 }
 
-function Invitation({ locale, input, basket }: { locale: Locale; input: Input; basket: boolean }) {
+function Invitation({ locale, input, hint }: { locale: Locale; input: Input; hint: FieldHint | null }) {
+  const basket = hint?.basket;
   const minute = useGameStore((s) => s.minuteOfDay);
   let key = 'F';
   if (input === 'touch') key = t(locale, 'touch.interact');
   if (input === 'gamepad') key = 'X';
-  const visiting = useGameStore((s) => s.guestVisits.some((v) => v.id === 'hare'));
-  const learned = useGameStore((s) => s.learnedCalls > 0);
-  if (visiting) {
-    if (learned) return <>{t(locale, 'field.encore')}</>;
+  if (hint?.arrival === 'bathReady') return <>{t(locale, 'field.morningVisit')}</>;
+  if (hint?.arrival === 'away') return <>{t(locale, 'field.returnVisit')}</>;
+  if (hint?.arrival === 'firstDuet') return <>{t(locale, 'field.encore')}</>;
+  if (hint?.arrival === 'visitor') {
     return <strong>{translateKey(locale, 'field.reply', { key })}</strong>;
   }
   const evening = minute >= 16 * 60;
@@ -76,7 +77,7 @@ function NextAction({ input, step, hint }: { input: Input; step: number; hint: F
   if (step >= 4) return <>{t(locale, 'objectives.completed')}</>;
   const alreadyWatered = step === 2 && hint?.watered && hint.stage === 'growing';
   if (step === 3 || alreadyWatered) {
-    return <Invitation locale={locale} input={input} basket={!!hint?.basket} />;
+    return <Invitation locale={locale} input={input} hint={hint} />;
   }
 
   const tool = step === 0 ? 'tool_hoe' : 'tool_watering_can';
@@ -138,12 +139,14 @@ export function FirstMorning({ touch }: { touch: boolean }) {
   if (gamepad) input = 'gamepad';
   if (touch) input = 'touch';
   const headlines = ['field.begin', 'field.tilled', 'field.planted', 'field.watered'] as const;
+  const title = hint?.arrival ? t(locale, `field.${hint.arrival}`) : t(locale, headlines[step] ?? 'objectives.title');
+  const complete = hint?.arrival === 'bathReady' || hint?.arrival === 'away';
   return (
-    <aside className="glimmer-hud-top-left field-morning" data-testid="objective-pill">
+    <aside className={complete ? 'glimmer-hud-top-left' : 'glimmer-hud-top-left field-morning'} data-testid="objective-pill">
       <div className="glimmer-objective-pill">
         <div className="glimmer-objective-header">
           <span className="glimmer-objective-title">
-            {t(locale, headlines[step] ?? 'objectives.title')}
+            {title}
           </span>
           <div className="glimmer-objective-meta">
             <span className="glimmer-objective-step-badge">{Math.min(4, step + 1)}/4</span>

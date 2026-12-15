@@ -21,6 +21,7 @@ export interface FieldHint {
   sowable: boolean;
   inRange: boolean;
   basket: boolean;
+  arrival: 'visitor' | 'firstDuet' | 'bathReady' | 'away' | null;
   followWren: boolean;
 }
 
@@ -30,6 +31,16 @@ function stageOf(crop: CropState | undefined, definition: CropDefinition | undef
   if (crop.harvestable) return 'ready';
   if (crop.regrowCountdown > 0) return 'regrowing';
   return 'growing';
+}
+
+function arrivalStage(world: WorldState): FieldHint['arrival'] {
+  const record = world.guests.records.hare;
+  if (!record) return null;
+  const visiting = world.guests.today.some((visit) => visit.id === 'hare');
+  if (visiting && !record.lastGreeting) return 'visitor';
+  const hasBath = world.zones.homestead.tiles.some((tile) => tile.placeable?.garden?.design === GUESTS.wren.perch);
+  if (hasBath) return 'bathReady';
+  return visiting ? 'firstDuet' : 'away';
 }
 
 export function fieldTarget(world: WorldState) {
@@ -88,6 +99,7 @@ export function inspectField(
     sowable: canSowOnTile(tile),
     inRange: target?.inRange ?? true,
     basket,
+    arrival: guiding ? arrivalStage(world) : null,
     followWren: guiding && world.objectiveStep === 0 &&
       world.player.x >= 16 && world.player.x <= 19 && world.player.y >= 7 && world.player.y <= 9 &&
       !isWithinTileReach(world.player, STARTER_PATCH.x, STARTER_PATCH.y),
