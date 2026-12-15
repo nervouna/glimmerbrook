@@ -413,10 +413,8 @@ export class SceneManager {
     overviewZoom?: number,
   ): void {
     this.titleScreenActive = false;
-    if (world.calendar.totalDay === 1) {
-      this.arrivalTime = this.elapsedSeconds;
-      if (!world.arrivalLetterRead) this.guideVoice.play(GUESTS.wren.call);
-    }
+    this.arrivalTime = this.elapsedSeconds;
+    if (world.calendar.totalDay === 1 && !world.arrivalLetterRead) this.guideVoice.play(GUESTS.wren.call);
     const zone = world.zones[world.activeZone] ?? world.zones.homestead;
     const playerY = samplePlayerGroundY(zone, playerX, playerZ);
     this.characterRig.setPosition(playerX, playerY, playerZ);
@@ -962,7 +960,7 @@ export class SceneManager {
       focusTarget: this.focusPos,
       elapsedSeconds: this.elapsedSeconds,
       indoor: isIndoor,
-      meadow: this.arrivalTime !== null && world.activeZone === 'homestead',
+      meadow: this.arrivalTime !== null && world.calendar.totalDay === 1 && world.activeZone === 'homestead',
       ...(isCavern ? { cavernStratum: getCavernStratum(world.cavern.currentFloor) } : {}),
     });
 
@@ -1011,9 +1009,9 @@ export class SceneManager {
     concert.update(concertScore, pulse, world.calendar.season, reducedMotion, yaw);
     this.guestRenderer.update(world, this.elapsedSeconds, reducedMotion, this.photoModeActive, yaw,
       concertScore ? concert : undefined);
-    if (world.calendar.totalDay !== 1) this.arrivalTime = null;
     if (this.arrivalTime !== null && !world.arrivalLetterRead) this.arrivalTime = this.elapsedSeconds;
-    if (this.arrivalTime !== null && !this.photoModeActive && !this.cinematicCameraActive) {
+    const guideActive = world.calendar.totalDay === 1 || concertScore;
+    if (guideActive && this.arrivalTime !== null && !this.photoModeActive && !this.cinematicCameraActive) {
       if (world.activeZone !== 'homestead') this.guideVoice.stop();
       this.meadowGuide.update(world, this.elapsedSeconds - this.arrivalTime, reducedMotion, yaw,
         concertScore ? pulse : null);

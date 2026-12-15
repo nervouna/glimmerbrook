@@ -74,20 +74,24 @@ export class MeadowGuide {
   }
 
   update(world: WorldState, age: number, reduced: boolean, yaw: number, pulse: ScorePulse | null): void {
-    this.mesh.visible = world.calendar.totalDay === 1 && world.activeZone === 'homestead';
+    const day = world.calendar.totalDay;
+    const hare = world.guests.today.find((visit) => visit.id === 'hare');
+    const hasWren = world.guests.today.some((visit) => visit.id === 'wren');
+    const firstVisit = world.guests.records.hare?.firstDay === day;
+    const duet = !!pulse && !!hare && firstVisit && !hasWren;
+    this.mesh.visible = world.activeZone === 'homestead' && (day === 1 || duet);
     if (!this.mesh.visible) return;
     this.mesh.count = 0;
-    this.border(world);
+    if (day === 1) this.border(world);
     const t = reduced ? 0 : age;
-    const { x, y } = STARTER_PATCH;
-    const tile = getTile(world.zones.homestead, x, y);
-    const nearCrop = tile?.crop ? tile : world.zones.homestead.tiles.find((cell) => cell.crop);
-    const hare = world.guests.today.find((visit) => visit.id === 'hare');
-    if (hare && pulse) {
+    if (duet) {
       const hop = reduced ? 0 : Math.sin(pulse.phase * Math.PI);
       this.bird(hare.x + 0.5 + Math.cos(yaw) * 1.15, 1 + hop * 0.38,
         hare.y + 0.5 - Math.sin(yaw) * 1.15, yaw, t, reduced ? 0 : 1, pulse.step % 2 === 1);
-    } else if (!hare && !world.guests.records.hare) {
+    } else if (!hasWren && !hare && !world.guests.records.hare) {
+      const { x, y } = STARTER_PATCH;
+      const tile = getTile(world.zones.homestead, x, y);
+      const nearCrop = tile?.crop ? tile : world.zones.homestead.tiles.find((cell) => cell.crop);
       const flight = reduced ? 0 : 1 - THREE.MathUtils.smoothstep(t, 0, 1.65);
       const hop = Math.max(0, Math.sin(t * 4)) ** 6;
       this.bird(x + 1.68 - flight * 3, 0.08 + flight * 2.5 + hop * 0.22,
